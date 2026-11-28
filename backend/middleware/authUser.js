@@ -193,7 +193,7 @@ async function authUser(req, res, next) {
             } = require("../controllers/acessosController");
             atualizarAtividade(tokenHash);
           } catch (_) {}
-          return next();
+          return require("../ecommerce").escopo(req,res,next);
         }
 
         // Se empresaId ausente no JWT (token antigo ou usuário sem empresa no array),
@@ -342,7 +342,7 @@ async function authUser(req, res, next) {
           } = require("../controllers/acessosController");
           atualizarAtividade(tokenHash);
         } catch (_) {}
-        return next();
+        return require("../ecommerce").escopo(req,res,next);
       }
     } catch (err) {
       if (REQUIRE_HEADER) {
@@ -410,7 +410,7 @@ async function authUser(req, res, next) {
           empresaId,
           grupoUsuario: usuario.grupoUsuario,
         };
-        return next();
+        return require("../ecommerce").escopo(req,res,next);
       }
     } catch (e) {
       console.warn(

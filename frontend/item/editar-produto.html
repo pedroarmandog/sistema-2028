@@ -1,6 +1,8 @@
 ﻿<!doctype html>
 <html lang="pt-BR">
 <head>
+    <script src="/components/feature-flags.js?v=20261121-midia1"></script>
+    <script src="/components/produto-imagens.js?v=20261121-midia1"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>PetHub</title>
@@ -36,10 +38,10 @@
                     <a href="../painel/rel-faturamento.html" class="submenu-item">
                         <span>Rel. Faturamento</span>
                     </a>
-                    <!--<a href="../painel/rel-demonstrativo-resultados.html" class="submenu-item">
+                    <!--<a data-pethub-feature="relatorioDRE" href="../painel/rel-demonstrativo-resultados.html" class="submenu-item">
                         <span>Rel. Demonstrativo de resultados</span>
                     </a>-->
-                    <!--<a href="../painel/rel-recebiveis-produto.html" class="submenu-item">
+                    <!--<a data-pethub-feature="relatorioRecebiveisProdutos" href="../painel/rel-recebiveis-produto.html" class="submenu-item">
                         <span>Rel. Recebíveis por produto</span>
                     </a>-->
                     <a href="../painel/posicao-caixa.html" class="submenu-item">
@@ -199,7 +201,7 @@
                     <!--<a href="../atendimento/contratos.html" class="submenu-item">
                         <span>Contratos</span>
                     </a>-->
-                    <!--<a href="../atendimento/devolucao-venda.html" class="submenu-item">
+                    <!--<a data-pethub-feature="devolucaoVenda" href="../atendimento/devolucao-venda.html" class="submenu-item">
                         <span>Devolução de venda</span>
                     </a>-->
 
@@ -211,7 +213,7 @@
                     <div id="attSubCaixa" class="nested-submenu submenu" style="display:none; padding-left:12px; margin-top:6px;">
                         <a href="../Caixa/abertura-fechamento.html" class="submenu-item"><span>Abertura/Fechamento</span></a>
                         <a href="../Caixa/suprimento-sangria.html" class="submenu-item"><span>Suprimento/Sangria</span></a>
-                        <a href="#" class="submenu-item"><span>Rel. Demonstrativo de caixa</span></a>
+                        <a href="#" class="submenu-item" data-pethub-feature="relatorioDemonstrativoCaixa"><span>Rel. Demonstrativo de caixa</span></a>
                     </div>
 
                     <a href="../atendimento/orcamento.html" class="submenu-item">
@@ -259,9 +261,9 @@
                         <span id="compCaretRel" style="font-weight:700">▼</span>
                     </div>
                     <div id="compSubRelatorios" class="nested-submenu submenu" style="display:none; padding-left:12px; margin-top:6px;">
-                        <a href="#" class="submenu-item"><span>Entrada no período</span></a>
-                        <a href="#" class="submenu-item"><span>Entrada por produto</span></a>
-                        <a href="#" class="submenu-item"><span>Sugestão de compra</span></a>
+                        <a href="#" class="submenu-item" data-pethub-feature="entradaPeriodo"><span>Entrada no período</span></a>
+                        <a href="#" class="submenu-item" data-pethub-feature="entradaProduto"><span>Entrada por produto</span></a>
+                        <a href="#" class="submenu-item" data-pethub-feature="sugestaoCompra"><span>Sugestão de compra</span></a>
                     </div>
                 </div>
             </div>
@@ -727,6 +729,7 @@
     <div class="page-content">
       <main class="cadastro-container">
         <form class="cadastro-form" id="formEditarProduto" autocomplete="off">
+<div class="form-group" style="padding:12px 0"><label for="produtoFotoArquivo">Foto do produto</label><input type="file" id="produtoFotoArquivo" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif"><small>Até 8 MB. A imagem será otimizada automaticamente.</small></div>
           <div class="form-section">
             <h2 class="section-title">Cadastro de Produtos</h2>
         <!-- Primeira linha: Descrição, Tipo, Finalidade -->
@@ -840,22 +843,6 @@
               <label for="cest">CEST</label>
               <input type="text" id="cest" name="cest">
             </div>
-          </div>
-          <h3>Tributação do produto</h3>
-          <p>Preencha apenas um dos campos de ICMS (CST ICMS ou CSOSN), conforme a tributação do produto. O CEST é um campo separado.</p>
-          <div class="form-row">
-            <div class="form-group"><label for="cfop_padrao">CFOP padrão de saída</label><input type="text" inputmode="numeric" id="cfop_padrao" name="cfop_padrao" maxlength="4"></div>
-            <div class="form-group"><label for="cst_icms">CST ICMS</label><input type="text" inputmode="numeric" id="cst_icms" name="cst_icms" maxlength="3"></div>
-            <div class="form-group"><label for="csosn">CSOSN</label><input type="text" inputmode="numeric" id="csosn" name="csosn" maxlength="3"></div>
-            <div class="form-group"><label for="cst_pis">CST PIS</label><input type="text" inputmode="numeric" id="cst_pis" name="cst_pis" maxlength="2"></div>
-            <div class="form-group"><label for="cst_cofins">CST COFINS</label><input type="text" inputmode="numeric" id="cst_cofins" name="cst_cofins" maxlength="2"></div>
-          </div>
-          <div class="form-row">
-            <div class="form-group"><label for="aliq_icms">Alíquota ICMS (%)</label><input type="number" id="aliq_icms" name="aliq_icms" min="0" max="100" step="0.01"></div>
-            <div class="form-group"><label for="aliq_pis">Alíquota PIS (%)</label><input type="number" id="aliq_pis" name="aliq_pis" min="0" max="100" step="0.01"></div>
-            <div class="form-group"><label for="aliq_cofins">Alíquota COFINS (%)</label><input type="number" id="aliq_cofins" name="aliq_cofins" min="0" max="100" step="0.01"></div>
-            <div class="form-group"><label for="aliq_ipi">Alíquota IPI (%)</label><input type="number" id="aliq_ipi" name="aliq_ipi" min="0" max="100" step="0.01"></div>
-            <div class="form-group"><label for="cst_ipi">CST IPI</label><input id="cst_ipi" name="cst_ipi" maxlength="2" inputmode="numeric"></div>
           </div>
         </div>
         
@@ -1197,9 +1184,9 @@
   <!-- API Client -->
   <script src="../api/api-client.js"></script>
   <!-- Script do menu (copiar para sua página) -->
-  <script src="./editar-produto.js"></script>
+  <script src="./editar-produto.js?v=20261128-ecom1"></script>
   <!-- Script global do calendário (copia do dashboard) -->
-  <script src="../novo-atendimento-global.js"></script>
+  <script src="../novo-atendimento-global.js?v=20261127-codigos1"></script>
     
 </body>
 </html>

@@ -70,7 +70,8 @@ router.get("/", async (req, res) => {
     // Construir condições dinamicamente para suportar combinações
     const andConditions = [];
 
-    const busca = require('../services/buscaItens').condicaoBuscaItens(q);
+    const buscaOriginal = require('../services/buscaItens').condicaoBuscaItens(q);
+    const busca = await require('../services/codigosComerciais/servico').paraModel(Produto).busca(buscaOriginal, 'itens', req.user.empresaId, q);
     if (busca) andConditions.push(busca);
 
     if (agrupamento) {
@@ -567,7 +568,7 @@ router.put("/permite-estoque-negativo", async (req, res) => {
     // Atualiza todos os registros na tabela `itens`
     const [updatedCount] = await Produto.update(
       { permiteEstoqueNegativo: valor },
-      { where: {} },
+      { where: { empresa_id: req.user.empresaId } },
     );
 
     return res.json({
@@ -660,7 +661,10 @@ router.put("/:id", async (req, res) => {
       console.warn("Erro normalizando fornecedores no PUT:", e && e.message);
     }
 
-    await produto.update(data);
+    await Produto.sequelize.transaction(async transaction => {
+      await Produto.findOne({where:{id:produto.id,empresa_id:req.user.empresaId},attributes:["id"],transaction,lock:transaction.LOCK.UPDATE});
+      await produto.update(data,{transaction});
+    });
     try {
       const plain = produto.get
         ? produto.get({ plain: true })

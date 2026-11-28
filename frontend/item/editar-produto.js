@@ -4530,6 +4530,7 @@ async function salvarProduto(e) {
       produtoSalvo = await ApiClient.atualizarProduto(item.id, item);
       console.log("✅ Produto atualizado via API:", produtoSalvo);
     }
+    await window.PetHubEcom?.aposSalvar(produtoSalvo?.id || item.id);
     // Aplicar flag global de permiteEstoqueNegativo SOMENTE se o usuário alterou esse
     // campo no produto que está sendo editado. Não propagar outras alterações.
     // Só aplicar se não for clonagem

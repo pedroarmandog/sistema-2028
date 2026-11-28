@@ -4996,6 +4996,7 @@ async function salvarProduto(e) {
     // Salvar produto via API
     console.log("📤 Enviando novo produto (payload):", item);
     const produtoSalvo = await ApiClient.criarProduto(item);
+    await window.PetHubEcom?.aposSalvar(produtoSalvo?.id || item.id);
     console.log("✅ Produto salvo via API:", produtoSalvo);
     // Nota: não aplicar regras globais ao criar um novo produto.
     // A regra de 'permiteEstoqueNegativo' só deve ser aplicada globalmente quando

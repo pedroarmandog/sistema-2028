@@ -19,6 +19,9 @@ const path = require("path");
 const models = require("./models");
 console.log("✅ Modelos e associações carregados");
 
+// Módulo de loja: rotas próprias antes do CORS do ERP; nenhum segundo servidor.
+require('./ecommerce').instalar(app,{ERP:models,authUser,authAdmin:require('./middleware/authAdmin').authAdmin});
+
 app.use(
   cors({
     origin: function (origin, callback) {
@@ -72,6 +75,10 @@ app.use('/api/pethub-ia/webhook',require('./routes/pethubIARoutes').criarWebhook
 app.use(bodyParser.json({ limit: "12mb" })); // aumentar limite para aceitar logos grandes
 app.use(bodyParser.urlencoded({ limit: "10mb", extended: true }));
 app.use(cookieParser());
+// Escopos explícitos de cadastros ERP legados. Login, apps de tutor, Admin e webhooks continuam fora deste guard.
+// Apenas recursos ERP: login público e endpoints de outros aplicativos não recebem este middleware.
+app.use(['/api/unidades','/api/periodicidades','/api/centros','/api/marcas','/api/tipo-entradas','/api/portes','/api/pelagens','/api/racas','/api/boxes','/api/grupos-clientes','/api/categorias-financeiras'],authUser);
+
 app.use('/api/pethub-ia',require('./routes/pethubIARoutes').criarRotas(pethubIA,{authUser,authAdmin:require('./middleware/authAdmin').authAdmin}));
 app.get('/configuracoes/pethub-ia.html',authUser,async(req,res)=>{try{await pethubIA.permitidoGestor(req);await pethubIA.assinaturas.estado(req.user.empresaId);res.sendFile(require('node:path').resolve(__dirname,'../frontend/configuracoes/pethub-ia.html'));}catch(e){res.status(e.status||503).type('text/plain').send(e.status===403?'PetHub IA não está liberado para esta empresa.':'PetHub IA indisponível.');}});
 // Só o worker da IA é iniciado; não inicia ou substitui sessões WhatsApp.
@@ -124,6 +131,7 @@ app.use((req, res, next) => {
     // que interfere com o MobileApi e causa redirect loops.
     const isMobile = req.path.startsWith("/mobile/");
     const tagsToInject = [];
+    if(!/^\/(cliente-app|mobile|comunidade|login|ecommerce)\//.test(req.path)&&!html.includes('/ecommerce/integracao.js'))tagsToInject.push('<script defer src="/ecommerce/integracao.js?v=20261128-ecom1"></script>');
     if ((req.path==='/painel-admin/admin-dashboard.html'||(!/^\/(cliente-app|mobile|comunidade|painel-admin|login)\//.test(req.path)))&&!html.includes('/components/pethub-ia/loader.js')) tagsToInject.push('<script defer src="/components/pethub-ia/loader.js?v=1"></script>');
     const guia=onboardingRuntime.guia;
     if(guia&&guia.permitida(req.path)&&!html.includes('/components/onboarding/loader.js'))tagsToInject.push(guia.tag);
