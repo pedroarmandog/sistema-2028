@@ -1,67 +1,116 @@
-# Arquivos do pacote
+# Arquivos completos deste pacote
 
-48 arquivos novos/alterados: 39 novos e 9 existentes alterados. Além deles, o helper de testes SQLite foi incluído sem alteração.
+Copie estes caminhos mantendo as pastas. Não exclua as pastas originais. O hash anterior permite comparar com a cópia que deu origem ao trabalho.
 
-Mescle as pastas com o projeto existente. Não exclua as pastas do seu projeto.
-
-## Arquivos existentes alterados
-
-- `backend/app.js`
-- `backend/middleware/authUser.js`
-- `backend/routes/contaReceberRoutes.js`
-- `backend/routes/itemRoutes.js`
-- `backend/services/pushNotificationService.js`
-- `frontend/item/editar-produto.html`
-- `frontend/item/editar-produto.js`
-- `frontend/item/novo-produto.html`
-- `frontend/item/novo-produto.js`
-
-## Arquivos novos
-
-- `backend/ecommerce/contas.js`
-- `backend/ecommerce/dominios.js`
-- `backend/ecommerce/estoque.js`
-- `backend/ecommerce/financeiro.js`
-- `backend/ecommerce/http.js`
-- `backend/ecommerce/index.js`
-- `backend/ecommerce/limites.js`
-- `backend/ecommerce/modelos.js`
-- `backend/ecommerce/preflight.js`
-- `backend/ecommerce/relatorios.js`
-- `backend/ecommerce/render.js`
-- `backend/ecommerce/servico.js`
-- `backend/ecommerce/validacao.js`
-- `backend/scripts/criar-demo-ecommerce.js`
-- `backend/scripts/preparar-ecommerce.js`
-- `frontend/ecommerce/admin.js`
-- `frontend/ecommerce/assets/alimentacao.webp`
-- `frontend/ecommerce/assets/brinquedos.webp`
-- `frontend/ecommerce/assets/conforto.webp`
-- `frontend/ecommerce/assets/hero.webp`
-- `frontend/ecommerce/assets/higiene.webp`
-- `frontend/ecommerce/dist/admin.js`
-- `frontend/ecommerce/dist/integracao.js`
-- `frontend/ecommerce/dist/loja.css`
-- `frontend/ecommerce/dist/loja.js`
-- `frontend/ecommerce/dist/painel.css`
-- `frontend/ecommerce/dist/painel.js`
-- `frontend/ecommerce/dist/ui.js`
-- `frontend/ecommerce/integracao.js`
-- `frontend/ecommerce/loja.css`
-- `frontend/ecommerce/loja.js`
-- `frontend/ecommerce/painel.css`
-- `frontend/ecommerce/painel.html`
-- `frontend/ecommerce/painel.js`
-- `frontend/ecommerce/ui.js`
-- `tests/ecommerce/core.test.cjs`
-- `tests/ecommerce/fixture.cjs`
-- `tests/ecommerce/http.test.cjs`
-- `tests/ecommerce/ui.test.cjs`
-
-## Apoio de testes, sem alteração
-
-- `tests/helpers/sqlite-caixa.js`
-
-## Preservados e ausentes do ZIP
-
-`package.json`, `package-lock.json`, `.env`, arquivos de credenciais, node_modules, integração de conexão/sessão do WhatsApp e os HTML/CSS originais do Dashboard não foram incluídos para substituição. Ferramentas locais de QA e seus cabeçalhos de autenticação fictícios também não estão no pacote.
+| Arquivo | Ação |
+|---|---|
+| `backend/app.js` | substituir |
+| `backend/controllers/acessosController.js` | substituir |
+| `backend/controllers/agendamentoController.js` | substituir |
+| `backend/controllers/agrupamentoController.js` | substituir |
+| `backend/controllers/boxController.js` | substituir |
+| `backend/controllers/caixaController.js` | substituir |
+| `backend/controllers/clienteController.js` | substituir |
+| `backend/controllers/comissaoController.js` | substituir |
+| `backend/controllers/dashboardController.js` | substituir |
+| `backend/controllers/descontoRelacaoController.js` | substituir |
+| `backend/controllers/disparadorController.js` | substituir |
+| `backend/controllers/empresaController.js` | substituir |
+| `backend/controllers/grupoClienteController.js` | substituir |
+| `backend/controllers/marketingController.js` | substituir |
+| `backend/controllers/movimentoCaixaController.js` | substituir |
+| `backend/controllers/pelagemController.js` | substituir |
+| `backend/controllers/perfilClienteController.js` | substituir |
+| `backend/controllers/perfilComissaoController.js` | substituir |
+| `backend/controllers/perfilProdutoController.js` | substituir |
+| `backend/controllers/petController.js` | substituir |
+| `backend/controllers/porteController.js` | substituir |
+| `backend/controllers/posicaoCaixaController.js` | substituir |
+| `backend/controllers/produtoLembreteController.js` | substituir |
+| `backend/controllers/racaController.js` | substituir |
+| `backend/controllers/userFilterController.js` | substituir |
+| `backend/controllers/usuarioController.js` | substituir |
+| `backend/controllers/vendaController.js` | substituir |
+| `backend/entrada-mercadoria/dist/routes/entradaRouter.js` | substituir |
+| `backend/entrada-mercadoria/runtime/routes/entradaRouter.js` | adicionar |
+| `backend/entrada-mercadoria/src/routes/entradaRouter.ts` | substituir |
+| `backend/middleware/authAdmin.js` | substituir |
+| `backend/middleware/authUser.js` | substituir |
+| `backend/models/Agrupamento.js` | substituir |
+| `backend/models/Box.js` | substituir |
+| `backend/models/CategoriaFinanceira.js` | substituir |
+| `backend/models/DescontoRelacao.js` | substituir |
+| `backend/models/EnvioAgendado.js` | substituir |
+| `backend/models/GrupoCliente.js` | substituir |
+| `backend/models/MovimentoCaixa.js` | substituir |
+| `backend/models/PagamentoCaixa.js` | substituir |
+| `backend/models/Pelagem.js` | substituir |
+| `backend/models/PerfilCliente.js` | substituir |
+| `backend/models/PerfilProduto.js` | substituir |
+| `backend/models/Periodicidade.js` | substituir |
+| `backend/models/Porte.js` | substituir |
+| `backend/models/Raca.js` | substituir |
+| `backend/models/UserFilter.js` | substituir |
+| `backend/routes/agendamentoRoutes.js` | substituir |
+| `backend/routes/agrupamentoRoutes.js` | substituir |
+| `backend/routes/boxRoutes.js` | substituir |
+| `backend/routes/categoriaFinanceiraRoutes.js` | substituir |
+| `backend/routes/centroRoutes.js` | substituir |
+| `backend/routes/clientePortalRoutes.js` | substituir |
+| `backend/routes/comissaoRoutes.js` | substituir |
+| `backend/routes/configuracoesDispositivoRoutes.js` | adicionar |
+| `backend/routes/contaReceberRoutes.js` | substituir |
+| `backend/routes/crediarioRoutes.js` | substituir |
+| `backend/routes/descontoRelacaoRoutes.js` | substituir |
+| `backend/routes/grupoClienteRoutes.js` | substituir |
+| `backend/routes/importacaoRoutes.js` | substituir |
+| `backend/routes/itemRoutes.js` | substituir |
+| `backend/routes/marcasRoutes.js` | substituir |
+| `backend/routes/movimentoCaixaRoutes.js` | substituir |
+| `backend/routes/painelFinanceiroRoutes.js` | substituir |
+| `backend/routes/pelagemRoutes.js` | substituir |
+| `backend/routes/perfilClienteRoutes.js` | substituir |
+| `backend/routes/perfilComissaoRoutes.js` | substituir |
+| `backend/routes/perfilProdutoRoutes.js` | substituir |
+| `backend/routes/periodicidadeRoutes.js` | substituir |
+| `backend/routes/petRoutes.js` | substituir |
+| `backend/routes/petTagsRoutes.js` | substituir |
+| `backend/routes/pethubIARoutes.js` | substituir |
+| `backend/routes/porteRoutes.js` | substituir |
+| `backend/routes/posicaoCaixaRoutes.js` | substituir |
+| `backend/routes/precosAlteradosRoutes.js` | adicionar |
+| `backend/routes/pushNotificationRoutes.js` | substituir |
+| `backend/routes/racaRoutes.js` | substituir |
+| `backend/routes/relatoriosRoutes.js` | substituir |
+| `backend/routes/servicoRoutes.js` | substituir |
+| `backend/routes/sessaoRoutes.js` | substituir |
+| `backend/routes/tipoEntradasRoutes.js` | substituir |
+| `backend/routes/unidadeRoutes.js` | substituir |
+| `backend/routes/userFilterRoutes.js` | substituir |
+| `backend/routes/usuarioRoutes.js` | substituir |
+| `backend/routes/vacinaRoutes.js` | substituir |
+| `backend/scripts/preparar-seguranca-multiempresa.js` | adicionar |
+| `backend/services/centrosResultado.js` | adicionar |
+| `backend/services/importacao/modelos.js` | substituir |
+| `backend/services/importacao/servico.js` | substituir |
+| `backend/services/multiempresa/catalogoCrud.js` | adicionar |
+| `backend/services/multiempresa/catalogos.js` | adicionar |
+| `backend/services/multiempresa/contexto.js` | adicionar |
+| `backend/services/multiempresa/guardaController.js` | adicionar |
+| `backend/services/multiempresa/migracao.js` | adicionar |
+| `backend/services/multiempresa/usuarios.js` | adicionar |
+| `backend/services/multiempresa/vinculosMensagem.js` | adicionar |
+| `frontend/components/empresa-contexto.js` | adicionar |
+| `frontend/configuracoes/centro-resultado.html` | substituir |
+| `frontend/configuracoes/centro-resultado.js` | substituir |
+| `frontend/grupos-clientes.html` | substituir |
+| `frontend/grupos-clientes.js` | substituir |
+| `frontend/item/novo-produto.html` | substituir |
+| `frontend/item/novo-produto.js` | substituir |
+| `frontend/mobile/service-worker.js` | substituir |
+| `tests/cliente-portal-http.test.js` | substituir |
+| `tests/multiempresa/ampliado.test.cjs` | adicionar |
+| `tests/multiempresa/fixture.cjs` | adicionar |
+| `tests/multiempresa/interface.test.cjs` | adicionar |
+| `tests/multiempresa/isolamento.test.cjs` | adicionar |
+| `tests/multiempresa/sqlite.cjs` | adicionar |

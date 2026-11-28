@@ -34,7 +34,9 @@ exports.listarCaixas = async (req, res) => {
 // Buscar caixa por ID
 exports.buscarCaixa = async (req, res) => {
   try {
-    const caixa = await Caixa.findByPk(req.params.id);
+    const caixa = await Caixa.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!caixa) {
       return res.status(404).json({ erro: "Caixa não encontrado" });
     }
@@ -81,7 +83,7 @@ exports.abrirCaixa = async (req, res) => {
 
     const caixa = await Caixa.create({
       numero: req.body.numero,
-      usuarioId: req.body.usuarioId || null,
+      usuarioId: req.user.id,
       usuario: req.body.usuario || null,
       saldoInicial: req.body.saldoInicial || 0,
       aberto: true,
@@ -98,7 +100,9 @@ exports.abrirCaixa = async (req, res) => {
 // Fechar caixa
 exports.fecharCaixa = async (req, res) => {
   try {
-    const caixa = await Caixa.findByPk(req.params.id);
+    const caixa = await Caixa.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!caixa) {
       return res.status(404).json({ erro: "Caixa não encontrado" });
     }
@@ -148,3 +152,5 @@ exports.buscarCaixaPorNumero = async (req, res) => {
     res.status(500).json({ erro: "Erro ao buscar caixa por número" });
   }
 };
+
+require("../services/multiempresa/guardaController")(module.exports);

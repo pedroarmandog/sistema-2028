@@ -1,0 +1,532 @@
+[
+  {
+    "arquivo": "backend/app.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/Raca.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/UserFilter.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/Porte.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/Agrupamento.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/PagamentoCaixa.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/Periodicidade.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/PerfilCliente.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/PerfilProduto.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/Box.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/DescontoRelacao.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/CategoriaFinanceira.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/MovimentoCaixa.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/GrupoCliente.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/EnvioAgendado.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/models/Pelagem.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/middleware/authAdmin.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/middleware/authUser.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/centrosResultado.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/scripts/preparar-seguranca-multiempresa.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/porteController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/clienteController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/disparadorController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/empresaController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/acessosController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/movimentoCaixaController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/agrupamentoController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/perfilProdutoController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/perfilComissaoController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/marketingController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/posicaoCaixaController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/vendaController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/perfilClienteController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/pelagemController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/agendamentoController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/dashboardController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/racaController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/comissaoController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/petController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/caixaController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/descontoRelacaoController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/userFilterController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/produtoLembreteController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/boxController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/usuarioController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/grupoClienteController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/importacaoRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/usuarioRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/centroRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/petTagsRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/pelagemRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/descontoRelacaoRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/agrupamentoRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/relatoriosRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/tipoEntradasRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/precosAlteradosRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/porteRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/perfilProdutoRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/categoriaFinanceiraRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/itemRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/marcasRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/painelFinanceiroRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/perfilClienteRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/sessaoRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/racaRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/unidadeRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/periodicidadeRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/crediarioRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/boxRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/configuracoesDispositivoRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/petRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/comissaoRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/clientePortalRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/agendamentoRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/grupoClienteRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/servicoRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/posicaoCaixaRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/movimentoCaixaRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/userFilterRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/contaReceberRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/pethubIARoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/perfilComissaoRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/pushNotificationRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/vacinaRoutes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/entrada-mercadoria/dist/routes/entradaRouter.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/entrada-mercadoria/runtime/routes/entradaRouter.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/multiempresa/catalogos.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/multiempresa/vinculosMensagem.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/multiempresa/migracao.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/multiempresa/guardaController.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/multiempresa/catalogoCrud.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/multiempresa/contexto.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/multiempresa/usuarios.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/importacao/modelos.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/importacao/servico.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "frontend/grupos-clientes.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "frontend/components/empresa-contexto.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "frontend/item/novo-produto.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "frontend/mobile/service-worker.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "frontend/configuracoes/centro-resultado.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/cliente-portal-http.test.js",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/multiempresa/ampliado.test.cjs",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/multiempresa/sqlite.cjs",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/multiempresa/isolamento.test.cjs",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/multiempresa/interface.test.cjs",
+    "sucesso": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/multiempresa/fixture.cjs",
+    "sucesso": true,
+    "erro": ""
+  }
+]

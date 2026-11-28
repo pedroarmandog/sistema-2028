@@ -15,15 +15,13 @@ function criarRotas(p, { authERP, permissao } = {}) {
       if (res.headersSent) return res.end();
       const status =
         e.status || e.statusCode || (e.code === "LIMIT_FILE_SIZE" ? 413 : 503);
-      res
-        .status(status >= 400 && status <= 599 ? status : 503)
-        .json({
-          erro: e.status
-            ? e.message
-            : e.code === "LIMIT_FILE_SIZE"
-              ? "Arquivo excede 8 MB."
-              : "Não foi possível concluir agora. Tente novamente.",
-        });
+      res.status(status >= 400 && status <= 599 ? status : 503).json({
+        erro: e.status
+          ? e.message
+          : e.code === "LIMIT_FILE_SIZE"
+            ? "Arquivo excede 8 MB."
+            : "Não foi possível concluir agora. Tente novamente.",
+      });
     }
   };
   const ajax = (req, res, next) => {
@@ -72,13 +70,11 @@ function criarRotas(p, { authERP, permissao } = {}) {
           .then(resolve)
           .catch((err) =>
             resolve(
-              res
-                .status(err.status || 503)
-                .json({
-                  erro: err.status
-                    ? err.message
-                    : "Não foi possível salvar o arquivo. Confira o armazenamento permanente.",
-                }),
+              res.status(err.status || 503).json({
+                erro: err.status
+                  ? err.message
+                  : "Não foi possível salvar o arquivo. Confira o armazenamento permanente.",
+              }),
             ),
           );
       }),
@@ -95,7 +91,6 @@ function criarRotas(p, { authERP, permissao } = {}) {
     res.send(r.bytes);
   }
   tutor.use(ajax);
-  const { nomeEmpresa } = require("../services/clientePortal/identidadeEmpresa");
   const logoEmpresa = require("../services/clientePortal/logoEmpresa"),
     logoApp = logoEmpresa.criarLogo(p);
   const estabelecimento =
@@ -151,7 +146,7 @@ function criarRotas(p, { authERP, permissao } = {}) {
     wrap(async (req) => {
       const { config, empresa } = await estabelecimento(req.params.slug);
       return {
-        nome: nomeEmpresa(empresa),
+        nome: empresa.nome,
         telefone: empresa.telefone || null,
         slug: config.slug,
         ...logoEmpresa.dto(empresa, { slug: config.slug }),
@@ -189,7 +184,7 @@ function criarRotas(p, { authERP, permissao } = {}) {
           logging: false,
         });
         return {
-          nome: nomeEmpresa(e),
+          nome: e.nome,
           aparencia: require("../services/clientePortal/aparencia").ler(
             req.tutor.config,
           ),
@@ -565,13 +560,11 @@ function criarRotas(p, { authERP, permissao } = {}) {
           ),
         );
       } catch (err) {
-        res
-          .status(err.status || 503)
-          .json({
-            erro: err.status
-              ? err.message
-              : "Não foi possível salvar o MP3. Confira o armazenamento permanente.",
-          });
+        res.status(err.status || 503).json({
+          erro: err.status
+            ? err.message
+            : "Não foi possível salvar o MP3. Confira o armazenamento permanente.",
+        });
       }
     }),
   );
@@ -607,13 +600,11 @@ function criarRotas(p, { authERP, permissao } = {}) {
           ),
         );
       } catch (err) {
-        res
-          .status(err.status || 503)
-          .json({
-            erro: err.status
-              ? err.message
-              : "Não foi possível salvar a imagem. Confira o armazenamento permanente.",
-          });
+        res.status(err.status || 503).json({
+          erro: err.status
+            ? err.message
+            : "Não foi possível salvar a imagem. Confira o armazenamento permanente.",
+        });
       }
     }),
   );
@@ -751,7 +742,15 @@ function criarRotas(p, { authERP, permissao } = {}) {
   );
   async function pedidoGestor(s, empresaId) {
     const [pet, cli] = await Promise.all([
-      ERP.Pet.findByPk(s.pet_id, { attributes: ["nome"], logging: false }),
+      ERP.Pet.findOne({
+        where: {
+          id: s.pet_id,
+          empresa_id: empresaId,
+          cliente_id: s.cliente_id,
+        },
+        attributes: ["nome"],
+        logging: false,
+      }),
       ERP.Cliente.findOne({
         where: { id: s.cliente_id, empresa_id: empresaId },
         attributes: ["nome", "telefone"],
@@ -816,7 +815,10 @@ function criarRotas(p, { authERP, permissao } = {}) {
         },
         { logging: false },
       );
-      const pet = await ERP.Pet.findByPk(ag.petId, { logging: false }),
+      const pet = await ERP.Pet.findOne({
+          where: { id: ag.petId, empresa_id: req.user.empresaId },
+          logging: false,
+        }),
         conta =
           pet &&
           (await m.Conta.findOne({

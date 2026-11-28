@@ -1,15 +1,19 @@
 const express = require("express");
 const router = express.Router();
+router.use(require("../middleware/authUser").authUser);
 const CategoriaFinanceira = require("../models/CategoriaFinanceira");
 
 // GET /api/categorias-financeiras
 router.get("/", async (req, res) => {
   try {
     const { q } = req.query;
-    let where = {};
+    let where = { empresa_id: req.user.empresaId };
     if (q) {
       const { Op } = require("sequelize");
-      where = { descricao: { [Op.like]: `%${q}%` } };
+      where = {
+        empresa_id: req.user.empresaId,
+        descricao: { [Op.like]: `%${q}%` },
+      };
     }
     const limit = Math.min(parseInt(req.query.limit, 10) || 1000, 5000);
     const offset = parseInt(req.query.offset, 10) || 0;
@@ -30,7 +34,9 @@ router.get("/", async (req, res) => {
 // GET /api/categorias-financeiras/:id
 router.get("/:id", async (req, res) => {
   try {
-    const row = await CategoriaFinanceira.findByPk(req.params.id);
+    const row = await CategoriaFinanceira.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!row) return res.status(404).json({ error: "Não encontrada" });
     res.json(row);
   } catch (e) {
@@ -47,6 +53,7 @@ router.post("/", async (req, res) => {
         .status(400)
         .json({ error: "descricao e tipo são obrigatórios" });
     const row = await CategoriaFinanceira.create({
+      empresa_id: req.user.empresaId,
       descricao: descricao.trim(),
       tipo: tipo.toUpperCase(),
       ativo: ativo !== false,
@@ -61,7 +68,9 @@ router.post("/", async (req, res) => {
 // PUT /api/categorias-financeiras/:id
 router.put("/:id", async (req, res) => {
   try {
-    const row = await CategoriaFinanceira.findByPk(req.params.id);
+    const row = await CategoriaFinanceira.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!row) return res.status(404).json({ error: "Não encontrada" });
     const { descricao, tipo, ativo } = req.body;
     await row.update({
@@ -79,7 +88,9 @@ router.put("/:id", async (req, res) => {
 // DELETE /api/categorias-financeiras/:id
 router.delete("/:id", async (req, res) => {
   try {
-    const row = await CategoriaFinanceira.findByPk(req.params.id);
+    const row = await CategoriaFinanceira.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!row) return res.status(404).json({ error: "Não encontrada" });
     await row.destroy();
     res.json({ ok: true });

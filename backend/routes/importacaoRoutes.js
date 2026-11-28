@@ -24,7 +24,9 @@ function criarRotas(tipo) {
     exigePermissao(
       ...(tipo === "clientes"
         ? ["cliente.novo"]
-        : tipo === "pets" ? ["pet.novo", "pet.editar"] : ["item.novo.produto", "item.novo"]),
+        : tipo === "pets"
+          ? ["pet.novo", "pet.editar"]
+          : ["item.novo.produto", "item.novo"]),
     ),
   );
   const upload = multer({
@@ -36,22 +38,114 @@ function criarRotas(tipo) {
       fieldSize: 16000,
     },
   });
-  if(['clientes','pets'].includes(tipo)){
-    const operacoes=()=>require('../services/importacao/operacoes').instancia();
-    const tratar=fn=>async(req,res,next)=>{try{await fn(req,res);}catch(e){if(e.operacaoId)return res.status(e.status||409).json({erro:e.message,operacaoId:e.operacaoId});next(e);}};
-    router.post('/operacoes',tratar(async(req,res)=>{
-      const p=operacoes();const op=await p.iniciar(req.user.empresaId,req.user.id,req.body.token,req.body.escolhas||{},tipo);
-      res.status(202).json({operacao:op});
-      if(require.main?.filename===path.resolve(__dirname,'../app.js'))p.iniciarMonitor();
-    }));
-    router.get('/operacoes/atual',tratar(async(req,res)=>res.json({operacao:await operacoes().atual(req.user.empresaId,tipo)})));
-    router.get('/operacoes/:id',tratar(async(req,res)=>res.json({operacao:await operacoes().obter(req.user.empresaId,req.params.id,tipo)})));
-    router.get('/operacoes/:id/relatorio',tratar(async(req,res)=>res.json(await operacoes().relatorioFinal(req.user.empresaId,req.params.id,tipo))));
-    router.post('/operacoes/:id/retomar',tratar(async(req,res)=>res.json({operacao:await operacoes().retomar(req.user.empresaId,req.params.id,tipo)})));
+  if (["clientes", "pets"].includes(tipo)) {
+    const operacoes = () =>
+      require("../services/importacao/operacoes").instancia();
+    const tratar = (fn) => async (req, res, next) => {
+      try {
+        await fn(req, res);
+      } catch (e) {
+        if (e.operacaoId)
+          return res
+            .status(e.status || 409)
+            .json({ erro: e.message, operacaoId: e.operacaoId });
+        next(e);
+      }
+    };
+    router.post(
+      "/operacoes",
+      tratar(async (req, res) => {
+        const p = operacoes();
+        const op = await p.iniciar(
+          req.user.empresaId,
+          req.user.id,
+          req.body.token,
+          req.body.escolhas || {},
+          tipo,
+        );
+        res.status(202).json({ operacao: op });
+        if (require.main?.filename === path.resolve(__dirname, "../app.js"))
+          p.iniciarMonitor();
+      }),
+    );
+    router.get(
+      "/operacoes/atual",
+      tratar(async (req, res) =>
+        res.json({
+          operacao: await operacoes().atual(req.user.empresaId, tipo),
+        }),
+      ),
+    );
+    router.get(
+      "/operacoes/:id",
+      tratar(async (req, res) =>
+        res.json({
+          operacao: await operacoes().obter(
+            req.user.empresaId,
+            req.params.id,
+            tipo,
+          ),
+        }),
+      ),
+    );
+    router.get(
+      "/operacoes/:id/relatorio",
+      tratar(async (req, res) =>
+        res.json(
+          await operacoes().relatorioFinal(
+            req.user.empresaId,
+            req.params.id,
+            tipo,
+          ),
+        ),
+      ),
+    );
+    router.post(
+      "/operacoes/:id/retomar",
+      tratar(async (req, res) =>
+        res.json({
+          operacao: await operacoes().retomar(
+            req.user.empresaId,
+            req.params.id,
+            tipo,
+          ),
+        }),
+      ),
+    );
   }
-  if(tipo==='pets'){
-    router.get('/tutores',async(req,res,next)=>{try{const clientes=await require('../services/buscaClientesVenda').buscar(require('../models/Cliente').Cliente,req.user.empresaId,req.query);res.json({clientes});}catch(e){next(e);}});
-    router.post('/tutores',exigePermissao('cliente.novo'),async(req,res,next)=>{try{res.status(201).json({cliente:await require('../services/importacao/pets').criarTutor(req.user.empresaId,req.user.id,req.body.token,req.body.linha)});}catch(e){next(e);}});
+  if (tipo === "pets") {
+    router.get("/tutores", async (req, res, next) => {
+      try {
+        const clientes = await require("../services/buscaClientesVenda").buscar(
+          require("../models/Cliente").Cliente,
+          req.user.empresaId,
+          req.query,
+        );
+        res.json({ clientes });
+      } catch (e) {
+        next(e);
+      }
+    });
+    router.post(
+      "/tutores",
+      exigePermissao("cliente.novo"),
+      async (req, res, next) => {
+        try {
+          res
+            .status(201)
+            .json({
+              cliente: await require("../services/importacao/pets").criarTutor(
+                req.user.empresaId,
+                req.user.id,
+                req.body.token,
+                req.body.linha,
+              ),
+            });
+        } catch (e) {
+          next(e);
+        }
+      },
+    );
   }
   router.get("/modelo", (req, res) => {
     const headers = Object.values(campos(tipo)).map((v) => v[0]);
@@ -68,14 +162,25 @@ function criarRotas(tipo) {
     try {
       await banco.preparar();
       res.json({
-        ...(tipo === "produtos" ? { versaoImportador: "produtos-flex-v2" } : {}),
+        ...(tipo === "produtos"
+          ? { versaoImportador: "produtos-flex-v2" }
+          : {}),
         campos: campos(tipo),
-        limites:{linhas:Math.max(1,Math.min(10000,parseInt(process.env.IMPORTACAO_MAX_LINHAS,10)||2500)),megabytes:5},
+        limites: {
+          linhas: Math.max(
+            1,
+            Math.min(
+              10000,
+              parseInt(process.env.IMPORTACAO_MAX_LINHAS, 10) || 2500,
+            ),
+          ),
+          megabytes: 5,
+        },
         centros:
           tipo === "produtos"
-            ? (await service.centrosDaEmpresa(req.user.empresaId)).map(
-                (c) => c.descricao,
-              )
+            ? (await service.centrosDaEmpresa(req.user.empresaId))
+                .filter((c) => c.ativo !== false)
+                .map((c) => c.descricao)
             : [],
       });
     } catch (e) {
@@ -89,22 +194,33 @@ function criarRotas(tipo) {
         .status(409)
         .json({ erro: "Há uma análise em andamento nesta empresa." });
     if (ativos.size >= 2)
-      return res
-        .status(429)
-        .json({
-          erro: "O servidor está analisando outros arquivos. Tente novamente em instantes.",
-        });
+      return res.status(429).json({
+        erro: "O servidor está analisando outros arquivos. Tente novamente em instantes.",
+      });
     ativos.add(chave);
     try {
       if (!req.file) throw new Error("Selecione um arquivo CSV, XLS ou XLSX.");
       const ext = path.extname(req.file.originalname).slice(1).toLowerCase();
-      if (!["csv", "xls", "xlsx"].includes(ext)) throw new Error("Use CSV, XLS ou XLSX.");
+      if (!["csv", "xls", "xlsx"].includes(ext))
+        throw new Error("Use CSV, XLS ou XLSX.");
       await banco.preparar();
       const arquivo = await new Promise((resolve, reject) => {
         const w = new Worker(
           path.resolve(__dirname, "../services/importacao/arquivo-worker.js"),
           {
-            workerData: { bytes: req.file.buffer, ext, tipo, aba: req.body.aba, maxLinhas:Math.max(1,Math.min(10000,parseInt(process.env.IMPORTACAO_MAX_LINHAS,10)||2500)) },
+            workerData: {
+              bytes: req.file.buffer,
+              ext,
+              tipo,
+              aba: req.body.aba,
+              maxLinhas: Math.max(
+                1,
+                Math.min(
+                  10000,
+                  parseInt(process.env.IMPORTACAO_MAX_LINHAS, 10) || 2500,
+                ),
+              ),
+            },
             resourceLimits: { maxOldGenerationSizeMb: 96 },
           },
         );
@@ -129,7 +245,9 @@ function criarRotas(tipo) {
       });
       let mapa = req.body.mapeamento
         ? JSON.parse(req.body.mapeamento)
-        : arquivo.cabecalho.map((c) => sugerir(tipo, c) || (tipo === "produtos" ? "ignorar" : ""));
+        : arquivo.cabecalho.map(
+            (c) => sugerir(tipo, c) || (tipo === "produtos" ? "ignorar" : ""),
+          );
       if (!Array.isArray(mapa) || mapa.length !== arquivo.cabecalho.length)
         throw new Error("Mapeamento inválido.");
       if (mapa.some((v) => !v))
@@ -140,15 +258,27 @@ function criarRotas(tipo) {
           mapeamento: mapa,
           precisaMapear: true,
         });
-      const previa = tipo==='pets' ? await require('../services/importacao/pets').analisar(arquivo,mapa,req.user.empresaId,req.user.id,req.body.origemImportacao||'legado') : await service.analisar(
-        tipo,
-        arquivo,
-        mapa,
-        req.user.empresaId,
-        req.body.centroPadrao,
-        req.user.id,
-        {referencia:req.body.referenciaHistorico,conciliacao:req.body.conciliacaoHistorico},
-      );
+      const previa =
+        tipo === "pets"
+          ? await require("../services/importacao/pets").analisar(
+              arquivo,
+              mapa,
+              req.user.empresaId,
+              req.user.id,
+              req.body.origemImportacao || "legado",
+            )
+          : await service.analisar(
+              tipo,
+              arquivo,
+              mapa,
+              req.user.empresaId,
+              req.body.centroPadrao,
+              req.user.id,
+              {
+                referencia: req.body.referenciaHistorico,
+                conciliacao: req.body.conciliacaoHistorico,
+              },
+            );
       res.json({
         ...previa,
         cabecalho: arquivo.cabecalho,
@@ -166,7 +296,10 @@ function criarRotas(tipo) {
     }
   });
   router.post("/confirmar", async (req, res, next) => {
-    if(tipo==='pets')return res.status(400).json({erro:'Use a operação em lotes após conferir os tutores.'});
+    if (tipo === "pets")
+      return res
+        .status(400)
+        .json({ erro: "Use a operação em lotes após conferir os tutores." });
     try {
       await banco.preparar();
       if (!/^[0-9a-f-]{36}$/.test(req.body.token || ""))
@@ -189,18 +322,16 @@ function criarRotas(tipo) {
   });
   router.use((err, req, res, next) => {
     const status = err instanceof multer.MulterError ? 400 : err.status || 500;
-    res
-      .status(status)
-      .json({
-        erro:
-          err instanceof multer.MulterError
-            ? "Arquivo excede 5 MB ou quantidade de campos permitida."
-            : status < 500 || err.publica
-              ? err.message
-              : tipo === 'clientes'
-                ? "Não foi possível atualizar a importação. Consulte o andamento antes de tentar novamente; os lotes confirmados permanecem salvos."
-                : "Não foi possível concluir a importação. Nenhum registro desta confirmação foi gravado. Tente novamente.",
-      });
+    res.status(status).json({
+      erro:
+        err instanceof multer.MulterError
+          ? "Arquivo excede 5 MB ou quantidade de campos permitida."
+          : status < 500 || err.publica
+            ? err.message
+            : tipo === "clientes"
+              ? "Não foi possível atualizar a importação. Consulte o andamento antes de tentar novamente; os lotes confirmados permanecem salvos."
+              : "Não foi possível concluir a importação. Nenhum registro desta confirmação foi gravado. Tente novamente.",
+    });
   });
   return router;
 }

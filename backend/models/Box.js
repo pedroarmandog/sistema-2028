@@ -4,6 +4,7 @@ const { sequelize } = require("./Cliente");
 const Box = sequelize.define(
   "Box",
   {
+    empresa_id: { type: DataTypes.INTEGER, allowNull: true },
     id: {
       type: DataTypes.STRING(50),
       primaryKey: true,

@@ -1,4 +1,7 @@
-const { carregarIdentidade, desenharLogo } = require('../services/identidadeEmpresaPDF');
+const {
+  carregarIdentidade,
+  desenharLogo,
+} = require("../services/identidadeEmpresaPDF");
 const express = require("express");
 const router = express.Router();
 const { authUser } = require("../middleware/authUser");
@@ -13,14 +16,56 @@ const { Agendamento } = require("../models/Agendamento");
 const Pet = require("../models/Pet");
 const { Cliente } = require("../models/Cliente");
 
+// Exportação lê cadastros reais da sessão; listas recebidas apenas restringem a seleção.
+async function catalogoPrivado(req) {
+  const empresa_id = require("../services/multiempresa/contexto").empresa(req);
+  let rows = await Produto.findAll({
+    where: { empresa_id },
+    order: [["nome", "ASC"]],
+  });
+  const escolhidos = Array.isArray(req.body) ? req.body : req.body?.produtos;
+  if (Array.isArray(escolhidos) && escolhidos.length)
+    rows = rows.filter((p) =>
+      escolhidos.some(
+        (x) =>
+          String(x.id ?? x.produtoId ?? "") === String(p.id) ||
+          (x.codigo && String(x.codigo) === String(p.codigo)) ||
+          (x.codigoComercial &&
+            String(x.codigoComercial) === String(p.codigoComercial)),
+      ),
+    );
+  return rows.map((p) => ({
+    id: p.id,
+    codigo: p.codigoComercial || p.codigo || p.id,
+    descricao: p.nome,
+    produto: p.nome,
+    nome: p.nome,
+    unidade: p.unidade || "UN",
+    marca: p.marca || "",
+    categoria: p.categoria || "",
+    grupo: p.agrupamento || "",
+    subgrupo: p.categoria || "",
+    preco_custo: p.custoBase,
+    preco_venda: p.preco,
+    estoque_minimo: p.estoqueMinimo,
+    estoque_atual: p.estoqueAtual,
+    local: p.localizacao || "",
+  }));
+}
+
 // Helper centralizado: busca a empresa do usuário logado a partir do cookie JWT
 // Ordem: req.user.empresaId → cookie JWT → body/query → primeira ativa (último recurso)
 async function obterEmpresaDoRequest(req) {
   const id = Number(req.user?.empresaId);
-  if (!Number.isSafeInteger(id) || id <= 0) throw Object.assign(Error('Empresa autenticada não identificada.'), { status: 401 });
+  if (!Number.isSafeInteger(id) || id <= 0)
+    throw Object.assign(Error("Empresa autenticada não identificada."), {
+      status: 401,
+    });
   return Empresa.findByPk(id);
 }
-async function obterDadosEmpresaPDF(req) { return carregarIdentidade(req); }
+async function obterDadosEmpresaPDF(req) {
+  return carregarIdentidade(req);
+}
 
 // Helper: agrega vendas por produto e retorna array de linhas com custos e lucros
 async function gerarDadosFaturamento(filters = {}, req) {
@@ -46,7 +91,7 @@ async function gerarDadosFaturamento(filters = {}, req) {
   const empresaObj = await obterEmpresaDoRequest(req);
   if (!empresaObj || !empresaObj.id) return [];
   where.empresa_id = empresaObj.id;
-  where[Op.or]=[{status:{[Op.ne]:"cancelado"}},{status:null}];
+  where[Op.or] = [{ status: { [Op.ne]: "cancelado" } }, { status: null }];
 
   // Processar vendas em batches para evitar findAll massivo
   const mapa = new Map();
@@ -101,7 +146,10 @@ async function gerarDadosFaturamento(filters = {}, req) {
           qtd_venda: 0,
           qtd_vendida: 0,
           total_venda: 0,
-          custoSnapshot:0, custoSnapshotCompleto:true, temSnapshot:true, unidade:it.unidade||prodObj.unidade||null,
+          custoSnapshot: 0,
+          custoSnapshotCompleto: true,
+          temSnapshot: true,
+          unidade: it.unidade || prodObj.unidade || null,
         };
 
         const qtd = Number(it.quantidade || it.qtd || it.qtd_venda || 1) || 0;
@@ -130,9 +178,23 @@ async function gerarDadosFaturamento(filters = {}, req) {
         } catch (pe) {
           preco = Number(precoRaw) || 0;
         }
-        const calc=require('../../frontend/components/venda-calculos');
-        entry.total_venda = (calc.centavos(entry.total_venda)+calc.centavos(it.totalFinal ?? it.total ?? calc.calcularItem(qtd,preco,it.desconto||0).totalFinal))/100;
-        if(Object.hasOwn(prodObj,'custoBase')) {if(prodObj.custoBase==null)entry.custoSnapshotCompleto=false;else entry.custoSnapshot=(calc.centavos(entry.custoSnapshot)+calc.multiplicar(calc.centavos(prodObj.custoBase),qtd))/100;}else entry.temSnapshot=false;
+        const calc = require("../../frontend/components/venda-calculos");
+        entry.total_venda =
+          (calc.centavos(entry.total_venda) +
+            calc.centavos(
+              it.totalFinal ??
+                it.total ??
+                calc.calcularItem(qtd, preco, it.desconto || 0).totalFinal,
+            )) /
+          100;
+        if (Object.hasOwn(prodObj, "custoBase")) {
+          if (prodObj.custoBase == null) entry.custoSnapshotCompleto = false;
+          else
+            entry.custoSnapshot =
+              (calc.centavos(entry.custoSnapshot) +
+                calc.multiplicar(calc.centavos(prodObj.custoBase), qtd)) /
+              100;
+        } else entry.temSnapshot = false;
         mapa.set(key, entry);
       }
     }
@@ -199,23 +261,31 @@ async function gerarDadosFaturamento(filters = {}, req) {
       total_venda = Number((Number(prod.preco) * qtdVendida).toFixed(2));
     }
 
-    const custoInformado=v.temSnapshot?v.custoSnapshotCompleto:prod?.custoBase!=null;
-    if(v.temSnapshot)total_custo=v.custoSnapshot;
-    if(!custoInformado)total_custo=null;
-    const total_lucro = custoInformado?Number((total_venda - total_custo).toFixed(2)):null;
-    const margem = custoInformado && total_venda
-      ? Number(((total_lucro / total_venda) * 100).toFixed(2))
-      : custoInformado?0:null;
+    const custoInformado = v.temSnapshot
+      ? v.custoSnapshotCompleto
+      : prod?.custoBase != null;
+    if (v.temSnapshot) total_custo = v.custoSnapshot;
+    if (!custoInformado) total_custo = null;
+    const total_lucro = custoInformado
+      ? Number((total_venda - total_custo).toFixed(2))
+      : null;
+    const margem =
+      custoInformado && total_venda
+        ? Number(((total_lucro / total_venda) * 100).toFixed(2))
+        : custoInformado
+          ? 0
+          : null;
 
     resultado.push({
       codigo:
-        v.codigo ||
-        v.codigo ||
-        (prod && prod.codigo) ||
-        (prod && prod.id) ||
+        prod?.codigoComercial ??
+        v.codigoComercial ??
+        v.codigo ??
+        prod?.codigo ??
+        prod?.id ??
         "",
       produto: prod || v.nome || v.sample || v.produto || "",
-      unidade:v.unidade||prod?.unidade||"UN",
+      unidade: v.unidade || prod?.unidade || "UN",
       custoInformado,
       qtd_venda: v.qtd_venda,
       qtd_vendida: v.qtd_vendida,
@@ -230,7 +300,9 @@ async function gerarDadosFaturamento(filters = {}, req) {
   // ordenar por codigo/produto
   resultado.sort((a, b) => {
     if (a.codigo && b.codigo)
-      return String(a.codigo).localeCompare(String(b.codigo));
+      return String(a.codigo).localeCompare(String(b.codigo), "pt-BR", {
+        numeric: true,
+      });
     if (a.produto && b.produto)
       return String(a.produto.nome || a.produto).localeCompare(
         String(b.produto.nome || b.produto),
@@ -308,8 +380,16 @@ router.get("/venda-no-periodo/pdf", async (req, res) => {
     const identidadePDF = await carregarIdentidade(req);
     const logoBuffer = identidadePDF.logoBuffer;
     const nomeEmpresa = identidadePDF.nomeEmpresa;
-    const pageWidth = doc.page.width, logoWidth = 90, logoX = (pageWidth - logoWidth) / 2, logoY = 25;
-    desenharLogo(doc, logoBuffer, { x: logoX, y: logoY, largura: logoWidth, altura: 65 });
+    const pageWidth = doc.page.width,
+      logoWidth = 90,
+      logoX = (pageWidth - logoWidth) / 2,
+      logoY = 25;
+    desenharLogo(doc, logoBuffer, {
+      x: logoX,
+      y: logoY,
+      largura: logoWidth,
+      altura: 65,
+    });
     // Título e razão social
     const leftTable = left;
     const usableWidth = pageUsableWidth;
@@ -401,10 +481,21 @@ router.get("/venda-no-periodo/pdf", async (req, res) => {
           typeof p.produto === "object"
             ? p.produto.nome || p.produto.produto || String(p.produto.id || "")
             : String(p.produto);
-      const qtdVendidaVal = Number(p.qtd_vendida || 0).toLocaleString("pt-BR",{maximumFractionDigits:3})+" "+(p.unidade||p.produto?.unidade||"UN");
-      const totalCustoVal = p.custoInformado===false?"Não informado":fmtCurrency(p.total_custo || 0);
+      const qtdVendidaVal =
+        Number(p.qtd_vendida || 0).toLocaleString("pt-BR", {
+          maximumFractionDigits: 3,
+        }) +
+        " " +
+        (p.unidade || p.produto?.unidade || "UN");
+      const totalCustoVal =
+        p.custoInformado === false
+          ? "Não informado"
+          : fmtCurrency(p.total_custo || 0);
       const totalVendaVal = fmtCurrency(p.total_venda || 0);
-      const totalLucroVal = p.custoInformado===false?"Não informado":fmtCurrency(p.total_lucro || 0);
+      const totalLucroVal =
+        p.custoInformado === false
+          ? "Não informado"
+          : fmtCurrency(p.total_lucro || 0);
 
       const cellValues = [
         codigoVal,
@@ -478,9 +569,13 @@ router.get("/venda-no-periodo/pdf", async (req, res) => {
     x += prodW;
     const totals = [
       String(sumQtdVendida),
-      dataProdutos.some(p=>p.custoInformado===false)?"Incompleto":fmtCurrency(sumTotalCusto),
+      dataProdutos.some((p) => p.custoInformado === false)
+        ? "Incompleto"
+        : fmtCurrency(sumTotalCusto),
       fmtCurrency(sumTotalVenda),
-      dataProdutos.some(p=>p.custoInformado===false)?"Incompleto":fmtCurrency(sumTotalLucro),
+      dataProdutos.some((p) => p.custoInformado === false)
+        ? "Incompleto"
+        : fmtCurrency(sumTotalLucro),
     ];
     for (let c = 0; c < totals.length; c++) {
       const w = 70;
@@ -546,8 +641,16 @@ router.post("/faturamento/pdf", async (req, res) => {
     const identidadePDF = await carregarIdentidade(req);
     const logoBuffer = identidadePDF.logoBuffer;
     const nomeEmpresa = identidadePDF.nomeEmpresa;
-    const pageWidth = doc.page.width, logoWidth = 90, logoX = (pageWidth - logoWidth) / 2, logoY = 25;
-    desenharLogo(doc, logoBuffer, { x: logoX, y: logoY, largura: logoWidth, altura: 65 });
+    const pageWidth = doc.page.width,
+      logoWidth = 90,
+      logoX = (pageWidth - logoWidth) / 2,
+      logoY = 25;
+    desenharLogo(doc, logoBuffer, {
+      x: logoX,
+      y: logoY,
+      largura: logoWidth,
+      altura: 65,
+    });
     // tabela usa a largura total disponível na página
     const leftTable = left;
     let usableWidth = pageUsableWidth;
@@ -668,10 +771,21 @@ router.post("/faturamento/pdf", async (req, res) => {
           typeof p.produto === "object"
             ? p.produto.nome || p.produto.produto || String(p.produto.id || "")
             : String(p.produto);
-      const qtdVendidaVal = Number(p.qtd_vendida || 0).toLocaleString("pt-BR",{maximumFractionDigits:3})+" "+(p.unidade||p.produto?.unidade||"UN");
-      const totalCustoVal = p.custoInformado===false?"Não informado":fmtCurrency(p.total_custo || 0);
+      const qtdVendidaVal =
+        Number(p.qtd_vendida || 0).toLocaleString("pt-BR", {
+          maximumFractionDigits: 3,
+        }) +
+        " " +
+        (p.unidade || p.produto?.unidade || "UN");
+      const totalCustoVal =
+        p.custoInformado === false
+          ? "Não informado"
+          : fmtCurrency(p.total_custo || 0);
       const totalVendaVal = fmtCurrency(p.total_venda || 0);
-      const totalLucroVal = p.custoInformado===false?"Não informado":fmtCurrency(p.total_lucro || 0);
+      const totalLucroVal =
+        p.custoInformado === false
+          ? "Não informado"
+          : fmtCurrency(p.total_lucro || 0);
 
       const cellValues = [
         codigoVal,
@@ -743,9 +857,13 @@ router.post("/faturamento/pdf", async (req, res) => {
     x += colWidths[1];
     const totals = [
       String(sumQtdVendida),
-      dataProdutos.some(p=>p.custoInformado===false)?"Incompleto":fmtCurrency(sumTotalCusto),
+      dataProdutos.some((p) => p.custoInformado === false)
+        ? "Incompleto"
+        : fmtCurrency(sumTotalCusto),
       fmtCurrency(sumTotalVenda),
-      dataProdutos.some(p=>p.custoInformado===false)?"Incompleto":fmtCurrency(sumTotalLucro),
+      dataProdutos.some((p) => p.custoInformado === false)
+        ? "Incompleto"
+        : fmtCurrency(sumTotalLucro),
     ];
     for (let c = 0; c < totals.length; c++) {
       const w = colWidths[c + 2];
@@ -957,7 +1075,9 @@ router.post("/etiquetas/pdf", async (req, res) => {
           if (!temPreco && it && (it.id || it.codigo)) {
             try {
               const lookupId = String(it.id || it.codigo);
-              const prod = await Produto.findByPk(lookupId);
+              const prod = await Produto.findOne({
+                where: { id: lookupId, empresa_id: req.user.empresaId },
+              });
               if (prod && prod.preco !== undefined && prod.preco !== null) {
                 precoRaw = prod.preco;
                 temPreco = true;
@@ -1183,31 +1303,15 @@ router.post("/produtos", async (req, res) => {
   try {
     console.log("📊 Gerando dados do relatório de produtos");
 
+    const produtos = await catalogoPrivado(req);
     const dadosRelatorio = {
       periodo: "Catálogo de Produtos",
-      produtos: [
-        {
-          codigo: "001",
-          produto: "Ração Premium Adulto",
-          categoria: "Alimentação",
-          estoque: 45,
-          preco_venda: 89.9,
-        },
-        {
-          codigo: "002",
-          produto: "Shampoo Antipulgas",
-          categoria: "Higiene",
-          estoque: 23,
-          preco_venda: 35.0,
-        },
-        {
-          codigo: "003",
-          produto: "Brinquedo Mordedor",
-          categoria: "Acessórios",
-          estoque: 67,
-          preco_venda: 25.9,
-        },
-      ],
+      produtos: produtos.map((p) => ({
+        ...p,
+        produto: p.descricao,
+        categoria: p.categoria,
+        estoque: p.estoque_atual,
+      })),
     };
 
     res.json(dadosRelatorio);
@@ -1516,8 +1620,15 @@ router.post("/comissao", async (req, res) => {
           if (marcaItem.toLowerCase() !== marca.toLowerCase()) continue;
         }
 
-        const totalItem =
-          Number(item.totalFinal ?? item.total ?? require("../../frontend/components/venda-calculos").calcularItem(item.quantidade||1,item.valorUnitario||0,item.desconto||0).totalFinal);
+        const totalItem = Number(
+          item.totalFinal ??
+            item.total ??
+            require("../../frontend/components/venda-calculos").calcularItem(
+              item.quantidade || 1,
+              item.valorUnitario || 0,
+              item.desconto || 0,
+            ).totalFinal,
+        );
 
         // Determinar quais profissionais recebem comissão por este item
         // Se a venda tem profissional definido → apenas ele
@@ -1704,7 +1815,12 @@ router.post("/comissao/pdf", async (req, res) => {
     // ---- cabeçalho da primeira página ----
     const desenharCabecalho = () => {
       if (logoPath) {
-        desenharLogo(doc, logoPath, { x: pageW / 2 - 40, y: 20, largura: 80, altura: 65 });
+        desenharLogo(doc, logoPath, {
+          x: pageW / 2 - 40,
+          y: 20,
+          largura: 80,
+          altura: 65,
+        });
       }
       doc.y = logoPath ? 110 : 40;
       doc
@@ -2274,7 +2390,12 @@ router.post("/atendimento-periodo/pdf", async (req, res) => {
     const drawHeader = () => {
       if (empData.logoPath) {
         try {
-          desenharLogo(doc, empData.logoPath, { x: doc.page.width / 2 - 30, y: 30, largura: 60, altura: 50 });
+          desenharLogo(doc, empData.logoPath, {
+            x: doc.page.width / 2 - 30,
+            y: 30,
+            largura: 60,
+            altura: 50,
+          });
           doc.moveDown(4);
         } catch (_) {
           doc.moveDown(1);
@@ -2448,46 +2569,7 @@ router.get("/produtos/pdf", async (req, res) => {
       console.warn("⚠️ Erro ao buscar empresa ativa:", e && e.message);
     }
 
-    // Aqui você deveria buscar os produtos do banco ou do storage
-    // Usarei o mesmo fallback de produtos definido acima (produtosExemplo-like)
-    const produtos = [
-      {
-        codigo: "001",
-        descricao: "Ração Premium Adulto",
-        unidade: "UN",
-        marca: "Golden",
-        grupo: "Rações",
-        subgrupo: "Adulto",
-        preco_custo: 40.04,
-        preco_venda: 131.0,
-        estoque_minimo: 0,
-        local: "Loja",
-      },
-      {
-        codigo: "002",
-        descricao: "BUTOX P CE 25 - 20ML",
-        unidade: "UN",
-        marca: "Credeli",
-        grupo: "Farmácia",
-        subgrupo: "Medicamentos",
-        preco_custo: 4.31,
-        preco_venda: 7.0,
-        estoque_minimo: 0,
-        local: "Loja",
-      },
-      {
-        codigo: "003",
-        descricao: "Banho e Tosa - Cães Pequeno Porte",
-        unidade: "UN",
-        marca: "",
-        grupo: "Serviços",
-        subgrupo: "Banho/Tosa",
-        preco_custo: 0.0,
-        preco_venda: 50.0,
-        estoque_minimo: 0,
-        local: "Loja",
-      },
-    ];
+    const produtos = await catalogoPrivado(req);
 
     // carregar pdfkit dinamicamente (se não estiver instalado, retornar erro claro)
     let PDFDocument;
@@ -2520,7 +2602,12 @@ router.get("/produtos/pdf", async (req, res) => {
     doc.pipe(res);
 
     const identidadePDF = await carregarIdentidade(req);
-    desenharLogo(doc, identidadePDF.logoBuffer, { x: 595 / 2 - 55, y: 30, largura: 110, altura: 75 });
+    desenharLogo(doc, identidadePDF.logoBuffer, {
+      x: 595 / 2 - 55,
+      y: 30,
+      largura: 110,
+      altura: 75,
+    });
     // Título
     doc.fontSize(14).font("Helvetica-Bold");
     doc.text("RELATÓRIO DE PRODUTO", 0, 150, { align: "center" });
@@ -2741,10 +2828,18 @@ router.post("/entradas/pdf", async (req, res) => {
       console.warn("⚠️ Erro ao buscar empresa para entradas:", e && e.message);
     }
 
-    const companyRazao = empresa ? empresa.razaoSocial || empresa.nome : '';
+    const companyRazao = empresa ? empresa.razaoSocial || empresa.nome : "";
     const identidadePDF = await carregarIdentidade(req);
-    const pageWidth = doc.page.width, logoWidth = 90, logoX = (pageWidth - logoWidth) / 2, logoY = 25;
-    const logoRendered = desenharLogo(doc, identidadePDF.logoBuffer, { x: logoX, y: logoY, largura: logoWidth, altura: 65 });
+    const pageWidth = doc.page.width,
+      logoWidth = 90,
+      logoX = (pageWidth - logoWidth) / 2,
+      logoY = 25;
+    const logoRendered = desenharLogo(doc, identidadePDF.logoBuffer, {
+      x: logoX,
+      y: logoY,
+      largura: logoWidth,
+      altura: 65,
+    });
     // Título específico para Entradas (mantendo o estilo visual)
     const tituloY = Math.max(110, logoY + 85);
     doc.fontSize(14).font("Helvetica-Bold");
@@ -2916,54 +3011,7 @@ router.post("/produtos/pdf", async (req, res) => {
   try {
     console.log("📄 Gerando PDF de produtos (POST)");
 
-    const produtos = Array.isArray(req.body && req.body.produtos)
-      ? req.body.produtos
-      : Array.isArray(req.body)
-        ? req.body
-        : null;
-
-    // fallback para data de exemplo quando nada for enviado
-    const produtosFallback = [
-      {
-        codigo: "001",
-        descricao: "Ração Premium Adulto",
-        unidade: "UN",
-        marca: "Golden",
-        grupo: "Rações",
-        subgrupo: "Adulto",
-        preco_custo: 40.04,
-        preco_venda: 131.0,
-        estoque_minimo: 0,
-        local: "Loja",
-      },
-      {
-        codigo: "002",
-        descricao: "BUTOX P CE 25 - 20ML",
-        unidade: "UN",
-        marca: "Credeli",
-        grupo: "Farmácia",
-        subgrupo: "Medicamentos",
-        preco_custo: 4.31,
-        preco_venda: 7.0,
-        estoque_minimo: 0,
-        local: "Loja",
-      },
-      {
-        codigo: "003",
-        descricao: "Banho e Tosa - Cães Pequeno Porte",
-        unidade: "UN",
-        marca: "",
-        grupo: "Serviços",
-        subgrupo: "Banho/Tosa",
-        preco_custo: 0.0,
-        preco_venda: 50.0,
-        estoque_minimo: 0,
-        local: "Loja",
-      },
-    ];
-
-    const dataProdutos =
-      produtos && produtos.length ? produtos : produtosFallback;
+    const dataProdutos = await catalogoPrivado(req);
 
     // Garantir ordenação alfabética por descrição no servidor (pt-BR)
     try {
@@ -3034,8 +3082,16 @@ router.post("/produtos/pdf", async (req, res) => {
       "";
 
     const identidadePDF = await carregarIdentidade(req);
-    const pageWidth = doc.page.width, logoWidth = 90, logoX = (pageWidth - logoWidth) / 2, logoY = 25;
-    const logoRendered = desenharLogo(doc, identidadePDF.logoBuffer, { x: logoX, y: logoY, largura: logoWidth, altura: 65 });
+    const pageWidth = doc.page.width,
+      logoWidth = 90,
+      logoX = (pageWidth - logoWidth) / 2,
+      logoY = 25;
+    const logoRendered = desenharLogo(doc, identidadePDF.logoBuffer, {
+      x: logoX,
+      y: logoY,
+      largura: logoWidth,
+      altura: 65,
+    });
     // Título centralizado com espaço seguro abaixo da logo (mínimo 110px do topo)
     const tituloY = Math.max(110, logoY + 85); // garante espaço mínimo maior entre logo e título
     doc.fontSize(14).font("Helvetica-Bold");
@@ -3117,7 +3173,7 @@ router.post("/produtos/pdf", async (req, res) => {
     let y = 120 + 26;
 
     dataProdutos.forEach((p) => {
-      const codigoText = p.codigo || (p.id ? String(p.id) : "");
+      const codigoText = String(p.codigoComercial ?? p.codigo ?? p.id ?? "");
       const descricao = p.descricao || p.produto || p.nome || "";
       // O campo unidade já vem formatado do frontend com preços incluídos
       const unidadeText = p.unidade
@@ -3405,7 +3461,12 @@ router.post("/fornecedores/pdf", async (req, res) => {
     const logoY = 25;
 
     const identidadePDF = await carregarIdentidade(req);
-    desenharLogo(doc, identidadePDF.logoBuffer, { x: logoX, y: logoY, largura: logoWidth, altura: 60 });
+    desenharLogo(doc, identidadePDF.logoBuffer, {
+      x: logoX,
+      y: logoY,
+      largura: logoWidth,
+      altura: 60,
+    });
     // Título centralizado
     const tituloY = 40;
     doc.fontSize(14).font("Helvetica-Bold");
@@ -3566,7 +3627,7 @@ router.post("/fornecedores/pdf", async (req, res) => {
 
     // Renderizar fornecedores linha por linha (layout simples e espaçamento fixo)
     fornecedoresList.forEach((f, index) => {
-      const codigo = f.codigo || (f.id ? String(f.id) : "");
+      const codigo = String(f.codigoComercial ?? f.codigo ?? f.id ?? "");
       const nome = f.nome || f.razaoSocial || "";
       const telefone = f.telefone || "";
       const cnpjcpf = f.cnpj || f.cpf || "";
@@ -3649,8 +3710,16 @@ router.post("/demonstrativo-resultados/pdf", async (req, res) => {
 
     const identidadePDF = await carregarIdentidade(req);
     const companyRazaoFinal = identidadePDF.nomeEmpresa;
-    const pageWidth = doc.page.width, logoWidth = 110, logoX = (pageWidth - logoWidth) / 2, logoY = 25;
-    const logoRendered = desenharLogo(doc, identidadePDF.logoBuffer, { x: logoX, y: logoY, largura: logoWidth, altura: 75 });
+    const pageWidth = doc.page.width,
+      logoWidth = 110,
+      logoX = (pageWidth - logoWidth) / 2,
+      logoY = 25;
+    const logoRendered = desenharLogo(doc, identidadePDF.logoBuffer, {
+      x: logoX,
+      y: logoY,
+      largura: logoWidth,
+      altura: 75,
+    });
     // CABEÇALHO (posicionar abaixo da logo)
     const tituloY = Math.max(110, logoY + 85);
     doc.fontSize(18).font("Helvetica-Bold").fillColor("#000");

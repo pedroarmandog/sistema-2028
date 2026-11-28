@@ -1,5 +1,8 @@
 const { normalizarTaxidog } = require("../services/taxidog");
-const {carregarIdentidade, desenharLogo}=require("../services/identidadeEmpresaPDF");
+const {
+  carregarIdentidade,
+  desenharLogo,
+} = require("../services/identidadeEmpresaPDF");
 const express = require("express");
 const router = express.Router();
 const { Agendamento, Pet, Cliente, Empresa, Usuario } = require("../models");
@@ -12,8 +15,16 @@ console.log("DEBUG CANCELAMENTO: Entrou no endpoint de cancelamento");
 
 // Aplicar auth em toda a rota
 router.use(authUser);
-router.use((req,res,next)=>{if(req.path.endsWith("/pdf")||req.path.endsWith("/comprovante"))res.set("Cache-Control","private, no-store");next();});
-router.use((req,res,next)=>req.user?.empresaId?next():res.status(403).json({error:'Empresa não identificada'}));
+router.use((req, res, next) => {
+  if (req.path.endsWith("/pdf") || req.path.endsWith("/comprovante"))
+    res.set("Cache-Control", "private, no-store");
+  next();
+});
+router.use((req, res, next) =>
+  req.user?.empresaId
+    ? next()
+    : res.status(403).json({ error: "Empresa não identificada" }),
+);
 
 // GET /api/agendamentos - Listar agendamentos
 router.get("/", async (req, res) => {
@@ -86,6 +97,26 @@ router.get("/", async (req, res) => {
 
     const limit = Math.min(parseInt(req.query.limit, 10) || 100, 1000);
     const offset = parseInt(req.query.offset, 10) || 0;
+    let buscaPet = petCliente
+      ? { nome: { [Op.like]: `%${petCliente}%` } }
+      : undefined;
+    if (petCliente && /^\d+$/.test(String(petCliente))) {
+      const codigos =
+        require("../services/codigosComerciais/servico").paraModel(Pet);
+      const [petsCodigo, clientesCodigo] = await Promise.all([
+        codigos.ids("pets", req.user.empresaId, petCliente),
+        codigos.ids("clientes", req.user.empresaId, petCliente),
+      ]);
+      buscaPet = {
+        [Op.or]: [
+          buscaPet,
+          ...(petsCodigo.length ? [{ id: { [Op.in]: petsCodigo } }] : []),
+          ...(clientesCodigo.length
+            ? [{ cliente_id: { [Op.in]: clientesCodigo } }]
+            : []),
+        ],
+      };
+    }
     const agendamentos = await Agendamento.findAll({
       attributes: [
         "id",
@@ -103,22 +134,34 @@ router.get("/", async (req, res) => {
       include: [
         {
           model: Pet,
+          where: {
+            [require("sequelize").Op.or]: [
+              { empresa_id: req.user.empresaId },
+              { empresa_id: null },
+            ],
+          },
           as: "pet",
           attributes: ["id", "nome", "raca", "observacao", "cliente_id"],
           include: [
             {
               model: Cliente,
+              where: { empresa_id: req.user.empresaId },
+              required: true,
               as: "cliente",
               attributes: ["id", "nome", "telefone"],
             },
           ],
-          where: petCliente
-            ? {
-                nome: {
-                  [Op.like]: `%${petCliente}%`,
-                },
-              }
-            : undefined,
+          where: {
+            [Op.and]: [
+              buscaPet || {},
+              {
+                [Op.or]: [
+                  { empresa_id: req.user.empresaId },
+                  { empresa_id: null },
+                ],
+              },
+            ],
+          },
         },
       ],
       order: [
@@ -132,6 +175,7 @@ router.get("/", async (req, res) => {
     // Formatando os dados para o frontend (usar aliases corretos em minúsculas)
     const agendamentosFormatted = agendamentos.map((agendamento) => ({
       id: agendamento.id,
+      codigoComercial: agendamento.codigoComercial,
       taxidog: normalizarTaxidog(agendamento.taxidog),
       horario: agendamento.horario,
       petNome: agendamento.pet?.nome || "Pet não encontrado",
@@ -149,7 +193,11 @@ router.get("/", async (req, res) => {
     res.json(agendamentosFormatted);
   } catch (error) {
     console.error("[AGENDAMENTOS ERROR] Erro ao buscar agendamentos:", error);
-    res.status(error.status||500).json({ error: error.status?error.message:"Erro interno do servidor" });
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.status ? error.message : "Erro interno do servidor",
+      });
   }
 });
 
@@ -158,12 +206,26 @@ router.get("/:id", async (req, res) => {
   try {
     const { id } = req.params;
 
-    const agendamento = await Agendamento.findOne({ where: {id: id, empresa_id: req.user.empresaId},
+    const agendamento = await Agendamento.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
       include: [
         {
           model: Pet,
+          where: {
+            [require("sequelize").Op.or]: [
+              { empresa_id: req.user.empresaId },
+              { empresa_id: null },
+            ],
+          },
           as: "pet",
-          include: [{ model: Cliente, as: "cliente" }],
+          include: [
+            {
+              model: Cliente,
+              where: { empresa_id: req.user.empresaId },
+              required: true,
+              as: "cliente",
+            },
+          ],
         },
       ],
     });
@@ -174,6 +236,7 @@ router.get("/:id", async (req, res) => {
 
     const agendamentoFormatted = {
       id: agendamento.id,
+      codigoComercial: agendamento.codigoComercial,
       horario: agendamento.horario,
       petNome: agendamento.pet?.nome || "Pet não encontrado",
       clienteNome: agendamento.pet?.cliente?.nome || "Cliente não encontrado",
@@ -205,6 +268,7 @@ router.get("/:id", async (req, res) => {
           const c = agendamento.pet.cliente;
           agendamentoFormatted.pet.cliente = {
             id: c.id,
+            codigoComercial: c.codigoComercial,
             nome: c.nome,
             telefone: c.telefone,
             endereco: c.endereco || null,
@@ -228,7 +292,11 @@ router.get("/:id", async (req, res) => {
     res.json(agendamentoFormatted);
   } catch (error) {
     console.error("[AGENDAMENTOS ERROR] Erro ao buscar agendamento:", error);
-    res.status(error.status||500).json({ error: error.status?error.message:"Erro interno do servidor" });
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.status ? error.message : "Erro interno do servidor",
+      });
   }
 });
 
@@ -256,7 +324,9 @@ router.post("/", async (req, res) => {
     }
 
     // Verificar se o pet existe
-    const pet = await Pet.findByPk(petId);
+    const pet = await Pet.findOne({
+      where: { id: petId, empresa_id: req.user.empresaId },
+    });
     if (!pet) {
       return res.status(404).json({ error: "Pet não encontrado" });
     }
@@ -276,6 +346,7 @@ router.post("/", async (req, res) => {
       conflito = await Agendamento.findOne({
         where: {
           petId: petId,
+          empresa_id: req.user.empresaId,
           horario: hora,
           dataAgendamento: {
             [Op.gte]: start,
@@ -292,6 +363,7 @@ router.post("/", async (req, res) => {
       conflito = await Agendamento.findOne({
         where: {
           petId: petId,
+          empresa_id: req.user.empresaId,
           horario: hora,
           [Op.and]: Sequelize.where(
             Sequelize.fn("DATE", Sequelize.col("dataAgendamento")),
@@ -311,26 +383,70 @@ router.post("/", async (req, res) => {
       });
     }
 
-    const petDono = await Pet.findOne({where:{id:petId},include:[{model:Cliente,as:'cliente',where:{empresa_id:req.user.empresaId},required:true}]});
-    if(!petDono || (petDono.empresa_id && Number(petDono.empresa_id)!==Number(req.user.empresaId)))return res.status(404).json({error:'Pet não encontrado nesta empresa.'});
-    const novoAgendamento = await require('../services/clientePortal/agenda').criarOficial(
-      require('../models'),
-      require('../services/clientePortal/agenda').payload({empresaId:req.user.empresaId,petId,data,hora,servico,servicos,observacoes:observacoes||'',profissional:profissional||'',valor:valor||0,taxidog:taxiAtivo})
-    );
+    const petDono = await Pet.findOne({
+      where: { id: petId },
+      include: [
+        {
+          model: Cliente,
+          as: "cliente",
+          where: { empresa_id: req.user.empresaId },
+          required: true,
+        },
+      ],
+    });
+    if (
+      !petDono ||
+      (petDono.empresa_id &&
+        Number(petDono.empresa_id) !== Number(req.user.empresaId))
+    )
+      return res
+        .status(404)
+        .json({ error: "Pet não encontrado nesta empresa." });
+    const novoAgendamento =
+      await require("../services/clientePortal/agenda").criarOficial(
+        require("../models"),
+        require("../services/clientePortal/agenda").payload({
+          empresaId: req.user.empresaId,
+          petId,
+          data,
+          hora,
+          servico,
+          servicos,
+          observacoes: observacoes || "",
+          profissional: profissional || "",
+          valor: valor || 0,
+          taxidog: taxiAtivo,
+        }),
+      );
 
     // Buscar o agendamento criado com os dados relacionados
-    const agendamentoCriado = await Agendamento.findOne({ where: {id: novoAgendamento.id, empresa_id: req.user.empresaId},
+    const agendamentoCriado = await Agendamento.findOne({
+      where: { id: novoAgendamento.id, empresa_id: req.user.empresaId },
       include: [
         {
           model: Pet,
+          where: {
+            [require("sequelize").Op.or]: [
+              { empresa_id: req.user.empresaId },
+              { empresa_id: null },
+            ],
+          },
           as: "pet",
-          include: [{ model: Cliente, as: "cliente" }],
+          include: [
+            {
+              model: Cliente,
+              where: { empresa_id: req.user.empresaId },
+              required: true,
+              as: "cliente",
+            },
+          ],
         },
       ],
     });
 
     const agendamentoFormatted = {
       id: agendamentoCriado.id,
+      codigoComercial: agendamentoCriado.codigoComercial,
       taxidog: normalizarTaxidog(agendamentoCriado.taxidog),
       horario: agendamentoCriado.horario,
       petNome: agendamentoCriado.pet?.nome || "Pet não encontrado",
@@ -358,7 +474,9 @@ router.post("/", async (req, res) => {
         const dt = agendamentoCriado.dataAgendamento
           ? new Date(agendamentoCriado.dataAgendamento)
           : null;
-        const dataAgendamento = dt ? dt.toLocaleDateString("pt-BR", {timeZone:"America/Sao_Paulo"}) : "";
+        const dataAgendamento = dt
+          ? dt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })
+          : "";
         const horaAgendamento = agendamentoCriado.horario || "";
 
         await dispararMensagemAutomatica(
@@ -398,7 +516,9 @@ router.post("/", async (req, res) => {
             if (agendamentoCriado.dataAgendamento) {
               const dt = new Date(agendamentoCriado.dataAgendamento);
               if (!isNaN(dt.getTime())) {
-                dataFormatada = dt.toLocaleDateString("pt-BR", {timeZone:"America/Sao_Paulo"});
+                dataFormatada = dt.toLocaleDateString("pt-BR", {
+                  timeZone: "America/Sao_Paulo",
+                });
               }
             }
           } catch (_) {}
@@ -416,7 +536,11 @@ router.post("/", async (req, res) => {
     });
   } catch (error) {
     console.error("[AGENDAMENTOS ERROR] Erro ao criar agendamento:", error);
-    res.status(error.status||500).json({ error: error.status?error.message:"Erro interno do servidor" });
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.status ? error.message : "Erro interno do servidor",
+      });
   }
 });
 
@@ -450,13 +574,17 @@ router.put("/:id", async (req, res) => {
       status,
     });
 
-    const agendamento = await Agendamento.findOne({where:{id:id,empresa_id:req.user.empresaId}});
+    const agendamento = await Agendamento.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
+    });
     if (!agendamento) {
       return res.status(404).json({ error: "Agendamento não encontrado" });
     }
 
-    if (taxidog !== undefined && agendamento.status === 'concluido') {
-      return res.status(409).json({ error: 'Desfaça o checkout antes de alterar o Táxi Dog.' });
+    if (taxidog !== undefined && agendamento.status === "concluido") {
+      return res
+        .status(409)
+        .json({ error: "Desfaça o checkout antes de alterar o Táxi Dog." });
     }
 
     // Preparar dados para atualização
@@ -501,9 +629,26 @@ router.put("/:id", async (req, res) => {
     }
 
     if (petId) {
-      const petDono=await Pet.findOne({where:{id:petId},include:[{model:Cliente,as:'cliente',where:{empresa_id:req.user.empresaId},required:true}]});
-      if(!petDono || (petDono.empresa_id && Number(petDono.empresa_id)!==Number(req.user.empresaId)))return res.status(404).json({error:'Pet não encontrado nesta empresa.'});
-      updateData.petId=petId;
+      const petDono = await Pet.findOne({
+        where: { id: petId },
+        include: [
+          {
+            model: Cliente,
+            as: "cliente",
+            where: { empresa_id: req.user.empresaId },
+            required: true,
+          },
+        ],
+      });
+      if (
+        !petDono ||
+        (petDono.empresa_id &&
+          Number(petDono.empresa_id) !== Number(req.user.empresaId))
+      )
+        return res
+          .status(404)
+          .json({ error: "Pet não encontrado nesta empresa." });
+      updateData.petId = petId;
     }
     if (servico) updateData.servico = servico;
     // Se o cliente enviar um array estruturado de serviços, persista também no campo JSON
@@ -549,22 +694,45 @@ router.put("/:id", async (req, res) => {
     if (status) updateData.status = status;
     if (taxidog !== undefined) updateData.taxidog = normalizarTaxidog(taxidog);
 
-    await require('../services/clientePortal/agenda').atualizarOficial(require('../models'),agendamento,updateData);
-    await require('../services/marketingScheduler').sincronizarAgendamento(agendamento,req.user.empresaId).catch(e=>console.warn('[Marketing] Replanejamento pendente:',e.message));
+    await require("../services/clientePortal/agenda").atualizarOficial(
+      require("../models"),
+      agendamento,
+      updateData,
+    );
+    await require("../services/marketingScheduler")
+      .sincronizarAgendamento(agendamento, req.user.empresaId)
+      .catch((e) =>
+        console.warn("[Marketing] Replanejamento pendente:", e.message),
+      );
 
     // Buscar o agendamento atualizado com os dados relacionados
-    const agendamentoAtualizado = await Agendamento.findOne({ where: {id: id, empresa_id: req.user.empresaId},
+    const agendamentoAtualizado = await Agendamento.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
       include: [
         {
           model: Pet,
+          where: {
+            [require("sequelize").Op.or]: [
+              { empresa_id: req.user.empresaId },
+              { empresa_id: null },
+            ],
+          },
           as: "pet",
-          include: [{ model: Cliente, as: "cliente" }],
+          include: [
+            {
+              model: Cliente,
+              where: { empresa_id: req.user.empresaId },
+              required: true,
+              as: "cliente",
+            },
+          ],
         },
       ],
     });
 
     const agendamentoFormatted = {
       id: agendamentoAtualizado.id,
+      codigoComercial: agendamentoAtualizado.codigoComercial,
       horario: agendamentoAtualizado.horario,
       petNome: agendamentoAtualizado.pet?.nome || "Pet não encontrado",
       clienteNome:
@@ -584,8 +752,8 @@ router.put("/:id", async (req, res) => {
     console.error("❌ Erro ao atualizar agendamento:", error);
     console.error("Stack trace:", error.stack);
     console.error("Payload recebido:", req.body);
-    res.status(error.status||500).json({
-      error: error.status?error.message:"Erro interno do servidor",
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno do servidor",
       message: error.message,
       details: error.stack,
     });
@@ -596,29 +764,34 @@ router.put("/:id", async (req, res) => {
 router.post("/:id/cancelar", async (req, res) => {
   console.log("[CANCELAMENTO] ===== INÍCIO DA REQUISIÇÃO =====");
   console.log("[CANCELAMENTO] Params:", req.params);
-  
+
   try {
     const { id } = req.params;
     const { usuario: usuarioLogin, senha } = req.body;
-    
+
     console.log("[CANCELAMENTO] ID:", id, "Usuario:", usuarioLogin);
-    
+
     if (!usuarioLogin || !senha) {
       console.log("[CANCELAMENTO] ERRO: Campos obrigatórios faltando");
-      return res.status(400).json({ error: "Usuário e senha são obrigatórios" });
+      return res
+        .status(400)
+        .json({ error: "Usuário e senha são obrigatórios" });
     }
 
     const bcrypt = require("bcryptjs");
     const { Admin } = require("../models");
-    
+
     console.log("[CANCELAMENTO] Buscando Admin...");
     let user = null;
     let tipo = null;
-    
+
     try {
       user = await Admin.findOne({
         where: {
-          [Op.or]: [{ email: usuarioLogin }, ...(Admin.rawAttributes.usuario ? [{usuario:usuarioLogin}] : [])],
+          [Op.or]: [
+            { email: usuarioLogin },
+            ...(Admin.rawAttributes.usuario ? [{ usuario: usuarioLogin }] : []),
+          ],
         },
       });
       tipo = "Admin";
@@ -626,7 +799,7 @@ router.post("/:id/cancelar", async (req, res) => {
     } catch (e) {
       console.error("[CANCELAMENTO] Erro ao buscar Admin:", e);
     }
-    
+
     if (!user) {
       console.log("[CANCELAMENTO] Buscando Usuario...");
       try {
@@ -637,12 +810,12 @@ router.post("/:id/cancelar", async (req, res) => {
         console.error("[CANCELAMENTO] Erro ao buscar Usuario:", e);
       }
     }
-    
+
     if (!user) {
       console.log("[CANCELAMENTO] ERRO: Usuário não encontrado");
       return res.status(401).json({ error: "Usuário não encontrado" });
     }
-    
+
     console.log("[CANCELAMENTO] Validando senha...");
     let senhaValida = false;
     try {
@@ -660,31 +833,39 @@ router.post("/:id/cancelar", async (req, res) => {
       console.error("[CANCELAMENTO] Erro na validação:", e);
       return res.status(500).json({ error: "Erro ao validar senha" });
     }
-    
+
     if (!senhaValida) {
       console.log("[CANCELAMENTO] ERRO: Senha inválida");
       return res.status(401).json({ error: "Credenciais inválidas" });
     }
 
     console.log("[CANCELAMENTO] Cancelando agendamento ID:", id);
-    const agendamento = await Agendamento.findOne({where:{id:id,empresa_id:req.user.empresaId}});
+    const agendamento = await Agendamento.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
+    });
     if (!agendamento) {
       console.log("[CANCELAMENTO] ERRO: Agendamento não encontrado");
       return res.status(404).json({ error: "Agendamento não encontrado" });
     }
-    
-    await require('../services/clientePortal/agenda').atualizarOficial(require('../models'),agendamento,{status:'cancelado'});
-    await require('../services/marketingScheduler').sincronizarAgendamento(agendamento,req.user.empresaId).catch(e=>console.warn('[Marketing] Replanejamento pendente:',e.message));
+
+    await require("../services/clientePortal/agenda").atualizarOficial(
+      require("../models"),
+      agendamento,
+      { status: "cancelado" },
+    );
+    await require("../services/marketingScheduler")
+      .sincronizarAgendamento(agendamento, req.user.empresaId)
+      .catch((e) =>
+        console.warn("[Marketing] Replanejamento pendente:", e.message),
+      );
     console.log("[CANCELAMENTO] SUCESSO: Agendamento cancelado");
-    
+
     res.json({ message: "Agendamento cancelado com sucesso" });
-
-
   } catch (error) {
     console.error("[CANCELAMENTO] ERRO GERAL:", error);
     console.error("[CANCELAMENTO] Stack:", error.stack);
-    res.status(error.status||500).json({
-      error: error.status?error.message:"Erro interno do servidor",
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno do servidor",
       message: error.message,
     });
   }
@@ -695,19 +876,33 @@ router.delete("/:id", async (req, res) => {
   try {
     const { id } = req.params;
 
-    const agendamento = await Agendamento.findOne({where:{id:id,empresa_id:req.user.empresaId}});
+    const agendamento = await Agendamento.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
+    });
     if (!agendamento) {
       return res.status(404).json({ error: "Agendamento não encontrado" });
     }
 
     // Em vez de deletar, vamos cancelar o agendamento
-    await require('../services/clientePortal/agenda').atualizarOficial(require('../models'),agendamento,{status:'cancelado'});
-    await require('../services/marketingScheduler').sincronizarAgendamento(agendamento,req.user.empresaId).catch(e=>console.warn('[Marketing] Replanejamento pendente:',e.message));
+    await require("../services/clientePortal/agenda").atualizarOficial(
+      require("../models"),
+      agendamento,
+      { status: "cancelado" },
+    );
+    await require("../services/marketingScheduler")
+      .sincronizarAgendamento(agendamento, req.user.empresaId)
+      .catch((e) =>
+        console.warn("[Marketing] Replanejamento pendente:", e.message),
+      );
 
     res.json({ message: "Agendamento cancelado com sucesso" });
   } catch (error) {
     console.error("Erro ao cancelar agendamento:", error);
-    res.status(error.status||500).json({ error: error.status?error.message:"Erro interno do servidor" });
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.status ? error.message : "Erro interno do servidor",
+      });
   }
 });
 
@@ -738,7 +933,9 @@ router.patch("/:id/status", async (req, res) => {
       });
     }
 
-    const agendamento = await Agendamento.findOne({where:{id:id,empresa_id:req.user.empresaId}});
+    const agendamento = await Agendamento.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
+    });
     if (!agendamento) {
       return res.status(404).json({ error: "Agendamento não encontrado" });
     }
@@ -760,8 +957,16 @@ router.patch("/:id/status", async (req, res) => {
       updatePayload.totalPago = v;
     }
 
-    await require('../services/clientePortal/agenda').atualizarOficial(require('../models'),agendamento,updatePayload);
-    await require('../services/marketingScheduler').sincronizarAgendamento(agendamento,req.user.empresaId).catch(e=>console.warn('[Marketing] Replanejamento pendente:',e.message));
+    await require("../services/clientePortal/agenda").atualizarOficial(
+      require("../models"),
+      agendamento,
+      updatePayload,
+    );
+    await require("../services/marketingScheduler")
+      .sincronizarAgendamento(agendamento, req.user.empresaId)
+      .catch((e) =>
+        console.warn("[Marketing] Replanejamento pendente:", e.message),
+      );
 
     res.json({
       message: "Status (e pagamentos) atualizados com sucesso",
@@ -777,12 +982,26 @@ router.patch("/:id/status", async (req, res) => {
           const {
             dispararMensagemAutomatica,
           } = require("../controllers/marketingController");
-          const ag = await Agendamento.findOne({ where: {id: id, empresa_id: req.user.empresaId},
+          const ag = await Agendamento.findOne({
+            where: { id: id, empresa_id: req.user.empresaId },
             include: [
               {
                 model: Pet,
+                where: {
+                  [require("sequelize").Op.or]: [
+                    { empresa_id: req.user.empresaId },
+                    { empresa_id: null },
+                  ],
+                },
                 as: "pet",
-                include: [{ model: Cliente, as: "cliente" }],
+                include: [
+                  {
+                    model: Cliente,
+                    where: { empresa_id: req.user.empresaId },
+                    required: true,
+                    as: "cliente",
+                  },
+                ],
               },
             ],
           });
@@ -812,8 +1031,21 @@ router.patch("/:id/status", async (req, res) => {
       setImmediate(async () => {
         try {
           const pushService = require("../services/pushNotificationService");
-          const ag = await Agendamento.findOne({ where: {id: id, empresa_id: req.user.empresaId},
-            include: [{ model: Pet, as: "pet", required: false }],
+          const ag = await Agendamento.findOne({
+            where: { id: id, empresa_id: req.user.empresaId },
+            include: [
+              {
+                model: Pet,
+                where: {
+                  [require("sequelize").Op.or]: [
+                    { empresa_id: req.user.empresaId },
+                    { empresa_id: null },
+                  ],
+                },
+                as: "pet",
+                required: false,
+              },
+            ],
           });
           const empresaId = ag?.empresa_id;
           if (empresaId) {
@@ -846,12 +1078,26 @@ router.patch("/:id/status", async (req, res) => {
           const {
             dispararMensagemAutomatica,
           } = require("../controllers/marketingController");
-          const ag = await Agendamento.findOne({ where: {id: id, empresa_id: req.user.empresaId},
+          const ag = await Agendamento.findOne({
+            where: { id: id, empresa_id: req.user.empresaId },
             include: [
               {
                 model: Pet,
+                where: {
+                  [require("sequelize").Op.or]: [
+                    { empresa_id: req.user.empresaId },
+                    { empresa_id: null },
+                  ],
+                },
                 as: "pet",
-                include: [{ model: Cliente, as: "cliente" }],
+                include: [
+                  {
+                    model: Cliente,
+                    where: { empresa_id: req.user.empresaId },
+                    required: true,
+                    as: "cliente",
+                  },
+                ],
               },
             ],
           });
@@ -892,8 +1138,21 @@ router.patch("/:id/status", async (req, res) => {
       setImmediate(async () => {
         try {
           const pushService = require("../services/pushNotificationService");
-          const ag = await Agendamento.findOne({ where: {id: id, empresa_id: req.user.empresaId},
-            include: [{ model: Pet, as: "pet", required: false }],
+          const ag = await Agendamento.findOne({
+            where: { id: id, empresa_id: req.user.empresaId },
+            include: [
+              {
+                model: Pet,
+                where: {
+                  [require("sequelize").Op.or]: [
+                    { empresa_id: req.user.empresaId },
+                    { empresa_id: null },
+                  ],
+                },
+                as: "pet",
+                required: false,
+              },
+            ],
           });
           const empresaId = ag?.empresa_id;
           if (empresaId) {
@@ -913,8 +1172,21 @@ router.patch("/:id/status", async (req, res) => {
       setImmediate(async () => {
         try {
           const pushService = require("../services/pushNotificationService");
-          const ag = await Agendamento.findOne({ where: {id: id, empresa_id: req.user.empresaId},
-            include: [{ model: Pet, as: "pet", required: false }],
+          const ag = await Agendamento.findOne({
+            where: { id: id, empresa_id: req.user.empresaId },
+            include: [
+              {
+                model: Pet,
+                where: {
+                  [require("sequelize").Op.or]: [
+                    { empresa_id: req.user.empresaId },
+                    { empresa_id: null },
+                  ],
+                },
+                as: "pet",
+                required: false,
+              },
+            ],
           });
           const empresaId = ag?.empresa_id;
           if (empresaId) {
@@ -930,11 +1202,13 @@ router.patch("/:id/status", async (req, res) => {
         }
       });
     }
-
-
   } catch (error) {
     console.error("Erro ao atualizar status:", error);
-    res.status(error.status||500).json({ error: error.status?error.message:"Erro interno do servidor" });
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.status ? error.message : "Erro interno do servidor",
+      });
   }
 });
 
@@ -953,7 +1227,9 @@ router.patch("/:id/prontuario", async (req, res) => {
     );
     console.log("🧭 Dados clinicaState:", clinicaState);
 
-    const agendamento = await Agendamento.findOne({where:{id:id,empresa_id:req.user.empresaId}});
+    const agendamento = await Agendamento.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
+    });
     if (!agendamento) {
       console.error("❌ Agendamento não encontrado:", id);
       return res.status(404).json({ error: "Agendamento não encontrado" });
@@ -973,7 +1249,11 @@ router.patch("/:id/prontuario", async (req, res) => {
     });
   } catch (error) {
     console.error("Erro ao salvar prontuário:", error);
-    res.status(error.status||500).json({ error: error.status?error.message:"Erro interno do servidor" });
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.status ? error.message : "Erro interno do servidor",
+      });
   }
 });
 
@@ -984,12 +1264,26 @@ router.get("/:id/comprovante", async (req, res) => {
     const PDFDocument = require("pdfkit");
 
     // Buscar agendamento com dados relacionados
-    const agendamento = await Agendamento.findOne({ where: {id: id, empresa_id: req.user.empresaId},
+    const agendamento = await Agendamento.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
       include: [
         {
           model: Pet,
+          where: {
+            [require("sequelize").Op.or]: [
+              { empresa_id: req.user.empresaId },
+              { empresa_id: null },
+            ],
+          },
           as: "pet",
-          include: [{ model: Cliente, as: "cliente" }],
+          include: [
+            {
+              model: Cliente,
+              where: { empresa_id: req.user.empresaId },
+              required: true,
+              as: "cliente",
+            },
+          ],
         },
       ],
     });
@@ -1019,8 +1313,7 @@ router.get("/:id/comprovante", async (req, res) => {
         `[comprovante] INCONSISTÊNCIA MULTI-TENANT: usuário empresa=${empresaUsuarioId}, atendimento empresa=${empresaAtendimentoId}`,
       );
       return res.status(403).json({
-        erro:
-          "Inconsistência de empresa: este atendimento não pertence à empresa do usuário autenticado.",
+        erro: "Inconsistência de empresa: este atendimento não pertence à empresa do usuário autenticado.",
         empresaUsuario: empresaUsuarioId,
         empresaAtendimento: empresaAtendimentoId,
       });
@@ -1033,8 +1326,7 @@ router.get("/:id/comprovante", async (req, res) => {
         "[comprovante] Nenhuma empresa identificada (usuário e atendimento sem empresa_id)",
       );
       return res.status(403).json({
-        erro:
-          "Empresa não identificada para gerar o comprovante. Contate o suporte.",
+        erro: "Empresa não identificada para gerar o comprovante. Contate o suporte.",
       });
     }
 
@@ -1079,9 +1371,17 @@ router.get("/:id/comprovante", async (req, res) => {
     const pageWidth = doc.page.width;
     const lineHeight = 12;
 
-    const identidadePDF = await carregarIdentidade(req, { empresaId: agendamento.empresa_id });
-    const logoW = Math.min(pageWidth * 0.65, 100), logoH = 64;
-    const logoRendered = desenharLogo(doc, identidadePDF.logoBuffer, { x: (pageWidth - logoW) / 2, y: smallMargin + 4, largura: logoW, altura: logoH });
+    const identidadePDF = await carregarIdentidade(req, {
+      empresaId: agendamento.empresa_id,
+    });
+    const logoW = Math.min(pageWidth * 0.65, 100),
+      logoH = 64;
+    const logoRendered = desenharLogo(doc, identidadePDF.logoBuffer, {
+      x: (pageWidth - logoW) / 2,
+      y: smallMargin + 4,
+      largura: logoW,
+      altura: logoH,
+    });
     var y = smallMargin + 4 + (logoRendered ? logoH + 6 : 0);
     if (!logoRendered) {
       const nomeEmp = empresa ? empresa.nome || empresa.razaoSocial || "" : "";
@@ -1229,10 +1529,15 @@ router.get("/:id/comprovante", async (req, res) => {
     doc
       .fontSize(9)
       .font("Helvetica")
-      .text(`Atendimento: ${id}`, left, y + spacingAfterCliente + lineHeight, {
-        width: rightAreaWidth,
-        align: "right",
-      });
+      .text(
+        `Atendimento: ${agendamento.codigoComercial ?? id}`,
+        left,
+        y + spacingAfterCliente + lineHeight,
+        {
+          width: rightAreaWidth,
+          align: "right",
+        },
+      );
 
     // Pet em nova linha, alinhado à esquerda — avançar y considerando linhas de cliente + emissão + atendimento
     y += spacingAfterCliente + lineHeight * 2 + 6;
@@ -1496,9 +1801,27 @@ router.get("/:id/prontuario/pdf", async (req, res) => {
     const PDFDocument = require("pdfkit");
 
     // Buscar agendamento com Pet + Cliente
-    const agendamento = await Agendamento.findOne({ where: {id: id, empresa_id: req.user.empresaId},
+    const agendamento = await Agendamento.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
       include: [
-        { model: Pet, as: "pet", include: [{ model: Cliente, as: "cliente" }] },
+        {
+          model: Pet,
+          where: {
+            [require("sequelize").Op.or]: [
+              { empresa_id: req.user.empresaId },
+              { empresa_id: null },
+            ],
+          },
+          as: "pet",
+          include: [
+            {
+              model: Cliente,
+              where: { empresa_id: req.user.empresaId },
+              required: true,
+              as: "cliente",
+            },
+          ],
+        },
       ],
     });
     if (!agendamento)
@@ -1963,12 +2286,27 @@ router.get("/:id/prontuario/pdf", async (req, res) => {
 // ====== PRONTUÁRIO — UPLOAD DE ANEXOS ======
 const multer = require("multer");
 
-const uploadProntuario = require("../services/midias/upload").upload("prontuario", {imagem:false});
+const uploadProntuario = require("../services/midias/upload").upload(
+  "prontuario",
+  { imagem: false },
+);
 
 // POST /api/agendamentos/:id/prontuario/anexos
 router.post(
   "/:id/prontuario/anexos",
-  async(req,res,next)=>{try{if(!await Agendamento.findOne({where:{id:req.params.id,empresa_id:req.user.empresaId}}))return res.status(404).json({error:"Agendamento não encontrado"});next();}catch(e){next(e);}},
+  async (req, res, next) => {
+    try {
+      if (
+        !(await Agendamento.findOne({
+          where: { id: req.params.id, empresa_id: req.user.empresaId },
+        }))
+      )
+        return res.status(404).json({ error: "Agendamento não encontrado" });
+      next();
+    } catch (e) {
+      next(e);
+    }
+  },
   uploadProntuario.single("arquivo"),
   async (req, res) => {
     try {

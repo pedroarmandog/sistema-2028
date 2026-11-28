@@ -10,14 +10,21 @@ exports.createAgendamento = async (req, res) => {
       req.user && req.user.grupoUsuario
         ? String(req.user.grupoUsuario).toLowerCase()
         : "";
-    const isMasterUser =
-      grupoUser.includes("admin") ||
-      grupoUser.includes("acesso total") ||
-      grupoUser.includes("master");
+    const isMasterUser = false;
 
     let pet = null;
     if (petId) {
-      pet = await Pet.findByPk(petId, { include: [{ model: Cliente }] });
+      pet = await Pet.findOne({
+        where: { id: petId, empresa_id: req.user.empresaId },
+        include: [
+          {
+            model: Cliente,
+            as: "cliente",
+            where: { empresa_id: req.user.empresaId },
+            required: true,
+          },
+        ],
+      });
       if (!pet) return res.status(400).json({ error: "Pet não encontrado" });
 
       if (
@@ -52,14 +59,22 @@ exports.createAgendamento = async (req, res) => {
         let horaAgendamento = "";
 
         if (petId) {
-          const pet = await Pet.findByPk(petId, {
-            include: [{ model: Cliente }],
+          const pet = await Pet.findOne({
+            where: { id: petId, empresa_id: req.user.empresaId },
+            include: [
+              {
+                model: Cliente,
+                as: "cliente",
+                where: { empresa_id: req.user.empresaId },
+                required: true,
+              },
+            ],
           });
           if (pet) {
             nomePet = pet.nome || "";
-            if (pet.Cliente) {
-              nomeTutor = pet.Cliente.nome || "";
-              telefone = pet.Cliente.telefone || "";
+            if (pet.cliente) {
+              nomeTutor = pet.cliente.nome || "";
+              telefone = pet.cliente.telefone || "";
             }
           }
         }
@@ -85,7 +100,7 @@ exports.createAgendamento = async (req, res) => {
           telefone,
           data ? new Date(data) : null,
           { agendamentoId: agendamento.id, petId },
-          pet?.Cliente?.empresa_id,
+          pet?.cliente?.empresa_id,
         );
       } catch (e) {
         console.warn(
@@ -140,6 +155,9 @@ exports.getAgendamentos = async (req, res) => {
       include: [
         {
           model: Pet,
+          as: "pet",
+          where: { empresa_id: req.user.empresaId },
+          required: true,
           attributes: [
             "id",
             "nome",
@@ -151,6 +169,9 @@ exports.getAgendamentos = async (req, res) => {
           include: [
             {
               model: Cliente,
+              as: "cliente",
+              where: { empresa_id: req.user.empresaId },
+              required: true,
               attributes: ["id", "nome", "email", "telefone"],
             },
           ],
@@ -167,15 +188,16 @@ exports.getAgendamentos = async (req, res) => {
     // Transformar os dados para o formato esperado pelo frontend
     const agendamentosFormatados = agendamentos.map((agendamento) => ({
       id: agendamento.id,
+      codigoComercial: agendamento.codigoComercial,
       horario: agendamento.horario,
-      petNome: agendamento.Pet?.nome || "N/A",
-      clienteNome: agendamento.Pet?.Cliente?.nome || "N/A",
+      petNome: agendamento.pet?.nome || "N/A",
+      clienteNome: agendamento.pet?.cliente?.nome || "N/A",
       servico: agendamento.servico,
       profissional: agendamento.profissional,
       valor: agendamento.valor,
       status: agendamento.status,
       observacoes: agendamento.observacoes,
-      petObservacao: agendamento.Pet?.observacao || null,
+      petObservacao: agendamento.pet?.observacao || null,
       dataAgendamento: agendamento.dataAgendamento,
     }));
 
@@ -185,3 +207,5 @@ exports.getAgendamentos = async (req, res) => {
     res.status(500).json({ error: "Erro ao buscar agendamentos" });
   }
 };
+
+require("../services/multiempresa/guardaController")(exports);

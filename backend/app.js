@@ -20,7 +20,11 @@ const models = require("./models");
 console.log("✅ Modelos e associações carregados");
 
 // Módulo de loja: rotas próprias antes do CORS do ERP; nenhum segundo servidor.
-require('./ecommerce').instalar(app,{ERP:models,authUser,authAdmin:require('./middleware/authAdmin').authAdmin});
+require("./ecommerce").instalar(app, {
+  ERP: models,
+  authUser,
+  authAdmin: require("./middleware/authAdmin").authAdmin,
+});
 
 app.use(
   cors({
@@ -69,24 +73,71 @@ app.use(
 // O app.use(cors(...)) acima já responde automaticamente aos preflights OPTIONS.
 
 /* PETHUB_IA_INTEGRACAO */
-const pethubIA=require('./services/pethubIA').instancia();
+const pethubIA = require("./services/pethubIA").instancia();
 // Corpo bruto exclusivamente neste webhook; assinatura verificada antes de interpretar JSON.
-app.use('/api/pethub-ia/webhook',require('./routes/pethubIARoutes').criarWebhook(pethubIA));
+app.use(
+  "/api/pethub-ia/webhook",
+  require("./routes/pethubIARoutes").criarWebhook(pethubIA),
+);
 app.use(bodyParser.json({ limit: "12mb" })); // aumentar limite para aceitar logos grandes
 app.use(bodyParser.urlencoded({ limit: "10mb", extended: true }));
 app.use(cookieParser());
 // Escopos explícitos de cadastros ERP legados. Login, apps de tutor, Admin e webhooks continuam fora deste guard.
 // Apenas recursos ERP: login público e endpoints de outros aplicativos não recebem este middleware.
-app.use(['/api/unidades','/api/periodicidades','/api/centros','/api/marcas','/api/tipo-entradas','/api/portes','/api/pelagens','/api/racas','/api/boxes','/api/grupos-clientes','/api/categorias-financeiras'],authUser);
+app.use(
+  [
+    "/api/unidades",
+    "/api/periodicidades",
+    "/api/centros",
+    "/api/marcas",
+    "/api/tipo-entradas",
+    "/api/portes",
+    "/api/pelagens",
+    "/api/racas",
+    "/api/boxes",
+    "/api/grupos-clientes",
+    "/api/categorias-financeiras",
+  ],
+  authUser,
+);
 
-app.use('/api/pethub-ia',require('./routes/pethubIARoutes').criarRotas(pethubIA,{authUser,authAdmin:require('./middleware/authAdmin').authAdmin}));
-app.get('/configuracoes/pethub-ia.html',authUser,async(req,res)=>{try{await pethubIA.permitidoGestor(req);await pethubIA.assinaturas.estado(req.user.empresaId);res.sendFile(require('node:path').resolve(__dirname,'../frontend/configuracoes/pethub-ia.html'));}catch(e){res.status(e.status||503).type('text/plain').send(e.status===403?'PetHub IA não está liberado para esta empresa.':'PetHub IA indisponível.');}});
+app.use(
+  "/api/pethub-ia",
+  require("./routes/pethubIARoutes").criarRotas(pethubIA, {
+    authUser,
+    authAdmin: require("./middleware/authAdmin").authAdmin,
+  }),
+);
+app.get("/configuracoes/pethub-ia.html", authUser, async (req, res) => {
+  try {
+    await pethubIA.permitidoGestor(req);
+    await pethubIA.assinaturas.estado(req.user.empresaId);
+    res.sendFile(
+      require("node:path").resolve(
+        __dirname,
+        "../frontend/configuracoes/pethub-ia.html",
+      ),
+    );
+  } catch (e) {
+    res
+      .status(e.status || 503)
+      .type("text/plain")
+      .send(
+        e.status === 403
+          ? "PetHub IA não está liberado para esta empresa."
+          : "PetHub IA indisponível.",
+      );
+  }
+});
 // Só o worker da IA é iniciado; não inicia ou substitui sessões WhatsApp.
 pethubIA.iniciar();
-process.once('SIGTERM',()=>pethubIA.parar());
+process.once("SIGTERM", () => pethubIA.parar());
 
 // Progresso isolado por usuário/empresa; observação não modifica operações do ERP.
-const onboardingRuntime=require('./services/onboardingOpcional').instalar(app,{authUser,raiz:__dirname});
+const onboardingRuntime = require("./services/onboardingOpcional").instalar(
+  app,
+  { authUser, raiz: __dirname },
+);
 
 app.use("/uploads", require("./routes/midiasRoutes").leitor()); // objetos persistentes; privados exigem autenticação
 app.use("/logos", express.static(path.join(__dirname, "../logos"))); // logos SVG do sistema
@@ -122,7 +173,8 @@ app.get("/favicon.ico", (req, res) => {
 // ⚠️ NÃO injetar scripts que possam quebrar o Mobile PWA (fetch-ratelimiter).
 const fs = require("fs");
 app.use((req, res, next) => {
-  if (!req.path.endsWith(".html") || req.path.startsWith("/cliente-app/")) return next();
+  if (!req.path.endsWith(".html") || req.path.startsWith("/cliente-app/"))
+    return next();
   const filePath = path.join(__dirname, "../frontend", req.path);
   fs.readFile(filePath, "utf8", (err, html) => {
     if (err) return next(); // arquivo não encontrado, deixa express.static ou 404 tratar
@@ -131,14 +183,53 @@ app.use((req, res, next) => {
     // que interfere com o MobileApi e causa redirect loops.
     const isMobile = req.path.startsWith("/mobile/");
     const tagsToInject = [];
-    if(!/^\/(cliente-app|mobile|comunidade|login|ecommerce)\//.test(req.path)&&!html.includes('/ecommerce/integracao.js'))tagsToInject.push('<script defer src="/ecommerce/integracao.js?v=20261128-ecom1"></script>');
-    if ((req.path==='/painel-admin/admin-dashboard.html'||(!/^\/(cliente-app|mobile|comunidade|painel-admin|login)\//.test(req.path)))&&!html.includes('/components/pethub-ia/loader.js')) tagsToInject.push('<script defer src="/components/pethub-ia/loader.js?v=1"></script>');
-    const guia=onboardingRuntime.guia;
-    if(guia&&guia.permitida(req.path)&&!html.includes('/components/onboarding/loader.js'))tagsToInject.push(guia.tag);
+    if (
+      !/^\/(cliente-app|comunidade|painel-admin|login)\//.test(req.path) &&
+      !html.includes("/components/empresa-contexto.js")
+    )
+      tagsToInject.push(
+        '<script src="/components/empresa-contexto.js?v=20261128-tenant1"></script>',
+      );
+    if (
+      !/^\/(cliente-app|mobile|comunidade|login|ecommerce)\//.test(req.path) &&
+      !html.includes("/ecommerce/integracao.js")
+    )
+      tagsToInject.push(
+        '<script defer src="/ecommerce/integracao.js?v=20261128-ecom1"></script>',
+      );
+    if (
+      (req.path === "/painel-admin/admin-dashboard.html" ||
+        !/^\/(cliente-app|mobile|comunidade|painel-admin|login)\//.test(
+          req.path,
+        )) &&
+      !html.includes("/components/pethub-ia/loader.js")
+    )
+      tagsToInject.push(
+        '<script defer src="/components/pethub-ia/loader.js?v=1"></script>',
+      );
+    const guia = onboardingRuntime.guia;
+    if (
+      guia &&
+      guia.permitida(req.path) &&
+      !html.includes("/components/onboarding/loader.js")
+    )
+      tagsToInject.push(guia.tag);
 
-    if (!req.path.includes('/login/') && !req.path.includes('/painel-admin/') && !req.path.includes('/base-conhecimento/')) tagsToInject.push('<script defer src="/components/cliente-portal-widget.js"></script>');
+    if (
+      !req.path.includes("/login/") &&
+      !req.path.includes("/painel-admin/") &&
+      !req.path.includes("/base-conhecimento/")
+    )
+      tagsToInject.push(
+        '<script defer src="/components/cliente-portal-widget.js"></script>',
+      );
     // Paleta disponível desde o head nas telas autenticadas do ERP.
-    if (!isMobile && !req.path.includes('/login/') && !req.path.includes('/painel-admin/') && !html.includes('tema-bootstrap.js')) {
+    if (
+      !isMobile &&
+      !req.path.includes("/login/") &&
+      !req.path.includes("/painel-admin/") &&
+      !html.includes("tema-bootstrap.js")
+    ) {
       tagsToInject.push('<script src="/tema-bootstrap.js"></script>');
     }
     if (!html.includes("system-modal.js")) {
@@ -257,7 +348,12 @@ app.use("/api/instancias", authUser, instanciaRoutes);
 // Movimentações manuais: uma transação para documento, saldo e histórico.
 /* GRANEL_AUTH_ESCOPO_V2 */
 app.use(["/api/entrada/manual", "/api/saida/manual"], authUser);
-app.use("/api", require("./routes/movimentacoesEstoqueRoutes").criarRotas(require("./models")));
+app.use(
+  "/api",
+  require("./routes/movimentacoesEstoqueRoutes").criarRotas(
+    require("./models"),
+  ),
+);
 // Integrar módulo Entrada de Mercadoria (Prisma + TypeScript)
 // entrada-mercadoria (compiled router)
 try {
@@ -265,98 +361,14 @@ try {
   app.use("/api/entrada", authUser, entradaRouter);
   console.log("Mounted entrada-mercadoria from dist");
 } catch (err) {
-  console.warn(
-    "entrada-mercadoria router not found in dist. To enable, run prisma generate/migrate and ensure dist exists.",
+  console.error("Módulo de compras indisponível:", err.message);
+  app.use("/api/entrada", authUser, (req, res) =>
+    res
+      .status(503)
+      .json({
+        error: "Módulo de compras indisponível. Nenhum registro foi simulado.",
+      }),
   );
-  // Fallback de desenvolvimento: expor endpoints mínimos para permitir o frontend funcionar
-  console.log("⚠️ Montando stubs de /api/entrada (desenvolvimento)");
-  // lista simples de entradas (memória) — não persistente
-  const __DEV_ENTRADAS = [];
-
-  app.get("/api/entrada/manual", (req, res) => {
-    // retornar todas as entradas em memória
-    return res.json(__DEV_ENTRADAS);
-  });
-
-  app.post("/api/entrada/manual", (req, res) => {
-    try {
-      const payload = req.body || {};
-      // mapear campos conhecidos do frontend para os campos do modelo
-      const mapped = Object.assign({}, payload);
-      mapped.categoriaFinanceira =
-        mapped.categoriaFinanceira || mapped.tipoEntrada || mapped.tipo || null;
-      mapped.observacao = mapped.observacao || mapped.observacoes || null;
-      mapped.situacao = mapped.situacao || mapped.status || "pendente";
-      mapped.dataEmissao = mapped.dataEmissao || mapped.data || null;
-      // mapear valor para campo do modelo
-      mapped.valorTotal =
-        mapped.valorTotal || mapped.valor || mapped.total || 0;
-      const id = mapped.id || "sim-" + Date.now();
-      const created = Object.assign({}, mapped, {
-        id,
-        createdAt: new Date(),
-      });
-      __DEV_ENTRADAS.unshift(created);
-      console.log(
-        "[api/entrada/manual][stub] POST payload:",
-        payload,
-        "=> saved:",
-        created,
-      );
-      return res.json(created);
-    } catch (e) {
-      console.error("Stub POST /api/entrada/manual error", e);
-      return res.status(500).json({ error: "Erro interno stub" });
-    }
-  });
-
-  app.put("/api/entrada/manual/:id", (req, res) => {
-    try {
-      const id = req.params.id;
-      const body = req.body || {};
-      // mapear campos conhecidos
-      const mapped = Object.assign({}, body);
-      mapped.categoriaFinanceira =
-        mapped.categoriaFinanceira || mapped.tipoEntrada || mapped.tipo || null;
-      mapped.observacao = mapped.observacao || mapped.observacoes || null;
-      mapped.situacao = mapped.situacao || mapped.status || "pendente";
-      mapped.dataEmissao = mapped.dataEmissao || mapped.data || null;
-      mapped.valorTotal =
-        mapped.valorTotal || mapped.valor || mapped.total || 0;
-
-      const idx = __DEV_ENTRADAS.findIndex((x) => String(x.id) === String(id));
-      if (idx === -1) {
-        const created = Object.assign({}, mapped, {
-          id,
-          updatedAt: new Date(),
-        });
-        __DEV_ENTRADAS.unshift(created);
-        console.log(
-          "[api/entrada/manual][stub] PUT create payload:",
-          body,
-          "=> saved:",
-          created,
-        );
-        return res.json(created);
-      }
-      __DEV_ENTRADAS[idx] = Object.assign({}, __DEV_ENTRADAS[idx], mapped, {
-        id,
-        updatedAt: new Date(),
-      });
-      console.log(
-        "[api/entrada/manual][stub] PUT update id=",
-        id,
-        "payload:",
-        body,
-        "=> saved:",
-        __DEV_ENTRADAS[idx],
-      );
-      return res.json(__DEV_ENTRADAS[idx]);
-    } catch (e) {
-      console.error("Stub PUT /api/entrada/manual/:id error", e);
-      return res.status(500).json({ error: "Erro interno stub" });
-    }
-  });
 }
 
 // Rota de teste para verificar se o servidor está funcionando
@@ -372,10 +384,16 @@ const petTagsRoutes = require("./routes/petTagsRoutes");
 const marketingRoutes = require("./routes/marketingRoutes");
 app.use("/api/marketing", authUser, marketingRoutes);
 
-const clientePortal=require('./services/clientePortal').instancia();
-const portalRotas=require('./routes/clientePortalRoutes').criarRotas(clientePortal,{authERP:authUser,permissao:require('./middleware/exigePermissao').exigePermissao});
-app.use('/api/cliente-app',portalRotas.tutor);
-app.use('/api/cliente-portal',portalRotas.gestor);
+const clientePortal = require("./services/clientePortal").instancia();
+const portalRotas = require("./routes/clientePortalRoutes").criarRotas(
+  clientePortal,
+  {
+    authERP: authUser,
+    permissao: require("./middleware/exigePermissao").exigePermissao,
+  },
+);
+app.use("/api/cliente-app", portalRotas.tutor);
+app.use("/api/cliente-portal", portalRotas.gestor);
 clientePortal.hooks();
 app.use("/api/clientes", clienteRoutes);
 app.use("/api/pets", petRoutes);
@@ -448,7 +466,7 @@ app.use("/api/dashboard/full", dashboardFullRoutes);
 app.use("/api/push", pushNotificationRoutes);
 
 // Reutiliza a rota de CEP existente, com timeout e erros controlados.
-app.get("/api/cep/:cep",require("./services/consultaCep").endpoint());
+app.get("/api/cep/:cep", require("./services/consultaCep").endpoint());
 app.use("/api/unidades", unidadeRoutes);
 app.use("/api/fornecedores", fornecedorRoutes);
 app.use("/api/categorias-financeiras", categoriaFinanceiraRoutes);
@@ -481,56 +499,25 @@ app.use("/api/admin", adminRoutes);
 const produtoLembreteRoutes = require("./routes/produtoLembreteRoutes");
 app.use("/api/produto-lembrete", authUser, produtoLembreteRoutes);
 // Erros de upload chegam antes do controlador. Não devolver HTML/stack ao usuário.
-app.use((err,req,res,next)=>{
-  if(!err.publica && err.name!=="MulterError")return next(err);
-  console.warn("[Midias] requisição recusada; código="+(err.code||err.status||"UPLOAD"));
-  res.status(err.name==="MulterError"?413:err.status||503).json({erro:err.name==="MulterError"?"Arquivo excede o limite ou campo de upload inválido.":err.message,error:err.name==="MulterError"?"Arquivo excede o limite ou campo de upload inválido.":err.message});
+app.use((err, req, res, next) => {
+  if (!err.publica && err.name !== "MulterError") return next(err);
+  console.warn(
+    "[Midias] requisição recusada; código=" +
+      (err.code || err.status || "UPLOAD"),
+  );
+  res.status(err.name === "MulterError" ? 413 : err.status || 503).json({
+    erro:
+      err.name === "MulterError"
+        ? "Arquivo excede o limite ou campo de upload inválido."
+        : err.message,
+    error:
+      err.name === "MulterError"
+        ? "Arquivo excede o limite ou campo de upload inválido."
+        : err.message,
+  });
 });
 
-// Endpoint compatível com frontend: buscar produtos com preço alterado
-app.get("/api/editar-produto", async (req, res) => {
-  try {
-    const Produto = require("./models/Produto");
-    const { Op } = require("sequelize");
-    const { start, end } = req.query; // expected YYYY-MM-DD
-
-    const where = {};
-    if (start && end) {
-      // include full end day
-      const startDate = new Date(start);
-      const endDate = new Date(end + "T23:59:59");
-      where.ultimoPrecoAlterado = { [Op.between]: [startDate, endDate] };
-    } else if (start) {
-      where.ultimoPrecoAlterado = { [Op.gte]: new Date(start) };
-    } else if (end) {
-      where.ultimoPrecoAlterado = { [Op.lte]: new Date(end + "T23:59:59") };
-    } else {
-      // sem filtros, retornar vazio para evitar listagem completa
-      return res.json([]);
-    }
-
-    const produtos = await Produto.findAll({
-      where,
-      order: [["ultimoPrecoAlterado", "DESC"]],
-      limit: 1000,
-    });
-
-    // map to lightweight response
-    const out = produtos.map((p) => ({
-      id: p.id,
-      codigo: p.codigo,
-      nome: p.nome,
-      estoque: p.estoqueAtual,
-      ultimoPrecoAlterado: p.ultimoPrecoAlterado,
-    }));
-    res.json(out);
-  } catch (err) {
-    console.error("Erro /api/editar-produto", err);
-    res
-      .status(500)
-      .json({ error: "Erro interno buscando produtos com preços alterados" });
-  }
-});
+app.use("/api/editar-produto", require("./routes/precosAlteradosRoutes"));
 
 const { Cliente, Pet, Agendamento } = require("./models");
 
@@ -893,103 +880,15 @@ if (shouldAutoSync) {
     .catch(() => startServer());
 }
 
-// Endpoints para selecionar/obter impressora
-app.get("/api/impressora", async (req, res) => {
-  try {
-    const ImpressoraConfig = require("./models/ImpressoraConfig");
-    const registro = await ImpressoraConfig.findOne({
-      order: [["updatedAt", "DESC"]],
-    });
-    if (!registro) return res.json({ tipo: null });
-    res.json({
-      tipo: registro.tipo,
-      usuario: registro.usuario,
-      updatedAt: registro.updatedAt,
-    });
-  } catch (err) {
-    console.error("Erro GET /api/impressora", err);
-    res.status(500).json({ error: "Erro ao obter configuração de impressora" });
-  }
-});
+// Preferências de impressão isoladas; os registros globais antigos são preservados no banco.
+app.use("/api", require("./routes/configuracoesDispositivoRoutes"));
 
-app.post("/api/impressora", async (req, res) => {
-  try {
-    const { tipo, usuario } = req.body || {};
-    if (!tipo)
-      return res.status(400).json({ error: "Campo tipo é obrigatório" });
-    const ImpressoraConfig = require("./models/ImpressoraConfig");
-    // Criar novo registro (mantemos histórico simples)
-    const novo = await ImpressoraConfig.create({
-      tipo: String(tipo),
-      usuario: usuario ? String(usuario) : null,
-    });
-    res.json({
-      success: true,
-      registro: {
-        id: novo.id,
-        tipo: novo.tipo,
-        usuario: novo.usuario,
-        updatedAt: novo.updatedAt,
-      },
-    });
-  } catch (err) {
-    console.error("Erro POST /api/impressora", err);
-    res
-      .status(500)
-      .json({ error: "Erro ao salvar configuração de impressora" });
-  }
-});
-
-// Endpoints para selecionar/obter Modelo de Etiqueta
-app.get("/api/modelo-etiqueta", async (req, res) => {
-  try {
-    const ModeloEtiquetaConfig = require("./models/ModeloEtiquetaConfig");
-    const registro = await ModeloEtiquetaConfig.findOne({
-      order: [["updatedAt", "DESC"]],
-    });
-    if (!registro) return res.json({ modelo: null });
-    res.json({
-      modelo: registro.modelo,
-      usuario: registro.usuario,
-      updatedAt: registro.updatedAt,
-    });
-  } catch (err) {
-    console.error("Erro GET /api/modelo-etiqueta", err);
-    res
-      .status(500)
-      .json({ error: "Erro ao obter configuração de modelo de etiqueta" });
-  }
-});
-
-app.post("/api/modelo-etiqueta", async (req, res) => {
-  try {
-    const { modelo, usuario } = req.body || {};
-    if (!modelo)
-      return res.status(400).json({ error: "Campo modelo é obrigatório" });
-    const ModeloEtiquetaConfig = require("./models/ModeloEtiquetaConfig");
-    const novo = await ModeloEtiquetaConfig.create({
-      modelo: String(modelo),
-      usuario: usuario ? String(usuario) : null,
-    });
-    res.json({
-      success: true,
-      registro: {
-        id: novo.id,
-        modelo: novo.modelo,
-        usuario: novo.usuario,
-        updatedAt: novo.updatedAt,
-      },
-    });
-  } catch (err) {
-    console.error("Erro POST /api/modelo-etiqueta", err);
-    res
-      .status(500)
-      .json({ error: "Erro ao salvar configuração de modelo de etiqueta" });
-  }
-});
-
-process.on("unhandledRejection", err => console.error("[UnhandledRejection]", err?.message));
-process.on("uncaughtException", err => console.error("[UncaughtException]", err?.message));
+process.on("unhandledRejection", (err) =>
+  console.error("[UnhandledRejection]", err?.message),
+);
+process.on("uncaughtException", (err) =>
+  console.error("[UncaughtException]", err?.message),
+);
 
 // Iniciar o servidor SOMENTE após sync do banco
 function startServer() {
@@ -1184,7 +1083,7 @@ function startServer() {
   const server = app.listen(PORT, () => {
     console.log(`🚀 Servidor rodando na porta ${PORT} ✅`);
     // Só o portal fica desativado se ainda não houver segredo/migração. O ERP continua.
-    if(process.env.JWT_CLIENTE_SECRET) clientePortal.notificacoes.iniciar();
+    if (process.env.JWT_CLIENTE_SECRET) clientePortal.notificacoes.iniciar();
     console.log(`🔗 URL: http://localhost:${PORT}`);
 
     // Iniciar agendador de mensagens WhatsApp (node-cron)
@@ -1201,7 +1100,8 @@ function startServer() {
     // Restaurar credenciais/chaves cifradas; status antigo não gera um novo QR.
     const whatsappService = require("./services/whatsappService");
     whatsappService.iniciarMonitor();
-    const importacaoClientes=require("./services/importacao/operacoes").instancia();
+    const importacaoClientes =
+      require("./services/importacao/operacoes").instancia();
     importacaoClientes.iniciarMonitor();
     let encerrandoWhatsapp = false;
     const encerrarServidor = async () => {
@@ -1209,7 +1109,10 @@ function startServer() {
       encerrandoWhatsapp = true;
       const limite = setTimeout(() => process.exit(0), 8000);
       limite.unref();
-      await Promise.allSettled([whatsappService.suspender(),importacaoClientes.parar()]); // Sessão preservada e checkpoint de importação seguro.
+      await Promise.allSettled([
+        whatsappService.suspender(),
+        importacaoClientes.parar(),
+      ]); // Sessão preservada e checkpoint de importação seguro.
       server.close(() => process.exit(0));
     };
     process.once("SIGTERM", encerrarServidor);

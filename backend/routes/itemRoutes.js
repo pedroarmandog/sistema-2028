@@ -1,5 +1,5 @@
-const Q=require("../../frontend/components/quantidades");
-const {consultarItens}=require("../services/consultaItensCompativel");
+const Q = require("../../frontend/components/quantidades");
+const { consultarItens } = require("../services/consultaItensCompativel");
 const express = require("express");
 const router = express.Router();
 // Importação precisa ser registrada antes das rotas de itens por ID.
@@ -13,50 +13,64 @@ const { authUser } = require("../middleware/authUser");
 
 // Todas as rotas de itens requerem autenticação (multi-tenant)
 // Mesmo contrato de sessão da leitura de mídias: <img> pode usar o cookie HttpOnly.
-router.use((req,res,next)=>{if(/^\/[^/]+\/imagem$/.test(req.path)&&!req.headers.authorization&&req.cookies?.pethub_token)req.headers.authorization='Bearer '+req.cookies.pethub_token;next();});
+router.use((req, res, next) => {
+  if (
+    /^\/[^/]+\/imagem$/.test(req.path) &&
+    !req.headers.authorization &&
+    req.cookies?.pethub_token
+  )
+    req.headers.authorization = "Bearer " + req.cookies.pethub_token;
+  next();
+});
 router.use(authUser);
-router.use((req,res,next)=>req.user?.empresaId?next():res.status(403).json({error:'Empresa não identificada'}));
-router.get('/:id/imagem',async(req,res)=>{try{
- const crypto=require('node:crypto'),r=await require('../services/produtoImagens').instancia().imagem(req.user.empresaId,String(req.params.id),req.query.versao||'miniatura');
- const etag='"'+crypto.createHash('sha256').update(r.bytes).digest('hex')+'"';res.set('ETag',etag);res.set('Vary','Cookie, Authorization');res.set('Cache-Control',req.query.v?'private, max-age=31536000, immutable':'private, max-age=300');res.set('X-Content-Type-Options','nosniff');if(req.headers['if-none-match']===etag)return res.status(304).end();res.type(r.tipo||'image/webp');res.send(r.bytes);
- }catch(e){console.warn('[Produto imagem]',req.user.empresaId,req.params.id,e.status||500,e.message);res.status(e.status||503).json({error:'Imagem não disponível.'});}});
-
-
-// arquivo para armazenar exclusões locais (bloqueio de itens que existem apenas no frontend)
-const blockedFilePath = path.join(
-  __dirname,
-  "..",
-  "data",
-  "blocked_medicamentos.json",
+router.use((req, res, next) =>
+  req.user?.empresaId
+    ? next()
+    : res.status(403).json({ error: "Empresa não identificada" }),
 );
-function readBlocked() {
+router.get("/:id/imagem", async (req, res) => {
   try {
-    if (!fs.existsSync(blockedFilePath)) return [];
-    const txt = fs.readFileSync(blockedFilePath, "utf8");
-    return JSON.parse(txt || "[]");
+    const crypto = require("node:crypto"),
+      r = await require("../services/produtoImagens")
+        .instancia()
+        .imagem(
+          req.user.empresaId,
+          String(req.params.id),
+          req.query.versao || "miniatura",
+        );
+    const etag =
+      '"' + crypto.createHash("sha256").update(r.bytes).digest("hex") + '"';
+    res.set("ETag", etag);
+    res.set("Vary", "Cookie, Authorization");
+    res.set(
+      "Cache-Control",
+      req.query.v
+        ? "private, max-age=31536000, immutable"
+        : "private, max-age=300",
+    );
+    res.set("X-Content-Type-Options", "nosniff");
+    if (req.headers["if-none-match"] === etag) return res.status(304).end();
+    res.type(r.tipo || "image/webp");
+    res.send(r.bytes);
   } catch (e) {
-    console.warn("Erro lendo blocked_medicamentos.json", e && e.message);
-    return [];
+    console.warn(
+      "[Produto imagem]",
+      req.user.empresaId,
+      req.params.id,
+      e.status || 500,
+      e.message,
+    );
+    res.status(e.status || 503).json({ error: "Imagem não disponível." });
   }
-}
-function writeBlocked(list) {
-  try {
-    const dir = path.dirname(blockedFilePath);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(blockedFilePath, JSON.stringify(list, null, 2), "utf8");
-    return true;
-  } catch (e) {
-    console.error("Erro gravando blocked_medicamentos.json", e && e.message);
-    return false;
-  }
-}
+});
 
 // NOTE: last-saved helpers removed — rely on persistent DB state and GET /api/itens
 
 // Listar todos os produtos (do banco) - suporta query q para busca
 router.get("/", async (req, res) => {
   try {
-    if (!req.user?.empresaId) return res.status(403).json({error:"Empresa não identificada"});
+    if (!req.user?.empresaId)
+      return res.status(403).json({ error: "Empresa não identificada" });
     const {
       q,
       excludeAgrupamento,
@@ -70,8 +84,12 @@ router.get("/", async (req, res) => {
     // Construir condições dinamicamente para suportar combinações
     const andConditions = [];
 
-    const buscaOriginal = require('../services/buscaItens').condicaoBuscaItens(q);
-    const busca = await require('../services/codigosComerciais/servico').paraModel(Produto).busca(buscaOriginal, 'itens', req.user.empresaId, q);
+    const buscaOriginal = require("../services/buscaItens").condicaoBuscaItens(
+      q,
+    );
+    const busca = await require("../services/codigosComerciais/servico")
+      .paraModel(Produto)
+      .busca(buscaOriginal, "itens", req.user.empresaId, q);
     if (busca) andConditions.push(busca);
 
     if (agrupamento) {
@@ -81,17 +99,20 @@ router.get("/", async (req, res) => {
     if (excludeAgrupamento) {
       // Excluir qualquer item cujo campo `agrupamento` contenha a string fornecida
       andConditions.push({
-        [Op.or]:[{agrupamento:{[Op.notLike]:`%${excludeAgrupamento}%`}},{agrupamento:null}],
+        [Op.or]: [
+          { agrupamento: { [Op.notLike]: `%${excludeAgrupamento}%` } },
+          { agrupamento: null },
+        ],
       });
     }
 
     // Filtrar por fornecedorId no JSON `fornecedores` (MySQL JSON_SEARCH)
     if (fornecedorId) {
-      const fid = String(fornecedorId).replace(/'/g, "\\'");
+      const fid = Produto.sequelize.escape(String(fornecedorId));
       try {
         andConditions.push(
           Produto.sequelize.literal(
-            `JSON_SEARCH(fornecedores, 'one', '${fid}', NULL, '$[*].id') IS NOT NULL`,
+            `JSON_SEARCH(fornecedores, 'one', ${fid}, NULL, '$[*].id') IS NOT NULL`,
           ),
         );
       } catch (e) {
@@ -104,11 +125,11 @@ router.get("/", async (req, res) => {
 
     // Filtrar por nome do fornecedor dentro do JSON `fornecedores` (quando armazenado como objeto)
     if (fornecedor) {
-      const fv = String(fornecedor).replace(/'/g, "\\'");
+      const fv = Produto.sequelize.escape(String(fornecedor));
       try {
         andConditions.push(
           Produto.sequelize.literal(
-            `JSON_SEARCH(fornecedores, 'one', '${fv}', NULL, '$[*].nome') IS NOT NULL`,
+            `JSON_SEARCH(fornecedores, 'one', ${fv}, NULL, '$[*].nome') IS NOT NULL`,
           ),
         );
       } catch (e) {
@@ -137,11 +158,14 @@ router.get("/", async (req, res) => {
     try {
       console.log("GET /api/itens - query params:", req.query);
     } catch (e) {}
-    const itens = await consultarItens(Produto,"findAll",{
+    const itens = await consultarItens(Produto, "findAll", {
       where,
-      order: require("../services/buscaItens").ordemBuscaItens(q, Produto.sequelize),
-      limit: Math.min(Math.max(parseInt(req.query.limit,10)||1000,1),1000),
-      offset: Math.max(0,parseInt(req.query.offset,10)||0),
+      order: require("../services/buscaItens").ordemBuscaItens(
+        q,
+        Produto.sequelize,
+      ),
+      limit: Math.min(Math.max(parseInt(req.query.limit, 10) || 1000, 1), 1000),
+      offset: Math.max(0, parseInt(req.query.offset, 10) || 0),
     });
     try {
       console.log(`GET /api/itens - itens retornados: ${itens.length}`);
@@ -157,7 +181,11 @@ router.get("/", async (req, res) => {
     res.json(itens);
   } catch (error) {
     console.error("Erro ao listar produtos (DB):", error);
-    res.status(error.status||500).json({ error: error.status?error.message:"Erro interno do servidor" });
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.status ? error.message : "Erro interno do servidor",
+      });
   }
 });
 
@@ -173,11 +201,11 @@ router.get("/debug-fornecedor", async (req, res) => {
     let sql;
     let replacements = [];
     if (fornecedorId) {
-      sql = `SELECT id, nome, fornecedores FROM itens WHERE JSON_SEARCH(fornecedores, 'one', ?, NULL, '$[*].id') IS NOT NULL LIMIT 50`;
-      replacements = [String(fornecedorId)];
+      sql = `SELECT id, nome, fornecedores FROM itens WHERE empresa_id = ? AND JSON_SEARCH(fornecedores, 'one', ?, NULL, '$[*].id') IS NOT NULL LIMIT 50`;
+      replacements = [req.user.empresaId, String(fornecedorId)];
     } else {
-      sql = `SELECT id, nome, fornecedores FROM itens WHERE JSON_SEARCH(fornecedores, 'one', ?, NULL, '$[*].nome') IS NOT NULL LIMIT 50`;
-      replacements = [String(fornecedor)];
+      sql = `SELECT id, nome, fornecedores FROM itens WHERE empresa_id = ? AND JSON_SEARCH(fornecedores, 'one', ?, NULL, '$[*].nome') IS NOT NULL LIMIT 50`;
+      replacements = [req.user.empresaId, String(fornecedor)];
     }
     const rows = await sequelize.query(sql, {
       replacements,
@@ -198,112 +226,48 @@ router.get("/debug-fornecedor", async (req, res) => {
 });
 
 // Helper: normaliza um array de fornecedores recebido do cliente, tentando preencher `id` e `nome`
-async function normalizeFornecedoresArray(inputArr) {
+async function normalizeFornecedoresArray(inputArr, empresa) {
   if (!inputArr) return inputArr;
-  try {
-    if (!Array.isArray(inputArr)) return inputArr;
-    const out = [];
-    for (const item of inputArr) {
-      try {
-        if (!item) {
-          out.push(item);
-          continue;
-        }
-        if (typeof item === "string") {
-          const name = item.trim();
-          const lower = name.toLowerCase();
-          let f = await Fornecedor.findOne({
-            where: Produto.sequelize.where(
-              Produto.sequelize.fn("LOWER", Produto.sequelize.col("nome")),
-              lower,
-            ),
-          });
-          if (!f)
-            f = await Fornecedor.findOne({
-              where: Produto.sequelize.where(
-                Produto.sequelize.fn("LOWER", Produto.sequelize.col("nome")),
-                { [Produto.sequelize.Op.like]: `%${lower}%` },
-              ),
-            });
-          if (f)
-            out.push({ id: String(f.id), nome: f.nome, fornecedor: f.nome });
-          else out.push({ nome: name, fornecedor: name });
-        } else if (typeof item === "object") {
-          const obj = Object.assign({}, item);
-          if (obj.id) {
-            // confirm exists
-            const byId = await Fornecedor.findByPk(String(obj.id));
-            if (byId) {
-              obj.id = String(byId.id);
-              obj.nome = byId.nome;
-            } else if (obj.nome) {
-              const lower = String(obj.nome).toLowerCase();
-              let f = await Fornecedor.findOne({
-                where: Produto.sequelize.where(
-                  Produto.sequelize.fn("LOWER", Produto.sequelize.col("nome")),
-                  lower,
-                ),
-              });
-              if (!f)
-                f = await Fornecedor.findOne({
-                  where: Produto.sequelize.where(
-                    Produto.sequelize.fn(
-                      "LOWER",
-                      Produto.sequelize.col("nome"),
-                    ),
-                    { [Produto.sequelize.Op.like]: `%${lower}%` },
-                  ),
-                });
-              if (f) {
-                obj.id = String(f.id);
-                obj.nome = f.nome;
-              }
-            }
-          } else if (obj.fornecedor || obj.nome) {
-            const name = (obj.fornecedor || obj.nome || "").toString().trim();
-            const lower = name.toLowerCase();
-            let f = await Fornecedor.findOne({
-              where: Produto.sequelize.where(
-                Produto.sequelize.fn("LOWER", Produto.sequelize.col("nome")),
-                lower,
-              ),
-            });
-            if (!f)
-              f = await Fornecedor.findOne({
-                where: Produto.sequelize.where(
-                  Produto.sequelize.fn("LOWER", Produto.sequelize.col("nome")),
-                  { [Produto.sequelize.Op.like]: `%${lower}%` },
-                ),
-              });
-            if (f) {
-              obj.id = String(f.id);
-              obj.nome = f.nome;
-            } else obj.nome = name;
-          }
-          out.push(obj);
-        } else {
-          out.push(item);
-        }
-      } catch (e) {
-        console.warn(
-          "normalizeFornecedoresArray: erro processando item",
-          item,
-          e && e.message,
-        );
-        out.push(item);
-      }
-    }
-    return out;
-  } catch (e) {
-    console.warn("normalizeFornecedoresArray erro", e && e.message);
-    return inputArr;
+  if (!Array.isArray(inputArr))
+    throw Object.assign(Error("Lista de fornecedores inválida."), {
+      status: 400,
+    });
+  const out = [];
+  for (const item of inputArr) {
+    if (!item) continue;
+    const id = typeof item === "object" ? item.id : null,
+      nome = String(
+        typeof item === "string" ? item : item.nome || item.fornecedor || "",
+      ).trim();
+    let row;
+    if (id) {
+      row = await Fornecedor.findOne({
+        where: { id: String(id), empresa_id: empresa },
+      });
+      if (!row)
+        throw Object.assign(Error("Fornecedor não encontrado nesta empresa."), {
+          status: 404,
+        });
+    } else if (nome)
+      row = await Fornecedor.findOne({ where: { empresa_id: empresa, nome } });
+    if (row)
+      out.push({ id: String(row.id), nome: row.nome, fornecedor: row.nome });
+    else if (nome) out.push({ nome, fornecedor: nome });
   }
+  return out;
 }
 
 // GET blocked items (frontend-only deletions)
 router.get("/blocked", async (req, res) => {
   try {
-    const list = readBlocked();
+    const B = require("../services/multiempresa/catalogos").modelo(
+      Produto.sequelize,
+    );
+    const list = (
+      await B.findAll({
+        where: { empresa_id: req.user.empresaId, tipo: "itens-bloqueados" },
+      })
+    ).map((r) => r.dados);
     res.json(list);
   } catch (e) {
     console.error("Erro GET /blocked", e);
@@ -322,7 +286,14 @@ router.post("/blocked", async (req, res) => {
     const nome = body.nome ? String(body.nome).trim() : null;
     if (!codigo && !nome)
       return res.status(400).json({ error: "codigo ou nome obrigatório" });
-    const list = readBlocked();
+    const B = require("../services/multiempresa/catalogos").modelo(
+      Produto.sequelize,
+    );
+    const list = (
+      await B.findAll({
+        where: { empresa_id: req.user.empresaId, tipo: "itens-bloqueados" },
+      })
+    ).map((r) => r.dados);
     // evitar duplicatas por codigo ou nome
     const exists = list.find(
       (i) =>
@@ -337,7 +308,7 @@ router.post("/blocked", async (req, res) => {
       addedAt: new Date().toISOString(),
     };
     list.push(item);
-    writeBlocked(list);
+    await salvarBloqueados(req.user.empresaId, list);
     res.json({ success: true, item });
   } catch (e) {
     console.error("Erro POST /blocked", e);
@@ -351,14 +322,21 @@ router.delete("/blocked", async (req, res) => {
     const { codigo, nome } = req.body || req.query || {};
     if (!codigo && !nome)
       return res.status(400).json({ error: "codigo ou nome obrigatório" });
-    let list = readBlocked();
+    const B = require("../services/multiempresa/catalogos").modelo(
+      Produto.sequelize,
+    );
+    let list = (
+      await B.findAll({
+        where: { empresa_id: req.user.empresaId, tipo: "itens-bloqueados" },
+      })
+    ).map((r) => r.dados);
     const before = list.length;
     list = list.filter(
       (i) =>
         !(codigo && String(i.codigo) === String(codigo)) &&
         !(nome && String(i.nome).toLowerCase() === String(nome).toLowerCase()),
     );
-    writeBlocked(list);
+    await salvarBloqueados(req.user.empresaId, list);
     res.json({ success: true, removed: before - list.length });
   } catch (e) {
     console.error("Erro DELETE /blocked", e);
@@ -370,13 +348,19 @@ router.delete("/blocked", async (req, res) => {
 router.get("/:id", async (req, res) => {
   try {
     const id = String(req.params.id);
-    const produto = await consultarItens(Produto,"findOne",{where:{id,empresa_id:req.user.empresaId}});
+    const produto = await consultarItens(Produto, "findOne", {
+      where: { id, empresa_id: req.user.empresaId },
+    });
     if (!produto)
       return res.status(404).json({ error: "Produto não encontrado" });
     res.json(produto);
   } catch (error) {
     console.error("Erro ao obter produto:", error);
-    res.status(error.status||500).json({ error: error.status?error.message:"Erro interno do servidor" });
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.status ? error.message : "Erro interno do servidor",
+      });
   }
 });
 
@@ -423,7 +407,10 @@ router.delete("/last-saved", async (req, res) => {
 router.post("/", async (req, res) => {
   try {
     const data = req.body || {};
-    console.debug("POST /api/itens:", {nome:data.nome,possuiImagem:!!data.imagem});
+    console.debug("POST /api/itens:", {
+      nome: data.nome,
+      possuiImagem: !!data.imagem,
+    });
     // validação mínima
     const nome =
       data.nome || data.nome === 0
@@ -501,11 +488,18 @@ router.post("/", async (req, res) => {
       if (payload.fornecedores)
         payload.fornecedores = await normalizeFornecedoresArray(
           payload.fornecedores,
+          req.user.empresaId,
         );
     } catch (e) {
-      console.warn("Erro normalizando fornecedores no POST:", e && e.message);
+      return res.status(e.status || 400).json({ error: e.message });
     }
 
+    if (payload.centroResultado)
+      payload.centroResultado =
+        await require("../services/centrosResultado").validar(
+          req.user.empresaId,
+          payload.centroResultado,
+        );
     // coerções simples de tipos numéricos (evita erros no DB)
     if (payload.custoBase !== undefined && payload.custoBase !== null)
       payload.custoBase = Number(payload.custoBase) || 0;
@@ -516,17 +510,29 @@ router.post("/", async (req, res) => {
     if (payload.estoqueAtual !== undefined && payload.estoqueAtual !== null)
       payload.estoqueAtual = Q.numero(payload.estoqueAtual);
     if (payload.estoqueMinimo !== undefined && payload.estoqueMinimo !== null)
-      payload.estoqueMinimo = Q.numero(payload.estoqueMinimo,{naoNegativo:true});
+      payload.estoqueMinimo = Q.numero(payload.estoqueMinimo, {
+        naoNegativo: true,
+      });
 
     // log payload antes de criar (debug temporário)
     try {
       console.log(
         "🔔 [DEBUG] Criando produto com payload:",
-        JSON.stringify({id:payload.id,nome:payload.nome,possuiImagem:!!payload.imagem}),
+        JSON.stringify({
+          id: payload.id,
+          nome: payload.nome,
+          possuiImagem: !!payload.imagem,
+        }),
       );
     } catch (e) {}
     delete payload.imagemVersoes;
-    if(payload.imagem)Object.assign(payload,await require('../services/produtoImagens').instancia().preparar(req.user.empresaId,payload.imagem));
+    if (payload.imagem)
+      Object.assign(
+        payload,
+        await require("../services/produtoImagens")
+          .instancia()
+          .preparar(req.user.empresaId, payload.imagem),
+      );
     const novo = await Produto.create(payload);
     try {
       console.log("🔔 [DEBUG] Produto criado (DB) id=", String(novo.id));
@@ -546,7 +552,7 @@ router.post("/", async (req, res) => {
     console.error("Erro ao criar produto:", error);
     // retornar mensagem de erro quando possível para facilitar debug (não vazar stack)
     return res
-      .status(error.status||500)
+      .status(error.status || 500)
       .json({ error: error.message || "Erro interno ao criar produto" });
   }
 });
@@ -596,11 +602,17 @@ router.put("/:id", async (req, res) => {
     try {
       console.log(
         "🔔 [DEBUG] PUT /api/itens/" + id + " - payload recebido:",
-        JSON.stringify({id:data.id,nome:data.nome,possuiImagem:!!data.imagem}),
+        JSON.stringify({
+          id: data.id,
+          nome: data.nome,
+          possuiImagem: !!data.imagem,
+        }),
       );
     } catch (e) {}
 
-    const produto = await consultarItens(Produto,"findOne",{where:{id,empresa_id:req.user.empresaId}});
+    const produto = await consultarItens(Produto, "findOne", {
+      where: { id, empresa_id: req.user.empresaId },
+    });
     if (!produto)
       return res.status(404).json({ error: "Produto não encontrado" });
 
@@ -634,10 +646,21 @@ router.put("/:id", async (req, res) => {
     }
 
     // Não aceitar versões/empresa arbitrárias do navegador.
-    delete data.imagemVersoes; delete data.empresa_id; delete data.id;
-    for(const k of ["estoqueAtual","estoqueMinimo","estoqueIdeal"]) if(data[k]!=null) data[k]=Q.numero(data[k],{naoNegativo:k!=="estoqueAtual"});
-    if(data.imagem!==undefined){
-      if(data.imagem!==produto.imagem||data.imagem===null){Object.assign(data,await require('../services/produtoImagens').instancia().preparar(req.user.empresaId,data.imagem));}
+    delete data.imagemVersoes;
+    delete data.empresa_id;
+    delete data.id;
+    for (const k of ["estoqueAtual", "estoqueMinimo", "estoqueIdeal"])
+      if (data[k] != null)
+        data[k] = Q.numero(data[k], { naoNegativo: k !== "estoqueAtual" });
+    if (data.imagem !== undefined) {
+      if (data.imagem !== produto.imagem || data.imagem === null) {
+        Object.assign(
+          data,
+          await require("../services/produtoImagens")
+            .instancia()
+            .preparar(req.user.empresaId, data.imagem),
+        );
+      }
     }
 
     // Se o preço foi alterado pelo cliente, registrar timestamp em `ultimoPrecoAlterado`
@@ -656,14 +679,29 @@ router.put("/:id", async (req, res) => {
     // Normalizar fornecedores recebidos no update (preencher id/nome quando possível)
     try {
       if (data.fornecedores)
-        data.fornecedores = await normalizeFornecedoresArray(data.fornecedores);
+        data.fornecedores = await normalizeFornecedoresArray(
+          data.fornecedores,
+          req.user.empresaId,
+        );
     } catch (e) {
-      console.warn("Erro normalizando fornecedores no PUT:", e && e.message);
+      return res.status(e.status || 400).json({ error: e.message });
     }
 
-    await Produto.sequelize.transaction(async transaction => {
-      await Produto.findOne({where:{id:produto.id,empresa_id:req.user.empresaId},attributes:["id"],transaction,lock:transaction.LOCK.UPDATE});
-      await produto.update(data,{transaction});
+    if (data.centroResultado)
+      data.centroResultado =
+        await require("../services/centrosResultado").validar(
+          req.user.empresaId,
+          data.centroResultado,
+          produto.centroResultado,
+        );
+    await Produto.sequelize.transaction(async (transaction) => {
+      await Produto.findOne({
+        where: { id: produto.id, empresa_id: req.user.empresaId },
+        attributes: ["id"],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      await produto.update(data, { transaction });
     });
     try {
       const plain = produto.get
@@ -698,25 +736,75 @@ router.put("/:id", async (req, res) => {
     res.json(produto);
   } catch (error) {
     console.error("Erro ao atualizar produto:", error);
-    res.status(error.status||500).json({ error: error.status?error.message:"Erro interno ao atualizar produto" });
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.status
+          ? error.message
+          : "Erro interno ao atualizar produto",
+      });
   }
 });
 
 // Ajuste atômico e isolado por empresa. Nunca truncar nem limitar silenciosamente a zero.
-router.put("/:id/estoque", async(req,res)=>{try{
- const service=require('../services/estoqueFracionado').criar({Produto,HistoricoEstoque:require('../models/HistoricoEstoque')});
- const quantidade=Q.numero(req.body.quantidade,{positivo:true}),operacao=req.body.operacao;
- if(!['adicionar','reduzir'].includes(operacao))return res.status(400).json({error:'Operação inválida.'});
- const result=await Produto.sequelize.transaction(async transaction=>{const p=await service.produto(req.params.id,req.user.empresaId,transaction);if(p.tipo!=='produto')throw Object.assign(Error('Serviços e planos não movimentam estoque.'),{status:400});const estoqueAnterior=Number(p.estoqueAtual||0);await service.mover(p,operacao==='adicionar'?quantidade:-quantidade,{transaction,operacao:'Ajuste Manual',observacao:'Ajuste '+operacao});return {success:true,produto:p,estoqueAnterior,novoEstoque:Number(p.estoqueAtual),quantidade,operacao};});res.json(result);
-}catch(e){res.status(e.status||500).json({error:e.status?e.message:'Erro ao ajustar estoque.'});}});
+router.put("/:id/estoque", async (req, res) => {
+  try {
+    const service = require("../services/estoqueFracionado").criar({
+      Produto,
+      HistoricoEstoque: require("../models/HistoricoEstoque"),
+    });
+    const quantidade = Q.numero(req.body.quantidade, { positivo: true }),
+      operacao = req.body.operacao;
+    if (!["adicionar", "reduzir"].includes(operacao))
+      return res.status(400).json({ error: "Operação inválida." });
+    const result = await Produto.sequelize.transaction(async (transaction) => {
+      const p = await service.produto(
+        req.params.id,
+        req.user.empresaId,
+        transaction,
+      );
+      if (p.tipo !== "produto")
+        throw Object.assign(
+          Error("Serviços e planos não movimentam estoque."),
+          { status: 400 },
+        );
+      const estoqueAnterior = Number(p.estoqueAtual || 0);
+      await service.mover(
+        p,
+        operacao === "adicionar" ? quantidade : -quantidade,
+        {
+          transaction,
+          operacao: "Ajuste Manual",
+          observacao: "Ajuste " + operacao,
+        },
+      );
+      return {
+        success: true,
+        produto: p,
+        estoqueAnterior,
+        novoEstoque: Number(p.estoqueAtual),
+        quantidade,
+        operacao,
+      };
+    });
+    res.json(result);
+  } catch (e) {
+    res
+      .status(e.status || 500)
+      .json({ error: e.status ? e.message : "Erro ao ajustar estoque." });
+  }
+});
 
 // Buscar histórico de estoque de um produto
 router.get("/:id/historico-estoque", async (req, res) => {
   try {
     const id = String(req.params.id);
     const HistoricoEstoque = require("../models/HistoricoEstoque");
-    const autorizado=await Produto.findOne({where:{id,empresa_id:req.user.empresaId}});
-    if(!autorizado)return res.status(404).json({error:"Produto não encontrado"});
+    const autorizado = await Produto.findOne({
+      where: { id, empresa_id: req.user.empresaId },
+    });
+    if (!autorizado)
+      return res.status(404).json({ error: "Produto não encontrado" });
     const historico = await HistoricoEstoque.findAll({
       where: { produtoId: id },
       order: [["dataMovimento", "DESC"]],
@@ -724,7 +812,11 @@ router.get("/:id/historico-estoque", async (req, res) => {
     res.json(historico);
   } catch (error) {
     console.error("Erro ao buscar histórico:", error);
-    res.status(error.status||500).json({ error: error.status?error.message:"Erro interno do servidor" });
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.status ? error.message : "Erro interno do servidor",
+      });
   }
 });
 
@@ -732,14 +824,20 @@ router.get("/:id/historico-estoque", async (req, res) => {
 router.delete("/:id", async (req, res) => {
   try {
     const id = String(req.params.id);
-    const produto = await Produto.findByPk(id);
+    const produto = await Produto.findOne({
+      where: { id, empresa_id: req.user.empresaId },
+    });
     if (!produto)
       return res.status(404).json({ error: "Produto não encontrado" });
     await produto.destroy();
     res.json({ success: true });
   } catch (error) {
     console.error("Erro ao deletar produto:", error);
-    res.status(error.status||500).json({ error: error.status?error.message:"Erro interno do servidor" });
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.status ? error.message : "Erro interno do servidor",
+      });
   }
 });
 
@@ -757,9 +855,23 @@ router.post("/import", async (req, res) => {
           ? String(p.id)
           : String(Date.now()) + Math.floor(Math.random() * 1000);
         const existente = await Produto.findByPk(id);
-        if(existente && Number(existente.empresa_id)!==Number(req.user.empresaId))throw Object.assign(Error('ID de produto não disponível nesta empresa.'),{status:404});
-        const dados={...p,id,empresa_id:req.user.empresaId};delete dados.imagemVersoes;
-        if(dados.imagem!==undefined && dados.imagem!==existente?.imagem)Object.assign(dados,await require('../services/produtoImagens').instancia().preparar(req.user.empresaId,dados.imagem));
+        if (
+          existente &&
+          Number(existente.empresa_id) !== Number(req.user.empresaId)
+        )
+          throw Object.assign(
+            Error("ID de produto não disponível nesta empresa."),
+            { status: 404 },
+          );
+        const dados = { ...p, id, empresa_id: req.user.empresaId };
+        delete dados.imagemVersoes;
+        if (dados.imagem !== undefined && dados.imagem !== existente?.imagem)
+          Object.assign(
+            dados,
+            await require("../services/produtoImagens")
+              .instancia()
+              .preparar(req.user.empresaId, dados.imagem),
+          );
         const [registro, created] = await Produto.upsert(dados);
         results.push({ id, created: !!created });
       } catch (err) {
@@ -878,7 +990,11 @@ router.get("/validade-status", (req, res) => {
     res.json(resultados);
   } catch (error) {
     console.error("Erro ao calcular status de validade:", error);
-    res.status(error.status||500).json({ error: error.status?error.message:"Erro interno do servidor" });
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.status ? error.message : "Erro interno do servidor",
+      });
   }
 });
 
@@ -891,8 +1007,34 @@ router.post("/validade-status", (req, res) => {
     res.json(resultados);
   } catch (error) {
     console.error("Erro ao calcular status de validade (POST):", error);
-    res.status(error.status||500).json({ error: error.status?error.message:"Erro interno do servidor" });
+    res
+      .status(error.status || 500)
+      .json({
+        error: error.status ? error.message : "Erro interno do servidor",
+      });
   }
 });
 
 module.exports = router;
+
+async function salvarBloqueados(emp, list) {
+  const C = require("../services/multiempresa/catalogos"),
+    B = C.modelo(Produto.sequelize);
+  await B.sequelize.transaction(async (transaction) => {
+    await B.destroy({
+      where: { empresa_id: emp, tipo: "itens-bloqueados" },
+      transaction,
+    });
+    for (const item of list)
+      await B.create(
+        {
+          empresa_id: emp,
+          tipo: "itens-bloqueados",
+          chave: C.chave(item.codigo || item.nome),
+          dados: item,
+        },
+        { transaction },
+      );
+  });
+  return true;
+}

@@ -6,6 +6,7 @@ const Centro = sequelize.define(
     id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
     empresa_id: { type: DataTypes.INTEGER, allowNull: false },
     descricao: { type: DataTypes.STRING(256), allowNull: false },
+    ativo: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     slug: { type: DataTypes.STRING(128), allowNull: false },
     unidade: { type: DataTypes.STRING(256), defaultValue: "" },
   },

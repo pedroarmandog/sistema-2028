@@ -30,7 +30,8 @@ async function garantirTemplateProdutoRecorrente(empresaId) {
   try {
     const { MensagemAutomatica } = require("../models");
     const empId = Number(empresaId);
-    if (!empId) return;
+    if (!Number.isSafeInteger(empId) || empId < 1)
+      throw Error("Empresa obrigatória para lembrete.");
     const existe = await MensagemAutomatica.findOne({
       where: { tipo: "produto_recorrente", empresaId: empId },
     });
@@ -41,6 +42,12 @@ async function garantirTemplateProdutoRecorrente(empresaId) {
       });
       console.log(
         `[ProdutoLembrete] Template produto_recorrente criado (ativo) para empresa ${empId}`,
+      );
+    } else if (!existe.ativo) {
+      // Ativar template existente que foi criado inativo
+      await existe.update({ ativo: true });
+      console.log(
+        `[ProdutoLembrete] Template produto_recorrente ATIVADO para empresa ${empId}`,
       );
     }
   } catch (err) {
@@ -157,7 +164,7 @@ exports.listarPorCliente = async (req, res) => {
     const { clienteId } = req.params;
 
     const lembretes = await ProdutoLembreteRecorrente.findAll({
-      where: { cliente_id: Number(clienteId), empresa_id: req.user.empresaId },
+      where: { cliente_id: Number(clienteId) },
       order: [["createdAt", "DESC"]],
     });
 
@@ -208,15 +215,9 @@ exports.criarOuAtualizar = async (req, res) => {
         .json({ success: false, error: "Empresa não identificada" });
     }
 
-    const { Cliente } = require("../models");
-    if (!await Cliente.findOne({ where: { id: cliente_id, empresa_id: empId }, attributes: ["id"] })) {
-      return res.status(404).json({ error: "Cliente não encontrado" });
-    }
-
     // Verificar se já existe lembrete ativo para este cliente+produto
     const existing = await ProdutoLembreteRecorrente.findOne({
       where: {
-        empresa_id: empId,
         cliente_id: Number(cliente_id),
         produto_nome,
         status: { [Op.ne]: "cancelado" },
@@ -282,7 +283,9 @@ exports.desativar = async (req, res) => {
     const { sequelize } = require("../models/Cliente");
     const { id } = req.params;
 
-    const lembrete = await ProdutoLembreteRecorrente.findOne({ where: { id, empresa_id: req.user.empresaId } });
+    const lembrete = await ProdutoLembreteRecorrente.findOne({
+      where: { id, empresa_id: req.user.empresaId },
+    });
     if (!lembrete) {
       return res
         .status(404)
@@ -306,11 +309,10 @@ exports.desativar = async (req, res) => {
             {
               where: {
                 mensagemAutomaticaId: template.id,
-                empresaId: template.empresaId,
-                status: 'pendente',
+                status: { [Op.in]: ["pendente", "enviando"] },
                 [Op.and]: [
                   sequelize.literal(
-                    `JSON_EXTRACT(contexto, '$.lembreteId') = ${Number(lembrete.id)}`,
+                    `JSON_EXTRACT(contexto, '$.clienteId') = ${Number(lembrete.cliente_id)}`,
                   ),
                 ],
               },
@@ -353,7 +355,9 @@ exports.atualizarStatus = async (req, res) => {
     const { id } = req.params;
     const { ativo, status } = req.body;
 
-    const lembrete = await ProdutoLembreteRecorrente.findOne({ where: { id, empresa_id: req.user.empresaId } });
+    const lembrete = await ProdutoLembreteRecorrente.findOne({
+      where: { id, empresa_id: req.user.empresaId },
+    });
     if (!lembrete) {
       return res
         .status(404)
@@ -502,7 +506,7 @@ exports.saveConfigCliente = async (req, res) => {
           produto_id: produto_id ? String(produto_id) : existing.produto_id,
           produto_nome: produto_nome || existing.produto_nome || "Produto",
           // Recalcular data de disparo só se dias mudou ou estava cancelado
-          ...(existing.status !== "ativo" || Number(existing.dias_lembrete) !== diasInt
+          ...(existing.status !== "ativo"
             ? { data_ultima_venda: hoje, data_proximo_disparo: dataDisparo }
             : {}),
         });
@@ -549,7 +553,7 @@ exports.saveConfigCliente = async (req, res) => {
         // Fire-and-forget: não bloqueia a resposta ao cliente
         setImmediate(async () => {
           try {
-            await exports.processarLembretes(empId);
+            await exports.processarLembretes();
           } catch (e) {
             console.warn(
               "[ProdutoLembrete] Erro no disparo imediato:",
@@ -577,8 +581,7 @@ exports.saveConfigCliente = async (req, res) => {
             {
               where: {
                 mensagemAutomaticaId: template.id,
-                empresaId: template.empresaId,
-                status: 'pendente',
+                status: { [Op.in]: ["pendente", "enviando"] },
                 [Op.and]: [
                   sequelize.literal(
                     `JSON_EXTRACT(contexto, '$.clienteId') = ${cliId}`,
@@ -670,17 +673,170 @@ exports.estatisticas = async (req, res) => {
 // Processar lembretes do dia (chamado pelo cron job)
 // Verifica lembretes cujo data_proximo_disparo é hoje e dispara mensagem
 // ─────────────────────────────────────────────────────────────
-exports.processarLembretes = async function processarLembretes(empresaFiltro) {
-  return require('../services/marketingScheduler').planejar(empresaFiltro);
+exports.processarLembretes = async function processarLembretes() {
+  console.log("[ProdutoLembrete] Processando lembretes do dia...");
+
+  try {
+    const {
+      ProdutoLembreteRecorrente,
+      MensagemAutomatica,
+      Cliente,
+      Pet,
+    } = require("../models");
+    const { dispararMensagemAutomatica } = require("./marketingController");
+
+    const agora = new Date();
+    const inicioDia = new Date(
+      agora.getFullYear(),
+      agora.getMonth(),
+      agora.getDate(),
+      0,
+      0,
+      0,
+    );
+    const fimDia = new Date(
+      agora.getFullYear(),
+      agora.getMonth(),
+      agora.getDate(),
+      23,
+      59,
+      59,
+    );
+
+    // Buscar lembretes ativos com disparo até hoje (inclui atrasados)
+    const lembretes = await ProdutoLembreteRecorrente.findAll({
+      where: {
+        ativo: true,
+        status: "ativo",
+        data_proximo_disparo: { [Op.lte]: fimDia },
+      },
+      include: [
+        {
+          model: Cliente,
+          as: "cliente",
+          attributes: ["id", "nome", "telefone", "ativo", "empresa_id"],
+          include: [
+            {
+              model: Pet,
+              as: "pets",
+              attributes: ["id", "nome"],
+              required: false,
+              limit: 1,
+            },
+          ],
+        },
+      ],
+      limit: 500,
+    });
+
+    if (lembretes.length === 0) {
+      console.log("[ProdutoLembrete] Nenhum lembrete para disparar hoje.");
+      return;
+    }
+
+    console.log(
+      `[ProdutoLembrete] ${lembretes.length} lembrete(s) para processar.`,
+    );
+
+    let disparados = 0;
+    let erros = 0;
+
+    for (const lembrete of lembretes) {
+      try {
+        const cliente = lembrete.cliente;
+        if (!cliente) continue;
+
+        // Verificar se cliente está ativo
+        if (cliente.ativo === false) {
+          console.log(
+            `[ProdutoLembrete] Cliente ${cliente.id} inativo — pulando lembrete ${lembrete.id}`,
+          );
+          continue;
+        }
+
+        if (!cliente.telefone) {
+          console.warn(
+            `[ProdutoLembrete] Cliente ${cliente.id} sem telefone — pulando`,
+          );
+          continue;
+        }
+
+        const empresaId = Number(lembrete.empresa_id);
+        if (
+          !Number.isSafeInteger(empresaId) ||
+          empresaId < 1 ||
+          Number(cliente.empresa_id) !== empresaId
+        )
+          continue;
+        const primeiroPet = cliente.pets && cliente.pets[0];
+
+        // Garantir template existe
+        await garantirTemplateProdutoRecorrente(empresaId);
+
+        // Disparar mensagem via sistema de marketing existente
+        // cicloId único por lembrete+dia: reativações criam novo cicloData → novo envio
+        const cicloId = `${lembrete.id}-${new Date().toISOString().slice(0, 10)}`;
+        const envio = await dispararMensagemAutomatica(
+          "produto_recorrente",
+          {
+            nome_tutor: cliente.nome || "Cliente",
+            produto_nome: lembrete.produto_nome,
+            nome_pet: primeiroPet?.nome || "seu pet",
+            dias: String(lembrete.dias_lembrete),
+          },
+          cliente.telefone,
+          null, // disparo imediato hoje
+          {
+            clienteId: cliente.id,
+            lembreteId: lembrete.id,
+            diasAntes: 0, // já é o dia do disparo
+            cicloData: cicloId, // identifica o ciclo — evita bloqueio de dedup entre ciclos
+          },
+          empresaId,
+        );
+
+        if (envio) {
+          // Reagendar próximo ciclo: nova data = hoje + dias_lembrete
+          const proximaData = new Date();
+          proximaData.setDate(proximaData.getDate() + lembrete.dias_lembrete);
+
+          await lembrete.update({
+            ultima_execucao: agora,
+            data_proximo_disparo: proximaData,
+          });
+
+          disparados++;
+          console.log(
+            `[ProdutoLembrete] ✅ Lembrete ${lembrete.id} disparado para cliente ${cliente.id}. Próximo: ${proximaData.toISOString().slice(0, 10)}`,
+          );
+        }
+      } catch (err) {
+        erros++;
+        console.error(
+          `[ProdutoLembrete] Erro ao processar lembrete ${lembrete.id}:`,
+          err && err.message,
+        );
+      }
+    }
+
+    console.log(
+      `[ProdutoLembrete] Processamento concluído: ${disparados} disparados, ${erros} erros.`,
+    );
+  } catch (err) {
+    console.error(
+      "[ProdutoLembrete] Erro geral no processamento:",
+      err.message,
+    );
+  }
 };
 
-// // POST /api/produto-lembrete/disparar-agora
+// ─────────────────────────────────────────────────────────────
+// POST /api/produto-lembrete/disparar-agora
 // Disparo manual via painel de marketing — processa todos os atrasados
 // ─────────────────────────────────────────────────────────────
 exports.dispararManual = async function dispararManual(req, res) {
   try {
-    if (!req.user?.empresaId) return res.sendStatus(403);
-    await exports.processarLembretes(req.user.empresaId);
+    await exports.processarLembretes();
     res.json({
       success: true,
       message: "Processamento de lembretes concluído.",
@@ -710,7 +866,7 @@ exports.dispararIndividual = async function dispararIndividual(req, res) {
     }
 
     const lembrete = await ProdutoLembreteRecorrente.findOne({
-      where: { id, ativo: true, empresa_id: empresaAuth },
+      where: { id, ativo: true },
       include: [
         {
           model: Cliente,
@@ -743,7 +899,15 @@ exports.dispararIndividual = async function dispararIndividual(req, res) {
     }
 
     const empresaId = Number(lembrete.empresa_id);
-    if (empresaId !== empresaAuth || Number(cliente.empresa_id) !== empresaAuth) {
+    if (
+      !Number.isSafeInteger(empresaId) ||
+      empresaId < 1 ||
+      Number(cliente.empresa_id) !== empresaId
+    )
+      return res
+        .status(409)
+        .json({ error: "Vínculo de empresa inconsistente." });
+    if (Number(empresaId) !== empresaAuth) {
       return res.status(403).json({
         success: false,
         error: "Lembrete não pertence à sua empresa",
@@ -753,7 +917,7 @@ exports.dispararIndividual = async function dispararIndividual(req, res) {
 
     await garantirTemplateProdutoRecorrente(empresaId);
 
-    const cicloId = `${lembrete.id}-${require('../services/marketingTempo').civil()}`;
+    const cicloId = `${lembrete.id}-${new Date().toISOString().slice(0, 10)}`;
     const envio = await dispararMensagemAutomatica(
       "produto_recorrente",
       {
@@ -765,7 +929,6 @@ exports.dispararIndividual = async function dispararIndividual(req, res) {
       cliente.telefone,
       null,
       {
-        manual: true,
         clienteId: cliente.id,
         lembreteId: lembrete.id,
         diasAntes: 0,
@@ -783,8 +946,7 @@ exports.dispararIndividual = async function dispararIndividual(req, res) {
       });
       return res.json({
         success: true,
-        agendado: true,
-        message: `Lembrete agendado para ${cliente.nome}, aguardando confirmação de envio. Próximo ciclo: ${proximaData.toISOString().slice(0, 10)}`,
+        message: `Lembrete disparado para ${cliente.nome}. Próximo disparo: ${proximaData.toISOString().slice(0, 10)}`,
         proximaData,
       });
     }
@@ -815,8 +977,10 @@ exports.criarLembretesDeVenda = async function criarLembretesDeVenda(
     if (!clienteId) return;
 
     // Buscar cliente para verificar se tem lembrete automático ativo
+    if (!Number.isSafeInteger(Number(empresaId)) || Number(empresaId) < 1)
+      return;
     const cliente = await Cliente.findOne({
-      where: { id: clienteId, empresa_id: empresaId },
+      where: { id: clienteId, empresa_id: Number(empresaId) },
       attributes: [
         "id",
         "nome",
@@ -847,7 +1011,8 @@ exports.criarLembretesDeVenda = async function criarLembretesDeVenda(
 
     const dataVenda = venda.data ? new Date(venda.data) : new Date();
     const empId = Number(empresaId);
-    if (!empId) return;
+    if (!Number.isSafeInteger(empId) || empId < 1)
+      throw Error("Empresa obrigatória para lembrete.");
 
     for (const item of itens) {
       const produtoNome = (
@@ -868,7 +1033,6 @@ exports.criarLembretesDeVenda = async function criarLembretesDeVenda(
       const existing = await ProdutoLembreteRecorrente.findOne({
         where: {
           cliente_id: clienteId,
-          empresa_id: empId,
           produto_nome: produtoNome,
           status: { [Op.ne]: "cancelado" },
         },

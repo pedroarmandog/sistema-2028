@@ -3,11 +3,11 @@
    Escopo: /mobile/ (não interfere no sistema desktop)
    Estratégias:
      - Assets estáticos (CSS/JS/icons): Cache First
-     - Chamadas de API (/api/*): Network First
+     - Chamadas de API (/api/*): somente rede, sem fallback de dados privados
      - Páginas HTML: Network First com fallback offline
    ============================================================ */
 
-const CACHE_VERSION = "pethub-mobile-v13-som-entre-abas";
+const CACHE_VERSION = "pethub-mobile-v14-isolamento-api";
 const CACHE_STATIC = `${CACHE_VERSION}-static`;
 const CACHE_API = `${CACHE_VERSION}-api`;
 
@@ -93,9 +93,18 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
   // Portal: mídia, SSE e respostas autenticadas sempre diretamente da rede.
-  if(url.pathname.startsWith('/api/cliente-portal')||url.pathname.startsWith('/api/cliente-app')){event.respondWith(fetch(request,{cache:'no-store'}));return;}
+  if (
+    url.pathname.startsWith("/api/cliente-portal") ||
+    url.pathname.startsWith("/api/cliente-app")
+  ) {
+    event.respondWith(fetch(request, { cache: "no-store" }));
+    return;
+  }
   // Mídias privadas nunca entram no cache offline compartilhado.
-  if(url.pathname.startsWith("/uploads/")){event.respondWith(fetch(event.request,{cache:"no-store"}));return;}
+  if (url.pathname.startsWith("/uploads/")) {
+    event.respondWith(fetch(event.request, { cache: "no-store" }));
+    return;
+  }
 
   // Ignorar requisições não-GET (POST/PUT/DELETE são sempre de rede)
   if (request.method !== "GET") return;
@@ -105,14 +114,28 @@ self.addEventListener("fetch", (event) => {
     return;
 
   // Paleta autenticada e SSE: nunca recuperar preferências de outro login do cache.
-  if (url.pathname === '/api/usuarios/preferencias' || url.pathname === '/api/usuarios/preferencias/eventos') {
+  if (
+    url.pathname === "/api/usuarios/preferencias" ||
+    url.pathname === "/api/usuarios/preferencias/eventos"
+  ) {
     event.respondWith(fetch(request));
     return;
   }
 
   // ── Chamadas de API → Network First (sem cache persistente)
   if (url.pathname.startsWith("/api/")) {
-    event.respondWith(networkFirstWithTimeout(request, 5000));
+    event.respondWith(
+      fetch(request, { cache: "no-store" }).catch(
+        () =>
+          new Response(
+            JSON.stringify({
+              erro: "Sem conexão. Os dados privados não são recuperados de outra sessão.",
+              offline: true,
+            }),
+            { status: 503, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
     return;
   }
 
@@ -131,7 +154,7 @@ self.addEventListener("push", (event) => {
   console.log("[SW] 📬 Evento PUSH recebido!");
   console.log("[SW]    event.data:", event.data);
   console.log("[SW]    event.data.text():", event.data?.text());
-  
+
   if (!event.data) {
     console.log("[SW] ⚠️ Evento push sem dados - ignorando");
     return;
@@ -161,31 +184,38 @@ self.addEventListener("push", (event) => {
     vibrate: [200, 100, 200],
     silent: false,
     renotify: true,
-    requireInteraction: payload.requireInteraction !== undefined ? payload.requireInteraction : true,
+    requireInteraction:
+      payload.requireInteraction !== undefined
+        ? payload.requireInteraction
+        : true,
   };
 
   console.log("[SW] 📢 Exibindo notificação:", title, options);
 
   event.waitUntil(
-    self.registration.showNotification(title, options)
+    self.registration
+      .showNotification(title, options)
       .then(() => {
         console.log("[SW] ✅ Notificação exibida com sucesso");
       })
       .catch((err) => {
         console.error("[SW] ❌ Erro ao exibir notificação:", err);
-      })
+      }),
   );
 });
 
 // ─── NOTIFICATION CLICK ───────────────────────────────────
 self.addEventListener("notificationclick", (event) => {
   console.log("[SW] 🖱️  Notificação clicada:", event.notification);
-  
+
   event.notification.close();
 
   const data = event.notification.data || {};
   const targetPage = data.page || "dashboard";
-  const targetUrl = targetPage === "pethub-ia" ? "/configuracoes/pethub-ia.html" : `/mobile/app.html?page=${targetPage}`;
+  const targetUrl =
+    targetPage === "pethub-ia"
+      ? "/configuracoes/pethub-ia.html"
+      : `/mobile/app.html?page=${targetPage}`;
 
   console.log("[SW]    Navegando para:", targetUrl);
 
@@ -209,7 +239,7 @@ self.addEventListener("notificationclick", (event) => {
       })
       .catch((err) => {
         console.error("[SW] ❌ Erro ao abrir notificação:", err);
-      })
+      }),
   );
 });
 

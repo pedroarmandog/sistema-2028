@@ -2,19 +2,7 @@ const { PerfilComissao } = require("../models");
 
 // Helper: extrai empresa_id do cookie JWT
 async function getEmpresaIdFromReq(req) {
-  if (req.user && req.user.empresaId) return req.user.empresaId;
-  try {
-    const jwt = require("jsonwebtoken");
-    const JWT_SECRET =
-      process.env.JWT_USER_SECRET || "pethub_user_secret_2026_!@#$%";
-    const cookieHeader = req.headers.cookie || "";
-    const match = cookieHeader.match(/pethub_token=([^;]+)/);
-    if (match) {
-      const decoded = jwt.verify(match[1], JWT_SECRET);
-      if (decoded.empresaId) return decoded.empresaId;
-    }
-  } catch (_) {}
-  return null;
+  return require("../services/multiempresa/contexto").empresa(req);
 }
 
 exports.getAll = async (req, res) => {
@@ -38,7 +26,9 @@ exports.getAll = async (req, res) => {
 
 exports.getById = async (req, res) => {
   try {
-    const perfil = await PerfilComissao.findByPk(req.params.id);
+    const perfil = await PerfilComissao.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!perfil) {
       return res
         .status(404)
@@ -70,13 +60,18 @@ exports.create = async (req, res) => {
 
 exports.update = async (req, res) => {
   try {
-    const perfil = await PerfilComissao.findByPk(req.params.id);
+    const perfil = await PerfilComissao.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!perfil) {
       return res
         .status(404)
         .json({ error: "Perfil de comissão não encontrado" });
     }
-    await perfil.update(req.body);
+    const dados = { ...req.body };
+    delete dados.empresa_id;
+    delete dados.id;
+    await perfil.update(dados);
     res.json(perfil);
   } catch (error) {
     console.error("Erro ao atualizar perfil de comissão:", error);
@@ -86,7 +81,9 @@ exports.update = async (req, res) => {
 
 exports.delete = async (req, res) => {
   try {
-    const perfil = await PerfilComissao.findByPk(req.params.id);
+    const perfil = await PerfilComissao.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!perfil) {
       return res
         .status(404)
@@ -99,3 +96,5 @@ exports.delete = async (req, res) => {
     res.status(500).json({ error: "Erro ao deletar perfil de comissão" });
   }
 };
+
+require("../services/multiempresa/guardaController")(module.exports);

@@ -1105,10 +1105,12 @@ function configurarSubmenuLateralCaixa() {
 
   // Se os elementos não existem (página sem o submenu lateral), sair silenciosamente.
   if (!caixaSubmenuItem || !caixaLateralSubmenu) return;
-  if (caixaLateralSubmenu.id !== "caixaLateralSubmenu" && !submenuItemWithLateral) {
+  if (
+    caixaLateralSubmenu.id !== "caixaLateralSubmenu" &&
+    !submenuItemWithLateral
+  ) {
     // Fallback: usar o próprio botão como trigger de hover se não houver container lateral.
-    const trigger =
-      submenuItemWithLateral || caixaSubmenuItem;
+    const trigger = submenuItemWithLateral || caixaSubmenuItem;
 
     let isSubmenuVisible = false;
 
@@ -1885,8 +1887,7 @@ async function fetchCentroResultados() {
   }
 }
 
-// Versão ampliada: busca também em localStorage (chave 'centros_list') e mescla sem duplicados
-// Keep a simple API-driven fetch; do not merge with localStorage (DB-first)
+// Fonte única autenticada: não mesclar cadastros de outras sessões no localStorage.
 function fetchCentroResultadosMerged() {
   return fetchCentroResultados();
 }
@@ -1894,8 +1895,6 @@ function fetchCentroResultadosMerged() {
 function configurarDropdownCentroResultado() {
   const input = document.getElementById("centroResultado");
   if (!input) return;
-
-  // wrapper para posicionamento do dropdown
   let wrapper = input.closest(".input-with-icon") || input.parentElement;
   if (!wrapper.classList.contains("select-wrapper")) {
     const wrap = document.createElement("div");
@@ -1904,211 +1903,63 @@ function configurarDropdownCentroResultado() {
     wrap.appendChild(input);
     wrapper = wrap;
   }
-
-  // desativar autocomplete do navegador
-  try {
-    input.setAttribute("autocomplete", "off");
-    input.setAttribute("spellcheck", "false");
-    input.setAttribute("autocorrect", "off");
-    input.setAttribute("autocapitalize", "off");
-  } catch (e) {}
-
-  let dropdown = null;
-  let cached = null;
-  let suppressOpen = false; // evita reabrir imediatamente após fechar
-
-  input.addEventListener("focus", showDropdown);
-  input.addEventListener("click", showDropdown);
-  // typeahead para marca
-  input.addEventListener("input", function () {
-    const q = (input.value || "").trim().toLowerCase();
-    if (!cached) return;
-    const filtered = cached.filter((it) =>
-      (it.descricao || "").toLowerCase().includes(q),
-    );
-    if (!dropdown) createListFiltered(filtered);
-    else {
-      dropdown.innerHTML = "";
-      if (filtered.length === 0) {
-        const el = document.createElement("div");
-        el.className = "select-item no-results";
-        el.textContent = "Nenhum resultado";
-        dropdown.appendChild(el);
-      } else {
-        filtered.forEach((it) => {
-          const el = document.createElement("div");
-          el.className = "select-item";
-          el.textContent = it.descricao;
-          el.addEventListener("click", () => {
-            input.value = it.descricao;
-            closeDropdown();
-            try {
-              input.blur();
-            } catch (e) {}
-          });
-          dropdown.appendChild(el);
-        });
-      }
-    }
-  });
-
-  function createListFiltered(items) {
-    dropdown = document.createElement("div");
-    dropdown.className = "select-dropdown";
-    if (items.length === 0) {
-      const el = document.createElement("div");
-      el.className = "select-item no-results";
-      el.textContent = "Nenhum resultado";
-      dropdown.appendChild(el);
-    } else {
-      items.forEach((it) => {
-        const el = document.createElement("div");
-        el.className = "select-item";
-        el.textContent = it.descricao;
-        el.addEventListener("click", () => {
-          input.value = it.descricao;
-          closeDropdown();
-          try {
-            input.blur();
-          } catch (e) {}
-        });
-        dropdown.appendChild(el);
-      });
-    }
-    wrapper.appendChild(dropdown);
-    dropdown.style.left = input.offsetLeft + "px";
-    dropdown.style.top = input.offsetTop + input.offsetHeight + 6 + "px";
-    dropdown.style.minWidth = input.offsetWidth + "px";
-  }
-
-  // mostrar sugestões enquanto digita (typeahead)
-  input.addEventListener("input", function () {
-    const q = (input.value || "").trim().toLowerCase();
-    if (!cached) return; // ainda não carregado
-    const filtered = cached.filter((it) => {
-      const u = (it.unidade || "").toLowerCase();
-      const d = (it.descricao || "").toLowerCase();
-      return u.includes(q) || d.includes(q);
-    });
-    if (!dropdown) {
-      // abrir com os filtrados
-      createListFiltered(filtered);
-    } else {
-      dropdown.innerHTML = "";
-      if (filtered.length === 0) {
-        const el = document.createElement("div");
-        el.className = "select-item no-results";
-        el.textContent = "Nenhum resultado";
-        dropdown.appendChild(el);
-      } else {
-        filtered.forEach((it) => {
-          const el = document.createElement("div");
-          el.className = "select-item";
-          el.textContent =
-            (it.unidade ? it.unidade : "") +
-            (it.descricao ? " - " + it.descricao : "");
-          el.addEventListener("click", () => {
-            input.value = it.unidade || it.descricao;
-            closeDropdown();
-            try {
-              input.blur();
-            } catch (e) {}
-          });
-          dropdown.appendChild(el);
-        });
-      }
-    }
-  });
-
-  function createListFiltered(items) {
-    dropdown = document.createElement("div");
-    dropdown.className = "select-dropdown";
-    if (items.length === 0) {
-      const el = document.createElement("div");
-      el.className = "select-item no-results";
-      el.textContent = "Nenhum resultado";
-      dropdown.appendChild(el);
-    } else {
-      items.forEach((it) => {
-        const el = document.createElement("div");
-        el.className = "select-item";
-        el.textContent =
-          (it.unidade ? it.unidade : "") +
-          (it.descricao ? " - " + it.descricao : "");
-        el.addEventListener("click", () => {
-          input.value = it.unidade || it.descricao;
-          close();
-          try {
-            input.blur();
-          } catch (e) {}
-        });
-        dropdown.appendChild(el);
-      });
-    }
-    wrapper.appendChild(dropdown);
-    dropdown.style.left = input.offsetLeft + "px";
-    dropdown.style.top = input.offsetTop + input.offsetHeight + 6 + "px";
-    dropdown.style.minWidth = input.offsetWidth + "px";
-  }
-
-  function showDropdown(e) {
-    e.stopPropagation();
-    if (dropdown) return;
-
-    const createList = (items) => {
-      dropdown = document.createElement("div");
-      dropdown.className = "select-dropdown";
-      items.forEach((it) => {
-        const el = document.createElement("div");
-        el.className = "select-item";
-        el.textContent = it.descricao + (it.unidade ? " — " + it.unidade : "");
-        el.addEventListener("click", function (ev) {
-          console.log("DEBUG centroResultado: item clicado ->", it.descricao);
-          input.value = it.descricao;
-          // fechar e remover foco para evitar reabertura
-          try {
-            closeDropdown();
-            console.log("DEBUG centroResultado: closeDropdown() chamado");
-          } catch (e) {
-            console.error("DEBUG centroResultado: closeDropdown() erro", e);
-          }
-          try {
-            input.blur();
-          } catch (e) {}
-        });
-        dropdown.appendChild(el);
-      });
-      wrapper.appendChild(dropdown);
-      // posicionar imediatamente abaixo do input e igualar largura
-      dropdown.style.left = input.offsetLeft + "px";
-      dropdown.style.top = input.offsetTop + input.offsetHeight + 6 + "px";
-      dropdown.style.minWidth = input.offsetWidth + "px";
-    };
-
-    if (suppressOpen) return;
-    if (cached) {
-      createList(cached);
-      return;
-    }
-    fetchCentroResultadosMerged().then((items) => {
-      cached = items;
-      createList(items);
-    });
-  }
-
-  function closeDropdown() {
-    if (dropdown && dropdown.parentElement)
-      dropdown.parentElement.removeChild(dropdown);
+  input.autocomplete = "off";
+  let dropdown = null,
+    cached = [],
+    request = 0;
+  function fechar() {
+    request++;
+    dropdown?.remove();
     dropdown = null;
-    suppressOpen = true;
-    setTimeout(() => {
-      suppressOpen = false;
-    }, 120);
   }
-
-  // fechar ao clicar fora
-  document.addEventListener("click", function (e) {
-    if (!wrapper.contains(e.target)) closeDropdown();
+  function renderizar(filtrar = false) {
+    dropdown?.remove();
+    dropdown = document.createElement("div");
+    dropdown.className = "select-dropdown";
+    const q = filtrar ? input.value.trim().toLocaleLowerCase("pt-BR") : "";
+    const items = cached.filter((it) =>
+      (it.descricao + " " + it.unidade).toLocaleLowerCase("pt-BR").includes(q),
+    );
+    for (const it of items) {
+      const el = document.createElement("div");
+      el.className = "select-item";
+      el.textContent = it.descricao + (it.unidade ? " — " + it.unidade : "");
+      el.onmousedown = (e) => e.preventDefault();
+      el.onclick = () => {
+        input.value = it.descricao;
+        fechar();
+        input.blur();
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      dropdown.append(el);
+    }
+    if (!items.length) {
+      const el = document.createElement("div");
+      el.className = "select-item no-results";
+      el.textContent = "Nenhum centro disponível";
+      dropdown.append(el);
+    }
+    wrapper.append(dropdown);
+    dropdown.style.left = input.offsetLeft + "px";
+    dropdown.style.top = input.offsetTop + input.offsetHeight + 6 + "px";
+    dropdown.style.minWidth = input.offsetWidth + "px";
+  }
+  async function abrir() {
+    if (dropdown) return;
+    const id = ++request;
+    cached = await fetchCentroResultadosMerged();
+    if (id !== request) return;
+    renderizar();
+  }
+  input.addEventListener("focus", abrir);
+  input.addEventListener("click", abrir);
+  input.addEventListener("input", () => renderizar(true));
+  document.addEventListener("click", (e) => {
+    if (!wrapper.contains(e.target)) fechar();
+  });
+  window.addEventListener("focus", () => {
+    fechar();
+    cached = [];
   });
 }
 
@@ -3981,11 +3832,16 @@ function preencherFormulario(dados) {
       typeof dados.preco === "number" ? dados.preco : Number(dados.preco) || 0;
     if (custoBaseNum || precoNum) {
       // Se só tem preco (vindo do XML), colocar em custo e deixar venda em branco
-      const isKG=String(dados.unidade||"").toUpperCase()==="KG";
-      const custoFinal = isKG ? (dados.custoBase==null?null:custoBaseNum) : (custoBaseNum || precoNum);
-      const vendaFinal = isKG ? precoNum : (custoBaseNum ? precoNum : 0);
+      const isKG = String(dados.unidade || "").toUpperCase() === "KG";
+      const custoFinal = isKG
+        ? dados.custoBase == null
+          ? null
+          : custoBaseNum
+        : custoBaseNum || precoNum;
+      const vendaFinal = isKG ? precoNum : custoBaseNum ? precoNum : 0;
 
-      document.getElementById("custo").value = custoFinal==null?"":custoFinal.toFixed(2);
+      document.getElementById("custo").value =
+        custoFinal == null ? "" : custoFinal.toFixed(2);
       document.getElementById("venda").value =
         vendaFinal > 0 ? vendaFinal.toFixed(2) : "";
 
@@ -4839,11 +4695,18 @@ async function salvarProduto(e) {
       perfilComissao: (dados.perfilComissao || "").toString(),
       curva: (dados.curva || "").toString(),
       preco: precoVal,
-      custoBase: String(dados.unidade||"").toUpperCase()==="KG" && String(dados.custo??dados.custoBase??"").trim()==="" ? null : custoVal,
+      custoBase:
+        String(dados.unidade || "").toUpperCase() === "KG" &&
+        String(dados.custo ?? dados.custoBase ?? "").trim() === ""
+          ? null
+          : custoVal,
       margem: Number(margemPercent.toFixed(2)),
-      estoqueMinimo: Number(String(dados.estoqueMinimo ?? 0).replace(",", ".")) || 0,
-      estoqueAtual: Number(String(dados.estoqueAtual ?? 0).replace(",", ".")) || 0,
-      estoqueIdeal: Number(String(dados.estoqueIdeal ?? 0).replace(",", ".")) || 0,
+      estoqueMinimo:
+        Number(String(dados.estoqueMinimo ?? 0).replace(",", ".")) || 0,
+      estoqueAtual:
+        Number(String(dados.estoqueAtual ?? 0).replace(",", ".")) || 0,
+      estoqueIdeal:
+        Number(String(dados.estoqueIdeal ?? 0).replace(",", ".")) || 0,
       perfilDesconto: (dados.perfilDesconto || "").toString(),
       fornecedores: fornecedores,
       perfilValidade: (dados.perfilValidade || "").toString(),
@@ -4916,9 +4779,11 @@ async function salvarProduto(e) {
       cnae_servico: (dados.cnae_servico || "").toString(),
     };
 
-    const fotoArquivo = document.getElementById('produtoFotoArquivo')?.files?.[0];
-    if (fotoArquivo) item.imagem = await window.PetHubProdutoImagem.lerArquivo(fotoArquivo);
-    else if(!produtoAtual?.id) delete item.imagem;
+    const fotoArquivo =
+      document.getElementById("produtoFotoArquivo")?.files?.[0];
+    if (fotoArquivo)
+      item.imagem = await window.PetHubProdutoImagem.lerArquivo(fotoArquivo);
+    else if (!produtoAtual?.id) delete item.imagem;
 
     // Anexar lista completa de códigos de barras (frontend-only field); backend precisa suportar para persistir
     try {

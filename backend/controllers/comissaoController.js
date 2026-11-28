@@ -5,19 +5,7 @@ const { Empresa } = require("../models");
 
 // Helper: extrai empresa_id do cookie JWT (mesmo pattern do relatoriosRoutes)
 async function getEmpresaIdFromReq(req) {
-  if (req.user && req.user.empresaId) return req.user.empresaId;
-  try {
-    const jwt = require("jsonwebtoken");
-    const JWT_SECRET =
-      process.env.JWT_USER_SECRET || "pethub_user_secret_2026_!@#$%";
-    const cookieHeader = req.headers.cookie || "";
-    const match = cookieHeader.match(/pethub_token=([^;]+)/);
-    if (match) {
-      const decoded = jwt.verify(match[1], JWT_SECRET);
-      if (decoded.empresaId) return decoded.empresaId;
-    }
-  } catch (_) {}
-  return null;
+  return require("../services/multiempresa/contexto").empresa(req);
 }
 
 // Buscar profissionais e suas % para um perfil de produto
@@ -134,7 +122,9 @@ exports.getAll = async (req, res) => {
 
 exports.getById = async (req, res) => {
   try {
-    const comissao = await Comissao.findByPk(req.params.id);
+    const comissao = await Comissao.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!comissao) {
       return res.status(404).json({ error: "Comissão não encontrada" });
     }
@@ -164,11 +154,16 @@ exports.create = async (req, res) => {
 
 exports.update = async (req, res) => {
   try {
-    const comissao = await Comissao.findByPk(req.params.id);
+    const comissao = await Comissao.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!comissao) {
       return res.status(404).json({ error: "Comissão não encontrada" });
     }
-    await comissao.update(req.body);
+    const dados = { ...req.body };
+    delete dados.empresa_id;
+    delete dados.id;
+    await comissao.update(dados);
     res.json(comissao);
   } catch (error) {
     console.error("Erro ao atualizar comissão:", error);
@@ -178,7 +173,9 @@ exports.update = async (req, res) => {
 
 exports.delete = async (req, res) => {
   try {
-    const comissao = await Comissao.findByPk(req.params.id);
+    const comissao = await Comissao.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!comissao) {
       return res.status(404).json({ error: "Comissão não encontrada" });
     }
@@ -189,3 +186,5 @@ exports.delete = async (req, res) => {
     res.status(500).json({ error: "Erro ao deletar comissão" });
   }
 };
+
+require("../services/multiempresa/guardaController")(module.exports);

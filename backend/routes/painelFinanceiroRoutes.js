@@ -109,15 +109,7 @@ function fmtData(date) {
  */
 async function somaEntradas(inicio, fim, empresaId) {
   const eW = empresaId ? { empresa_id: empresaId } : {};
-  const movW = empresaId
-    ? {
-        [Op.and]: [
-          sequelize.literal(
-            `caixaId IN (SELECT id FROM caixas WHERE empresa_id = ${parseInt(empresaId, 10)})`,
-          ),
-        ],
-      }
-    : {};
+  const movW = { empresa_id: empresaId };
   const [vendas, agendamentos, movimentos] = await Promise.all([
     // Vendas pagas total ou parcial dentro do período
     Venda.sum("totalPago", {
@@ -155,18 +147,17 @@ async function somaEntradas(inicio, fim, empresaId) {
  */
 async function somaSaidas(inicio, fim, empresaId) {
   const eW = empresaId ? { empresa_id: empresaId } : {};
-  const movW = empresaId
-    ? {
-        [Op.and]: [
-          sequelize.literal(
-            `caixaId IN (SELECT id FROM caixas WHERE empresa_id = ${parseInt(empresaId, 10)})`,
-          ),
-        ],
-      }
-    : {};
+  const movW = { empresa_id: empresaId };
   const [comprasPagas, movimentos] = await Promise.all([
     // Entradas_mercadoria onde a data de pagamento cai no período e estão pagas
-    contasPagar.instancia().agrupar(empresaId, { inicio: diaCalendario(inicio), fim: diaCalendario(fim), tipo: "pagos" }).then(rows => rows.reduce((n, r) => n + r.total, 0)),
+    contasPagar
+      .instancia()
+      .agrupar(empresaId, {
+        inicio: diaCalendario(inicio),
+        fim: diaCalendario(fim),
+        tipo: "pagos",
+      })
+      .then((rows) => rows.reduce((n, r) => n + r.total, 0)),
     // Movimentos de caixa – saídas
     MovimentoCaixa.sum("valor", {
       where: {
@@ -190,7 +181,7 @@ router.get("/resumo", async (req, res) => {
     // CRÍTICO: Verificar empresaId antes de qualquer consulta
     if (!req.user?.empresaId) {
       console.error(
-        `[GET /api/painel-financeiro/resumo] BLOQUEIO: empresaId ausente no req.user.`
+        `[GET /api/painel-financeiro/resumo] BLOQUEIO: empresaId ausente no req.user.`,
       );
       return res.status(403).json({
         error: "Acesso negado: empresa não identificada.",
@@ -222,35 +213,11 @@ router.get("/resumo", async (req, res) => {
     proxSemFim.setHours(23, 59, 59, 999);
 
     // Mês atual
-    const mesMesIni = new Date(
-      hojeParts[0],
-      hojeParts[1] - 1,
-      1,
-      0,
-      0,
-      0,
-      0,
-    );
-    const mesMesFim = new Date(
-      hojeParts[0],
-      hojeParts[1],
-      0,
-      23,
-      59,
-      59,
-      999,
-    );
+    const mesMesIni = new Date(hojeParts[0], hojeParts[1] - 1, 1, 0, 0, 0, 0);
+    const mesMesFim = new Date(hojeParts[0], hojeParts[1], 0, 23, 59, 59, 999);
 
     // Próximo mês
-    const proxMesIni = new Date(
-      hojeParts[0],
-      hojeParts[1],
-      1,
-      0,
-      0,
-      0,
-      0,
-    );
+    const proxMesIni = new Date(hojeParts[0], hojeParts[1], 1, 0, 0, 0, 0);
     const proxMesFim = new Date(
       hojeParts[0],
       hojeParts[1] + 1,
@@ -352,10 +319,28 @@ router.get("/resumo", async (req, res) => {
     };
 
     // DEBUG: Log do resultado final
-    console.log("[painel-financeiro/resumo DEBUG] receber:", JSON.stringify(receber));
-    console.log("[painel-financeiro/resumo DEBUG] recHoje count:", recHoje.length, "recMes count:", recMes.length);
-    console.log("[painel-financeiro/resumo DEBUG] empresaId:", empresaId, "eW:", JSON.stringify(eW));
-    console.log("[painel-financeiro/resumo DEBUG] hojeStartStr:", hojeStartStr, "hojeNextStr:", hojeNextStr);
+    console.log(
+      "[painel-financeiro/resumo DEBUG] receber:",
+      JSON.stringify(receber),
+    );
+    console.log(
+      "[painel-financeiro/resumo DEBUG] recHoje count:",
+      recHoje.length,
+      "recMes count:",
+      recMes.length,
+    );
+    console.log(
+      "[painel-financeiro/resumo DEBUG] empresaId:",
+      empresaId,
+      "eW:",
+      JSON.stringify(eW),
+    );
+    console.log(
+      "[painel-financeiro/resumo DEBUG] hojeStartStr:",
+      hojeStartStr,
+      "hojeNextStr:",
+      hojeNextStr,
+    );
 
     // ── ACRESCENTAR DocumentosAReceber (ContaReceber) ─────────────────────────
     try {
@@ -367,11 +352,11 @@ router.get("/resumo", async (req, res) => {
       const statusPend = { [Op.in]: ["pendente", "parcial"] };
       // Isolamento estrito por empresa_id
       const empresaWhere = eW;
-      
+
       // dataVencimento é DATEONLY, então usamos apenas datas puras YYYY-MM-DD
       const hojeDateStr = dataBrasil; // "2026-07-12"
       const amanhaDateStr = new Date(hojeStart).toISOString().slice(0, 10); // "2026-07-13"
-      
+
       const [crHoje, crSem, crProxSem, crMes, crProxMes, crAtr] =
         await Promise.all([
           // Hoje - usa data pura (DATEONLY)
@@ -388,7 +373,12 @@ router.get("/resumo", async (req, res) => {
             where: {
               ...empresaWhere,
               status: statusPend,
-              dataVencimento: { [Op.between]: [semana.inicio.toISOString().slice(0, 10), semana.fim.toISOString().slice(0, 10)] },
+              dataVencimento: {
+                [Op.between]: [
+                  semana.inicio.toISOString().slice(0, 10),
+                  semana.fim.toISOString().slice(0, 10),
+                ],
+              },
             },
             attributes: ["valor", "valorPago"],
           }),
@@ -397,7 +387,12 @@ router.get("/resumo", async (req, res) => {
             where: {
               ...empresaWhere,
               status: statusPend,
-              dataVencimento: { [Op.between]: [proxSemIni.toISOString().slice(0, 10), proxSemFim.toISOString().slice(0, 10)] },
+              dataVencimento: {
+                [Op.between]: [
+                  proxSemIni.toISOString().slice(0, 10),
+                  proxSemFim.toISOString().slice(0, 10),
+                ],
+              },
             },
             attributes: ["valor", "valorPago"],
           }),
@@ -406,7 +401,12 @@ router.get("/resumo", async (req, res) => {
             where: {
               ...empresaWhere,
               status: statusPend,
-              dataVencimento: { [Op.between]: [mesMesIni.toISOString().slice(0, 10), mesMesFim.toISOString().slice(0, 10)] },
+              dataVencimento: {
+                [Op.between]: [
+                  mesMesIni.toISOString().slice(0, 10),
+                  mesMesFim.toISOString().slice(0, 10),
+                ],
+              },
             },
             attributes: ["valor", "valorPago"],
           }),
@@ -415,7 +415,12 @@ router.get("/resumo", async (req, res) => {
             where: {
               ...empresaWhere,
               status: statusPend,
-              dataVencimento: { [Op.between]: [proxMesIni.toISOString().slice(0, 10), proxMesFim.toISOString().slice(0, 10)] },
+              dataVencimento: {
+                [Op.between]: [
+                  proxMesIni.toISOString().slice(0, 10),
+                  proxMesFim.toISOString().slice(0, 10),
+                ],
+              },
             },
             attributes: ["valor", "valorPago"],
           }),
@@ -436,10 +441,14 @@ router.get("/resumo", async (req, res) => {
       receber.proximoMes += calcCR(crProxMes);
       receber.atrasado += calcCR(crAtr);
       // Novo debug: registrar quantos registros de ContaReceber foram encontrados por período
-      console.log(
-        "[painel-financeiro/resumo DEBUG] ContaReceber counts:",
-        { hoje: crHoje.length, semana: crSem.length, proxSem: crProxSem.length, mes: crMes.length, proxMes: crProxMes.length, atrasado: crAtr.length }
-      );
+      console.log("[painel-financeiro/resumo DEBUG] ContaReceber counts:", {
+        hoje: crHoje.length,
+        semana: crSem.length,
+        proxSem: crProxSem.length,
+        mes: crMes.length,
+        proxMes: crProxMes.length,
+        atrasado: crAtr.length,
+      });
     } catch (crErr) {
       console.error(
         "[painel-financeiro/resumo] ERRO ao somar ContaReceber:",
@@ -478,7 +487,7 @@ router.get("/calendario", async (req, res) => {
     // CRÍTICO: Verificar empresaId antes de qualquer consulta
     if (!req.user?.empresaId) {
       console.error(
-        `[GET /api/painel-financeiro/calendario] BLOQUEIO: empresaId ausente no req.user.`
+        `[GET /api/painel-financeiro/calendario] BLOQUEIO: empresaId ausente no req.user.`,
       );
       return res.status(403).json({
         error: "Acesso negado: empresa não identificada.",
@@ -488,13 +497,7 @@ router.get("/calendario", async (req, res) => {
 
     const empresaId = parseInt(req.user.empresaId, 10);
     const eW = { empresa_id: empresaId };
-    const movW = {
-      [Op.and]: [
-        sequelize.literal(
-          `caixaId IN (SELECT id FROM caixas WHERE empresa_id = ${empresaId})`,
-        ),
-      ],
-    };
+    const movW = { empresa_id: empresaId };
     // Validar e sanitizar parâmetros
     const hoje = new Date(getHojeBrasilStr() + "T12:00:00");
     const mes = parseInt(req.query.mes) || hoje.getMonth() + 1;
@@ -553,7 +556,13 @@ router.get("/calendario", async (req, res) => {
           raw: true,
         }),
         // Compras pagas por dia (via dataPagamento)
-        contasPagar.instancia().agrupar(empresaId, { inicio: diaCalendario(mesIni), fim: diaCalendario(mesFim), tipo: "pagos" }),
+        contasPagar
+          .instancia()
+          .agrupar(empresaId, {
+            inicio: diaCalendario(mesIni),
+            fim: diaCalendario(mesFim),
+            tipo: "pagos",
+          }),
         // Movimentos de caixa – saídas por dia
         MovimentoCaixa.findAll({
           attributes: [
@@ -628,7 +637,7 @@ router.get("/grafico", async (req, res) => {
     // CRÍTICO: Verificar empresaId antes de qualquer consulta
     if (!req.user?.empresaId) {
       console.error(
-        `[GET /api/painel-financeiro/grafico] BLOQUEIO: empresaId ausente no req.user.`
+        `[GET /api/painel-financeiro/grafico] BLOQUEIO: empresaId ausente no req.user.`,
       );
       return res.status(403).json({
         error: "Acesso negado: empresa não identificada.",
@@ -638,13 +647,7 @@ router.get("/grafico", async (req, res) => {
 
     const empresaId = parseInt(req.user.empresaId, 10);
     const eW = { empresa_id: empresaId };
-    const movW = {
-      [Op.and]: [
-        sequelize.literal(
-          `caixaId IN (SELECT id FROM caixas WHERE empresa_id = ${empresaId})`,
-        ),
-      ],
-    };
+    const movW = { empresa_id: empresaId };
     const hoje = new Date(getHojeBrasilStr() + "T12:00:00");
     const mes = parseInt(req.query.mes) || hoje.getMonth() + 1;
     const ano = parseInt(req.query.ano) || hoje.getFullYear();
@@ -707,7 +710,13 @@ router.get("/grafico", async (req, res) => {
         group: [fn("DATE", col("data"))],
         raw: true,
       }),
-      contasPagar.instancia().agrupar(empresaId, { inicio: diaCalendario(mesIni), fim: diaCalendario(mesFim), tipo: "pagos" }),
+      contasPagar
+        .instancia()
+        .agrupar(empresaId, {
+          inicio: diaCalendario(mesIni),
+          fim: diaCalendario(mesFim),
+          tipo: "pagos",
+        }),
       MovimentoCaixa.findAll({
         attributes: [
           [fn("DATE", col("data")), "dia"],
@@ -736,7 +745,13 @@ router.get("/grafico", async (req, res) => {
         raw: true,
       }),
       // A pagar (entradas concluídas não pagas) por vencimento
-      contasPagar.instancia().agrupar(empresaId, { inicio: diaCalendario(mesIni), fim: diaCalendario(mesFim), tipo: "pendentes" }),
+      contasPagar
+        .instancia()
+        .agrupar(empresaId, {
+          inicio: diaCalendario(mesIni),
+          fim: diaCalendario(mesFim),
+          tipo: "pendentes",
+        }),
       // ContaReceber pagas por dataPagamento (saldo real)
       ContaReceber.findAll({
         attributes: [
@@ -848,7 +863,7 @@ router.get("/fluxo-caixa", async (req, res) => {
     // CRÍTICO: Verificar empresaId antes de qualquer consulta
     if (!req.user?.empresaId) {
       console.error(
-        `[GET /api/painel-financeiro/fluxo-caixa] BLOQUEIO: empresaId ausente no req.user.`
+        `[GET /api/painel-financeiro/fluxo-caixa] BLOQUEIO: empresaId ausente no req.user.`,
       );
       return res.status(403).json({
         error: "Acesso negado: empresa não identificada.",
@@ -858,13 +873,7 @@ router.get("/fluxo-caixa", async (req, res) => {
 
     const empresaId = parseInt(req.user.empresaId, 10);
     const eW = { empresa_id: empresaId };
-    const movW = {
-      [Op.and]: [
-        sequelize.literal(
-          `caixaId IN (SELECT id FROM caixas WHERE empresa_id = ${empresaId})`,
-        ),
-      ],
-    };
+    const movW = { empresa_id: empresaId };
     const hoje = new Date(getHojeBrasilStr() + "T12:00:00");
     const periodo = ["mensal", "semanal", "diario"].includes(req.query.periodo)
       ? req.query.periodo
@@ -973,7 +982,13 @@ router.get("/fluxo-caixa", async (req, res) => {
           raw: true,
         }),
         // Saídas (custos): compras pagas por dia
-        contasPagar.instancia().agrupar(empresaId, { inicio: diaCalendario(dataIni), fim: diaCalendario(dataFim), tipo: "pagos" }),
+        contasPagar
+          .instancia()
+          .agrupar(empresaId, {
+            inicio: diaCalendario(dataIni),
+            fim: diaCalendario(dataFim),
+            tipo: "pagos",
+          }),
         // Despesas: movimentos de caixa (saída)
         MovimentoCaixa.findAll({
           attributes: [
@@ -1097,7 +1112,7 @@ router.get("/pagamentos-recebimentos", async (req, res) => {
     // CRÍTICO: Verificar empresaId antes de qualquer consulta
     if (!req.user?.empresaId) {
       console.error(
-        `[GET /api/painel-financeiro/pagamentos-recebimentos] BLOQUEIO: empresaId ausente no req.user.`
+        `[GET /api/painel-financeiro/pagamentos-recebimentos] BLOQUEIO: empresaId ausente no req.user.`,
       );
       return res.status(403).json({
         error: "Acesso negado: empresa não identificada.",
@@ -1107,13 +1122,7 @@ router.get("/pagamentos-recebimentos", async (req, res) => {
 
     const empresaId = parseInt(req.user.empresaId, 10);
     const eW = { empresa_id: empresaId };
-    const movW = {
-      [Op.and]: [
-        sequelize.literal(
-          `caixaId IN (SELECT id FROM caixas WHERE empresa_id = ${empresaId})`,
-        ),
-      ],
-    };
+    const movW = { empresa_id: empresaId };
     const hoje = new Date(getHojeBrasilStr() + "T12:00:00");
     const periodo = ["mensal", "semanal", "diario"].includes(req.query.periodo)
       ? req.query.periodo
@@ -1255,9 +1264,21 @@ router.get("/pagamentos-recebimentos", async (req, res) => {
         raw: true,
       }),
       // Pagamentos – entradas_mercadoria PENDENTES (concluido/pendente) por dataEntrada (vencimento)
-      contasPagar.instancia().agrupar(empresaId, { inicio: diaCalendario(dataIni), fim: diaCalendario(dataFim), tipo: "pendentes" }),
+      contasPagar
+        .instancia()
+        .agrupar(empresaId, {
+          inicio: diaCalendario(dataIni),
+          fim: diaCalendario(dataFim),
+          tipo: "pendentes",
+        }),
       // Pagamentos – entradas_mercadoria PAGAS por dataPagamento
-      contasPagar.instancia().agrupar(empresaId, { inicio: diaCalendario(dataIni), fim: diaCalendario(dataFim), tipo: "pagos" }),
+      contasPagar
+        .instancia()
+        .agrupar(empresaId, {
+          inicio: diaCalendario(dataIni),
+          fim: diaCalendario(dataFim),
+          tipo: "pagos",
+        }),
       // Pagamentos – movimentos de caixa saída
       MovimentoCaixa.findAll({
         attributes: [

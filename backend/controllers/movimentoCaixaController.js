@@ -6,13 +6,16 @@ exports.listarMovimentos = async (req, res) => {
   try {
     const { dataInicio, dataFim } = req.query;
 
-    let where = {};
+    let where = { empresa_id: req.user.empresaId };
     let filtroAtivo = false;
 
     if (dataInicio && dataFim) {
       const inicio = new Date(dataInicio + "T00:00:00");
       const fim = new Date(dataFim + "T23:59:59");
-      where = { data: { [Op.between]: [inicio, fim] } };
+      where = {
+        empresa_id: req.user.empresaId,
+        data: { [Op.between]: [inicio, fim] },
+      };
       filtroAtivo = true;
     }
 
@@ -45,7 +48,9 @@ exports.listarMovimentos = async (req, res) => {
 // Buscar movimento por ID
 exports.buscarMovimento = async (req, res) => {
   try {
-    const movimento = await MovimentoCaixa.findByPk(req.params.id);
+    const movimento = await MovimentoCaixa.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!movimento) {
       return res.status(404).json({ erro: "Movimento não encontrado" });
     }
@@ -59,7 +64,12 @@ exports.buscarMovimento = async (req, res) => {
 // Criar movimento
 exports.criarMovimento = async (req, res) => {
   try {
-    const movimento = await MovimentoCaixa.create(req.body);
+    const dados = await dadosMovimento(req);
+    const movimento = await MovimentoCaixa.create({
+      ...dados,
+      empresa_id: req.user.empresaId,
+      usuarioId: req.user.id,
+    });
     res.status(201).json(movimento);
   } catch (error) {
     console.error("Erro ao criar movimento:", error);
@@ -70,11 +80,13 @@ exports.criarMovimento = async (req, res) => {
 // Atualizar movimento
 exports.atualizarMovimento = async (req, res) => {
   try {
-    const movimento = await MovimentoCaixa.findByPk(req.params.id);
+    const movimento = await MovimentoCaixa.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!movimento) {
       return res.status(404).json({ erro: "Movimento não encontrado" });
     }
-    await movimento.update(req.body);
+    await movimento.update(await dadosMovimento(req));
     res.json(movimento);
   } catch (error) {
     console.error("Erro ao atualizar movimento:", error);
@@ -85,7 +97,9 @@ exports.atualizarMovimento = async (req, res) => {
 // Deletar movimento
 exports.deletarMovimento = async (req, res) => {
   try {
-    const movimento = await MovimentoCaixa.findByPk(req.params.id);
+    const movimento = await MovimentoCaixa.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!movimento) {
       return res.status(404).json({ erro: "Movimento não encontrado" });
     }
@@ -96,3 +110,18 @@ exports.deletarMovimento = async (req, res) => {
     res.status(500).json({ erro: "Erro ao deletar movimento" });
   }
 };
+
+require("../services/multiempresa/guardaController")(module.exports);
+
+async function dadosMovimento(req) {
+  const S = require("../services/multiempresa/contexto"),
+    b = S.limpar(req.body, MovimentoCaixa);
+  if (b.caixaId != null)
+    await S.proprio(
+      require("../models/Caixa").Caixa,
+      b.caixaId,
+      S.empresa(req),
+    );
+  delete b.usuarioId;
+  return b;
+}

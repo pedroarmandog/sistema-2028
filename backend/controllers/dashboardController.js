@@ -26,16 +26,22 @@ function handleError(res, context, error) {
  * @returns {string} ex: "2026-07-05"
  */
 function getHojeBrasilStr() {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  return new Date().toLocaleDateString("en-CA", {
+    timeZone: "America/Sao_Paulo",
+  });
 }
 
 // Produtos com estoque baixo ou sem estoque
 exports.produtosEstoqueBaixo = async (req, res) => {
   try {
     const empresaId = req.user?.empresaId;
-    if (!empresaId) return res.status(403).json({ erro: 'Empresa não identificada' });
-    const whereClause = { empresa_id: empresaId, ...require('../services/estoqueReposicao').condicaoReposicao(Produto) };
-    res.set('Cache-Control', 'private, no-store');
+    if (!empresaId)
+      return res.status(403).json({ erro: "Empresa não identificada" });
+    const whereClause = {
+      empresa_id: empresaId,
+      ...require("../services/estoqueReposicao").condicaoReposicao(Produto),
+    };
+    res.set("Cache-Control", "private, no-store");
     const produtos = await Produto.findAll({
       attributes: ["id", "nome", "estoqueAtual", "estoqueMinimo"],
       where: whereClause,
@@ -45,6 +51,7 @@ exports.produtosEstoqueBaixo = async (req, res) => {
 
     const result = produtos.map((p) => ({
       id: p.id,
+      codigoComercial: p.codigoComercial,
       nome: p.nome,
       estoqueAtual: p.estoqueAtual,
       estoqueMinimo: p.estoqueMinimo,
@@ -152,7 +159,11 @@ exports.aniversariantes = async (req, res) => {
 
     const dataBrasil = getHojeBrasilStr();
     const hojeParts = dataBrasil.split("-");
-    const hoje = new Date(parseInt(hojeParts[0]), parseInt(hojeParts[1]) - 1, parseInt(hojeParts[2]));
+    const hoje = new Date(
+      parseInt(hojeParts[0]),
+      parseInt(hojeParts[1]) - 1,
+      parseInt(hojeParts[2]),
+    );
 
     // montar lista de MM-DD para os próximos 7 dias
     const dias = [];
@@ -192,13 +203,14 @@ exports.aniversariantes = async (req, res) => {
     if (clienteIds.length > 0) {
       const clientes = await Cliente.findAll({
         attributes: ["id", "nome"],
-        where: { id: clienteIds },
+        where: { id: clienteIds, empresa_id: req.user.empresaId },
       });
       clientes.forEach((c) => clientesMap.set(c.id, c.nome));
     }
 
     const petsAniversariantes = pets.map((pet) => ({
       id: pet.id,
+      codigoComercial: pet.codigoComercial,
       nome: pet.nome,
       dataNascimento: pet.data_nascimento,
       clienteNome: clientesMap.get(pet.cliente_id) || null,
@@ -227,6 +239,7 @@ exports.aniversariantes = async (req, res) => {
 
     const clientesAniversariantes = clientes.map((c) => ({
       id: c.id,
+      codigoComercial: c.codigoComercial,
       nome: c.nome,
       dataNascimento: c.data_nascimento,
     }));
@@ -297,7 +310,7 @@ exports.oportunidadesVenda = async (req, res) => {
     if (clienteIds.size > 0) {
       const clientes = await Cliente.findAll({
         attributes: ["id", "nome"],
-        where: { id: Array.from(clienteIds) },
+        where: { id: Array.from(clienteIds), empresa_id: req.user.empresaId },
       });
       clientes.forEach((c) => clientesMap.set(c.id, c.nome));
     }
@@ -324,7 +337,8 @@ exports.oportunidadesVenda = async (req, res) => {
 exports.levaTraz = async (req, res) => {
   try {
     const empresaId = req.user?.empresaId;
-    if (!empresaId) return res.status(403).json({ erro: "Empresa não identificada" });
+    if (!empresaId)
+      return res.status(403).json({ erro: "Empresa não identificada" });
     res.set("Cache-Control", "private, no-store");
 
     const dataBrasil = getHojeBrasilStr();
@@ -355,11 +369,14 @@ exports.levaTraz = async (req, res) => {
       include: [
         {
           model: Pet,
+          where: { empresa_id: req.user.empresaId },
           as: "pet",
           attributes: ["id", "nome", "cliente_id"],
           include: [
             {
               model: Cliente,
+              where: { empresa_id: req.user.empresaId },
+              required: true,
               as: "cliente",
               attributes: [
                 "id",
@@ -381,7 +398,11 @@ exports.levaTraz = async (req, res) => {
 
     // Uma única fonte: a flag persistida do agendamento. Cancelados não são viagens do dia.
     const levaTrazList = agendamentos
-      .filter((ag) => require('../services/taxidog').normalizarTaxidog(ag.taxidog) && ag.status !== 'cancelado')
+      .filter(
+        (ag) =>
+          require("../services/taxidog").normalizarTaxidog(ag.taxidog) &&
+          ag.status !== "cancelado",
+      )
       .map((ag) => {
         const obs = (ag.observacoes || "").toLowerCase();
         let tipo = "buscar";
@@ -414,6 +435,7 @@ exports.levaTraz = async (req, res) => {
 
         return {
           id: ag.id,
+          codigoComercial: ag.codigoComercial,
           taxidog: true,
           horario: ag.horario || "Horário não definido",
           petNome: ag.pet?.nome || "Pet não identificado",
@@ -582,7 +604,11 @@ exports.periodicos = async (req, res) => {
   try {
     const dataBrasil = getHojeBrasilStr();
     const hojeParts = dataBrasil.split("-");
-    const hoje = new Date(parseInt(hojeParts[0]), parseInt(hojeParts[1]) - 1, parseInt(hojeParts[2]));
+    const hoje = new Date(
+      parseInt(hojeParts[0]),
+      parseInt(hojeParts[1]) - 1,
+      parseInt(hojeParts[2]),
+    );
     const em7Dias = new Date(hoje);
     em7Dias.setDate(em7Dias.getDate() + 7);
 
@@ -594,22 +620,28 @@ exports.periodicos = async (req, res) => {
 
     const [agendamentos, periodicidades] = await Promise.all([
       Agendamento.findAll({
-        where: { dataAgendamento: { [Op.gte]: desde } },
+        where: { empresa_id: empresaId, dataAgendamento: { [Op.gte]: desde } },
         include: [
           {
             model: Pet,
+            where: { empresa_id: req.user.empresaId },
             as: "pet",
             attributes: ["id", "nome", "empresa_id"],
-            where: empresaId ? { empresa_id: empresaId } : {},
             required: true,
             include: [
-              { model: Cliente, as: "cliente", attributes: ["id", "nome"] },
+              {
+                model: Cliente,
+                where: { empresa_id: req.user.empresaId },
+                required: true,
+                as: "cliente",
+                attributes: ["id", "nome"],
+              },
             ],
           },
         ],
         order: [["dataAgendamento", "DESC"]],
       }),
-      Periodicidade.findAll(),
+      Periodicidade.findAll({ where: { empresa_id: empresaId } }),
     ]);
 
     const periodicidadesMap = new Map(
@@ -706,14 +738,22 @@ exports.periodicos = async (req, res) => {
 // Contas a pagar vencendo hoje
 exports.contasAPagarHoje = async (req, res) => {
   try {
-    const contas = await require("../services/contasPagar").instancia().hoje(req.user?.empresaId);
+    const contas = await require("../services/contasPagar")
+      .instancia()
+      .hoje(req.user?.empresaId);
     res.set("Cache-Control", "private, no-store");
     return res.json(contas);
   } catch (error) {
-    console.error("[Contas a pagar/dashboard]", { empresaId: req.user?.empresaId,
-      codigo: error.original?.code || error.code, mensagem: error.message });
-    return res.status(error.status || 500).json({ erro: error.status ? error.message :
-      "Não foi possível carregar as contas a pagar. Consulte o diagnóstico do módulo." });
+    console.error("[Contas a pagar/dashboard]", {
+      empresaId: req.user?.empresaId,
+      codigo: error.original?.code || error.code,
+      mensagem: error.message,
+    });
+    return res.status(error.status || 500).json({
+      erro: error.status
+        ? error.message
+        : "Não foi possível carregar as contas a pagar. Consulte o diagnóstico do módulo.",
+    });
   }
 };
 
@@ -772,12 +812,15 @@ exports.petsNoEstabelecimento = async (req, res) => {
       include: [
         {
           model: Pet,
+          where: { empresa_id: req.user.empresaId },
           as: "pet",
           attributes: ["id", "nome", "raca", "foto_url"],
           required: false,
           include: [
             {
               model: Cliente,
+              where: { empresa_id: req.user.empresaId },
+              required: true,
               as: "cliente",
               attributes: ["id", "nome"],
             },
@@ -796,6 +839,7 @@ exports.petsNoEstabelecimento = async (req, res) => {
       concluido: Number(rows?.concluido || 0),
       lista: agendamentosAtivos.map((ag) => ({
         id: ag.id,
+        codigoComercial: ag.codigoComercial,
         horario: ag.horario,
         status: ag.status,
         servico: ag.servico,
@@ -858,7 +902,9 @@ exports.faturamentoPeriodos = async (req, res) => {
     mesNext.setHours(mesNext.getHours() - 3);
 
     const vendasTable = Venda.getTableName ? Venda.getTableName() : "vendas";
-    const agendamentosTable = Agendamento.getTableName ? Agendamento.getTableName() : "agendamentos";
+    const agendamentosTable = Agendamento.getTableName
+      ? Agendamento.getTableName()
+      : "agendamentos";
 
     // Função auxiliar para somar faturamento de vendas + agendamentos em um range
     // Usa JSON_EXTRACT do total dos totais em vez de totalPago (que pode estar zerado)
@@ -882,11 +928,21 @@ exports.faturamentoPeriodos = async (req, res) => {
         AND dataAgendamento < :fim
         AND status = 'concluido'`;
 
-      const replacements = { empresaId, inicio: inicio.toISOString().slice(0, 19).replace("T", " "), fim: fim.toISOString().slice(0, 19).replace("T", " ") };
+      const replacements = {
+        empresaId,
+        inicio: inicio.toISOString().slice(0, 19).replace("T", " "),
+        fim: fim.toISOString().slice(0, 19).replace("T", " "),
+      };
 
       const [vendasResult, agendamentosResult] = await Promise.all([
-        sequelize.query(sqlVendas, { replacements, type: sequelize.QueryTypes.SELECT }),
-        sequelize.query(sqlAgendamentos, { replacements, type: sequelize.QueryTypes.SELECT }),
+        sequelize.query(sqlVendas, {
+          replacements,
+          type: sequelize.QueryTypes.SELECT,
+        }),
+        sequelize.query(sqlAgendamentos, {
+          replacements,
+          type: sequelize.QueryTypes.SELECT,
+        }),
       ]);
 
       const vendasTotal = parseFloat(vendasResult[0]?.total || 0);
@@ -900,14 +956,19 @@ exports.faturamentoPeriodos = async (req, res) => {
     const anoEnd = new Date(hojeStart);
     anoEnd.setDate(anoEnd.getDate() + 1); // até o final do dia de hoje
 
-    const [faturamentoHoje, faturamentoOntem, faturamentoSemana, faturamentoMes, faturamentoAno] =
-      await Promise.all([
-        somarFaturamento(hojeStart, hojeNext),
-        somarFaturamento(ontemDate, ontemNext),
-        somarFaturamento(semanaStart, semanaNext),
-        somarFaturamento(mesStart, mesNext),
-        somarFaturamento(anoStart, anoEnd),
-      ]);
+    const [
+      faturamentoHoje,
+      faturamentoOntem,
+      faturamentoSemana,
+      faturamentoMes,
+      faturamentoAno,
+    ] = await Promise.all([
+      somarFaturamento(hojeStart, hojeNext),
+      somarFaturamento(ontemDate, ontemNext),
+      somarFaturamento(semanaStart, semanaNext),
+      somarFaturamento(mesStart, mesNext),
+      somarFaturamento(anoStart, anoEnd),
+    ]);
 
     // Buscar últimas 5 movimentações (vendas pagas) com cliente e valor
     const sqlUltimas = `SELECT id, cliente, totalPago, totais, data FROM ${vendasTable}
@@ -925,8 +986,12 @@ exports.faturamentoPeriodos = async (req, res) => {
       let valor = parseFloat(v.totalPago || 0);
       if (!valor && v.totais) {
         try {
-          const totaisObj = typeof v.totais === "string" ? JSON.parse(v.totais) : v.totais;
-          valor = parseFloat(totaisObj.final || totaisObj.totalFinal || totaisObj.total || 0) || 0;
+          const totaisObj =
+            typeof v.totais === "string" ? JSON.parse(v.totais) : v.totais;
+          valor =
+            parseFloat(
+              totaisObj.final || totaisObj.totalFinal || totaisObj.total || 0,
+            ) || 0;
         } catch (_) {}
       }
       // Formatar data no padrão brasileiro
@@ -934,13 +999,16 @@ exports.faturamentoPeriodos = async (req, res) => {
       if (v.data) {
         try {
           const d = new Date(v.data);
-          dataStr = d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+          dataStr = d.toLocaleDateString("pt-BR", {
+            timeZone: "America/Sao_Paulo",
+          });
         } catch (_) {
           dataStr = String(v.data).slice(0, 10);
         }
       }
       return {
         id: v.id,
+        codigoComercial: v.codigoComercial,
         cliente: v.cliente || "Cliente",
         valor,
         data: dataStr,
@@ -1007,3 +1075,5 @@ exports.indicadoresAtendimento = async (req, res) => {
     return handleError(res, "Erro ao buscar indicadores", error);
   }
 };
+
+require("../services/multiempresa/guardaController")(module.exports);

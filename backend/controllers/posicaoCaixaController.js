@@ -73,7 +73,21 @@ exports.registrarPagamento = async (req, res) => {
     }
 
     // Criar o registro de pagamento
+    const emp = require("../services/multiempresa/contexto").empresa(req);
+    const clienteValido = await require("../models/Cliente").Cliente.findOne({
+      where: { id: cliente_id, empresa_id: emp },
+    });
+    if (!clienteValido)
+      return res.status(404).json({ erro: "Cliente não encontrado" });
+    if (
+      pet_id &&
+      !(await require("../models/Pet").findOne({
+        where: { id: pet_id, cliente_id, empresa_id: emp },
+      }))
+    )
+      return res.status(404).json({ erro: "Pet não encontrado" });
     const pagamento = await PagamentoCaixa.create({
+      empresa_id: emp,
       cliente_id: parseInt(cliente_id),
       cliente_nome: String(cliente_nome).trim(),
       pet_id: pet_id ? parseInt(pet_id) : null,
@@ -125,6 +139,7 @@ exports.listarHoje = async (req, res) => {
     // 1) Movimentos manuais registrados em PagamentoCaixa
     // Nota: tabela movimentacoes_caixa não tem empresa_id; já é isolada por autenticação
     const whereManual = {
+      empresa_id: req.user.empresaId,
       data_movimentacao: { [Op.between]: [inicioDia, fimDia] },
     };
     const manuais = await PagamentoCaixa.findAll({
@@ -363,6 +378,7 @@ exports.resumoCaixa = async (req, res) => {
     // 1) PagamentoCaixa
     // Nota: tabela movimentacoes_caixa não tem empresa_id
     const whereManualR = {
+      empresa_id: req.user.empresaId,
       data_movimentacao: { [Op.between]: [inicioDia, fimDia] },
     };
     const totaisManuais = await PagamentoCaixa.findAll({
@@ -519,3 +535,5 @@ exports.resumoCaixa = async (req, res) => {
     res.status(500).json({ erro: "Erro ao gerar resumo do caixa" });
   }
 };
+
+require("../services/multiempresa/guardaController")(module.exports);

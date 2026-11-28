@@ -1,11 +1,12 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const descontoRelacaoController = require('../controllers/descontoRelacaoController');
+router.use(require("../middleware/authUser").authUser);
+const descontoRelacaoController = require("../controllers/descontoRelacaoController");
 
-router.get('/', descontoRelacaoController.listarDescontoRelacoes);
-router.get('/:id', descontoRelacaoController.buscarDescontoRelacao);
-router.post('/', descontoRelacaoController.criarDescontoRelacao);
-router.put('/:id', descontoRelacaoController.atualizarDescontoRelacao);
-router.delete('/:id', descontoRelacaoController.deletarDescontoRelacao);
+router.get("/", descontoRelacaoController.listarDescontoRelacoes);
+router.get("/:id", descontoRelacaoController.buscarDescontoRelacao);
+router.post("/", descontoRelacaoController.criarDescontoRelacao);
+router.put("/:id", descontoRelacaoController.atualizarDescontoRelacao);
+router.delete("/:id", descontoRelacaoController.deletarDescontoRelacao);
 
 module.exports = router;

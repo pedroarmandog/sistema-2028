@@ -168,6 +168,13 @@ exports.login = async (req, res) => {
       "🔍 Verificando senha para usuário:",
       usuarioEncontrado.usuario,
     );
+    console.log(
+      "🔍 Hash armazenado no banco:",
+      usuarioEncontrado.senha
+        ? usuarioEncontrado.senha.substring(0, 20) + "..."
+        : "VAZIO",
+    );
+
     // Comparar senha com hash do banco
     try {
       senhaValida = await bcrypt.compare(senha, usuarioEncontrado.senha);
@@ -284,7 +291,7 @@ exports.login = async (req, res) => {
     const _rootDomain =
       _hostParts.length >= 3 ? "." + _hostParts.slice(-2).join(".") : null;
     const _cookieDomain = !_isLocalhost
-      ? process.env.COOKIE_DOMAIN || (req.hostname.endsWith(".onrender.com") ? null : _rootDomain)
+      ? process.env.COOKIE_DOMAIN || _rootDomain
       : null;
     const _cookieSecure = !_isLocalhost
       ? process.env.COOKIE_SECURE === "1"
@@ -304,15 +311,19 @@ exports.login = async (req, res) => {
     };
     if (_cookieDomain) _jwtCookieOptions.domain = _cookieDomain;
     if (_cookieSecure) _jwtCookieOptions.secure = true;
-    
+
     // DEBUG: Log das opções do cookie
     console.log(`[login] 🍪 Definindo cookie pethub_token:`);
-    console.log(`[login]   Domain: ${_jwtCookieOptions.domain || 'não definido'}`);
+    console.log(
+      `[login]   Domain: ${_jwtCookieOptions.domain || "não definido"}`,
+    );
     console.log(`[login]   Secure: ${_jwtCookieOptions.secure || false}`);
     console.log(`[login]   SameSite: ${_jwtCookieOptions.sameSite}`);
     console.log(`[login]   Path: ${_jwtCookieOptions.path}`);
-    console.log(`[login]   MaxAge: ${_jwtCookieOptions.maxAge}ms (${_jwtCookieOptions.maxAge / 1000 / 60 / 60 / 24} dias)`);
-    
+    console.log(
+      `[login]   MaxAge: ${_jwtCookieOptions.maxAge}ms (${_jwtCookieOptions.maxAge / 1000 / 60 / 60 / 24} dias)`,
+    );
+
     res.cookie("pethub_token", token, _jwtCookieOptions);
 
     // Remover senha antes de retornar
@@ -337,254 +348,74 @@ exports.login = async (req, res) => {
   }
 };
 
-// Listar usuários da empresa do usuário logado
-exports.listarUsuarios = async (req, res) => {
+// Operações de usuários limitadas à empresa e à permissão administrativa local.
+const UEmpresa = require("../services/multiempresa/usuarios"),
+  Seg = require("../services/multiempresa/contexto");
+const wrapUsuario = (fn) => async (req, res) => {
   try {
-    const empresaId = req.user && req.user.empresaId;
-    if (!empresaId) {
-      return res.status(400).json({ erro: "Empresa não identificada" });
-    }
-
-    // Suportar ambos os formatos: número [3] e objeto [{"id":"3",...}]
-    const targetNum = JSON.stringify(empresaId);
-    const targetStr = JSON.stringify(String(empresaId));
-    const [usuarios] = await sequelize.query(
-      `SELECT * FROM usuarios WHERE JSON_CONTAINS(empresas, ?) OR JSON_CONTAINS(empresas, JSON_OBJECT('id', ?)) ORDER BY nome ASC`,
-      { replacements: [targetNum, targetStr] },
-    );
-
-    // Remover senha de cada usuário
-    const resultado = usuarios.map((u) => {
-      const { senha, ...rest } = u;
-      return rest;
+    Seg.empresa(req);
+    await fn(req, res);
+  } catch (e) {
+    Seg.resposta(res, e);
+  }
+};
+exports.listarUsuarios = wrapUsuario(async (req, res) => {
+  await UEmpresa.gerenciar(req, Usuario);
+  const emp = Seg.empresa(req),
+    rows = await Usuario.findAll({
+      where: UEmpresa.filtro(Usuario, emp),
+      attributes: { exclude: ["senha"] },
+      order: [["nome", "ASC"]],
     });
-
-    res.json(resultado);
-  } catch (error) {
-    console.error("Erro ao listar usuários:", error);
-    res.status(500).json({ erro: "Erro ao listar usuários" });
-  }
-};
-
-// Buscar usuário por ID
-exports.buscarUsuario = async (req, res) => {
-  try {
-    const usuario = await Usuario.findByPk(req.params.id);
-    if (!usuario) {
-      return res.status(404).json({ erro: "Usuário não encontrado" });
-    }
-
-    // Remover senha antes de retornar
-    const usuarioData = usuario.toJSON();
-    delete usuarioData.senha;
-
-    // Fallback: se Usuario.empresas estiver vazio, não há como buscar (coluna empresa_id não existe)
-    // O sistema usa apenas o campo JSON 'empresas' para armazenar as empresas
-    if (!usuarioData.empresas || usuarioData.empresas.length === 0) {
-      usuarioData.empresas = [];
-    }
-
-    // Normalizar campo `empresas` garantindo formato consistente
-    // Resultado final: usuarioData.empresas = [{ id, nomeFantasia?, razaoSocial?, ... }, ...]
-    try {
-      let raw = usuarioData.empresas;
-      let arr = [];
-      if (Array.isArray(raw)) {
-        arr = raw.slice();
-      } else if (typeof raw === "string" && raw.length > 0) {
-        try {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) arr = parsed;
-        } catch (e) {
-          // fallback: tentar split por vírgula de ids
-          arr = raw
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean);
-        }
-      }
-
-      // Extrair ids numéricos possíveis
-      const empresaIds = arr
-        .map((item) => {
-          if (item == null) return null;
-          if (typeof item === "number") return Number(item);
-          if (typeof item === "string") {
-            const n = parseInt(item, 10);
-            return isNaN(n) ? null : n;
-          }
-          if (typeof item === "object") {
-            const rawId =
-              item.id || item.ID || item.empresaId || item.companyId;
-            const n = parseInt(String(rawId || ""), 10);
-            return isNaN(n) ? null : n;
-          }
-          return null;
-        })
-        .filter((v) => v != null && !isNaN(v));
-
-      // Se encontramos ids, buscar as empresas e sobrescrever o array com objetos ricos
-      if (empresaIds.length > 0) {
-        try {
-          const empresasDoBanco = await Empresa.findAll({
-            where: { id: empresaIds },
-            attributes: ["id", "nome", "razaoSocial", "cnpj", "email"],
-          });
-          if (empresasDoBanco && empresasDoBanco.length > 0) {
-            // Manter a ordem original de empresaIds
-            const empresasMap = new Map();
-            empresasDoBanco.forEach((e) => {
-              const obj = e.toJSON();
-              // mapear nome -> nomeFantasia para compatibilidade com frontend
-              obj.nomeFantasia = obj.nome || obj.nomeFantasia || null;
-              empresasMap.set(Number(e.id), obj);
-            });
-            usuarioData.empresas = empresaIds
-              .map((id) => empresasMap.get(Number(id)) || { id })
-              .filter(Boolean);
-          } else {
-            // Nenhuma empresa encontrada: transformar ids em objetos simples
-            usuarioData.empresas = empresaIds.map((id) => ({ id }));
-          }
-        } catch (e) {
-          // Em caso de erro ao buscar empresas, garantir formato mínimo
-          usuarioData.empresas = empresaIds.map((id) => ({ id }));
-        }
-      } else {
-        // Não havia ids: garantir que `empresas` seja array (vazio)
-        usuarioData.empresas = Array.isArray(arr) ? arr : [];
-      }
-    } catch (e) {
-      // Garantir estrutura de fallback
-      usuarioData.empresas = usuarioData.empresas || [];
-    }
-
-    res.json(usuarioData);
-  } catch (error) {
-    console.error("Erro ao buscar usuário:", error);
-    res.status(500).json({ erro: "Erro ao buscar usuário" });
-  }
-};
-
-// Criar usuário
-exports.criarUsuario = async (req, res) => {
-  try {
-    const dados = req.body;
-
-    console.log(
-      "📝 Dados recebidos para criar usuário:",
-      JSON.stringify(dados, null, 2),
-    );
-
-    // Verificar se usuário já existe
-    const usuarioExistente = await Usuario.findOne({
-      where: { usuario: dados.usuario },
-    });
-
-    if (usuarioExistente) {
-      console.log("⚠️  Usuário já existe:", dados.usuario);
-      return res.status(400).json({ erro: "Nome de usuário já existe" });
-    }
-
-    // Criar usuário
-    console.log("➕ Criando novo usuário...");
-    const novoUsuario = await Usuario.create(dados);
-    console.log("✅ Usuário criado com sucesso:", novoUsuario.id);
-
-    // Remover senha antes de retornar
-    const usuarioData = novoUsuario.toJSON();
-    delete usuarioData.senha;
-
-    res.status(201).json(usuarioData);
-  } catch (error) {
-    console.error("❌ Erro ao criar usuário:", error);
-    console.error("Stack trace:", error.stack);
-    console.error("Mensagem de erro:", error.message);
-    if (error.errors) {
-      console.error(
-        "Erros de validação:",
-        error.errors.map((e) => ({ field: e.path, message: e.message })),
-      );
-    }
-    res.status(500).json({
-      erro: "Erro ao criar usuário",
-      detalhes: error.message,
-      validacao: error.errors
-        ? error.errors.map((e) => ({ field: e.path, message: e.message }))
-        : null,
-    });
-  }
-};
-
-// Atualizar usuário
-exports.atualizarUsuario = async (req, res) => {
-  try {
-    const usuario = await Usuario.findByPk(req.params.id);
-
-    if (!usuario) {
-      return res.status(404).json({ erro: "Usuário não encontrado" });
-    }
-
-    const dados = req.body;
-
-    console.log("📦 Dados recebidos para atualização:", {
-      ...dados,
-      senha: dados.senha ? "***" : "não fornecida",
-    });
-
-    // A senha será criptografada automaticamente pelo hook beforeUpdate do model
-    // Se não foi fornecida senha, remover do objeto para não atualizar
-    if (!dados.senha || !dados.senha.trim()) {
-      console.log("⚠️ Nenhuma senha fornecida, mantendo senha atual");
-      delete dados.senha;
-    } else {
-      console.log("🔐 Nova senha será criptografada pelo model hook");
-    }
-
-    // Se o nome de usuário mudou, verificar se não existe outro com o mesmo nome
-    if (dados.usuario && dados.usuario !== usuario.usuario) {
-      const usuarioExistente = await Usuario.findOne({
-        where: {
-          usuario: dados.usuario,
-          id: { [Op.ne]: req.params.id },
-        },
-      });
-
-      if (usuarioExistente) {
-        return res.status(400).json({ erro: "Nome de usuário já existe" });
-      }
-    }
-
-    // Atualizar usuário
-    await usuario.update(dados);
-
-    // Remover senha antes de retornar
-    const usuarioData = usuario.toJSON();
-    delete usuarioData.senha;
-
-    res.json(usuarioData);
-  } catch (error) {
-    console.error("Erro ao atualizar usuário:", error);
-    res.status(500).json({ erro: "Erro ao atualizar usuário" });
-  }
-};
-
-// Deletar usuário
-exports.deletarUsuario = async (req, res) => {
-  try {
-    const usuario = await Usuario.findByPk(req.params.id);
-
-    if (!usuario) {
-      return res.status(404).json({ erro: "Usuário não encontrado" });
-    }
-
-    await usuario.destroy();
-    res.json({ mensagem: "Usuário deletado com sucesso" });
-  } catch (error) {
-    console.error("Erro ao deletar usuário:", error);
-    res.status(500).json({ erro: "Erro ao deletar usuário" });
-  }
-};
+  res.json(
+    rows
+      .filter((u) => UEmpresa.membros(u).includes(emp))
+      .map((u) => UEmpresa.dto(u, emp)),
+  );
+});
+exports.buscarUsuario = wrapUsuario(async (req, res) => {
+  await UEmpresa.gerenciar(req, Usuario);
+  res.json(UEmpresa.dto(await UEmpresa.alvo(req, Usuario), Seg.empresa(req)));
+});
+function dadosUsuario(body, emp) {
+  const d = {};
+  for (const k of [
+    "nome",
+    "usuario",
+    "senha",
+    "grupoUsuario",
+    "funcionario",
+    "ativo",
+    "permissoes",
+  ])
+    if (body[k] !== undefined) d[k] = body[k];
+  d.empresas = [emp];
+  return d;
+}
+exports.criarUsuario = wrapUsuario(async (req, res) => {
+  await UEmpresa.gerenciar(req, Usuario);
+  const emp = Seg.empresa(req);
+  const u = await Usuario.create(dadosUsuario(req.body, emp));
+  res.status(201).json(UEmpresa.dto(u, emp));
+});
+exports.atualizarUsuario = wrapUsuario(async (req, res) => {
+  await UEmpresa.gerenciar(req, Usuario);
+  const u = await UEmpresa.alvo(req, Usuario, { mutacao: true }),
+    d = dadosUsuario(req.body, Seg.empresa(req));
+  if (!d.senha?.trim()) delete d.senha;
+  await u.update(d);
+  require("../middleware/authUser").invalidateUserCache(u.id);
+  res.json(UEmpresa.dto(u, Seg.empresa(req)));
+});
+exports.deletarUsuario = wrapUsuario(async (req, res) => {
+  await UEmpresa.gerenciar(req, Usuario);
+  const u = await UEmpresa.alvo(req, Usuario, { mutacao: true });
+  if (Number(u.id) === Number(req.user.id))
+    throw Seg.falha("Não exclua seu próprio acesso nesta operação.", 409);
+  await u.destroy();
+  require("../middleware/authUser").invalidateUserCache(u.id);
+  res.json({ mensagem: "Usuário excluído." });
+});
 
 // Validar senha do usuário
 exports.validarSenha = async (req, res) => {
@@ -601,6 +432,8 @@ exports.validarSenha = async (req, res) => {
     }
 
     const usuario = await Usuario.findByPk(usuarioId);
+    if (!usuario || !UEmpresa.membros(usuario).includes(Seg.empresa(req)))
+      return res.status(404).json({ erro: "Usuário não encontrado" });
 
     if (!usuario) {
       console.log("⚠️  Usuário não encontrado:", usuarioId);

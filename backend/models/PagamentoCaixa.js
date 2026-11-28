@@ -6,6 +6,7 @@ const { sequelize } = require("./Cliente");
 const PagamentoCaixa = sequelize.define(
   "PagamentoCaixa",
   {
+    empresa_id: { type: DataTypes.INTEGER, allowNull: true },
     id: {
       type: DataTypes.INTEGER,
       primaryKey: true,

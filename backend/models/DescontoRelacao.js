@@ -4,6 +4,7 @@ const { sequelize } = require("./Cliente");
 const DescontoRelacao = sequelize.define(
   "DescontoRelacao",
   {
+    empresa_id: { type: DataTypes.INTEGER, allowNull: true },
     id: {
       type: DataTypes.INTEGER,
       primaryKey: true,

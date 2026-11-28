@@ -45,7 +45,9 @@ exports.createPet = async (req, res) => {
     }
 
     // Verificar se o cliente existe
-    const cliente = await Cliente.findOne({where:{id:cliente_id,empresa_id:req.user?.empresaId}});
+    const cliente = await Cliente.findOne({
+      where: { id: cliente_id, empresa_id: req.user.empresaId },
+    });
     if (!cliente) {
       return res.status(400).json({
         success: false,
@@ -57,10 +59,7 @@ exports.createPet = async (req, res) => {
       req.user && req.user.grupoUsuario
         ? String(req.user.grupoUsuario).toLowerCase()
         : "";
-    const isMasterUser =
-      grupoUser.includes("admin") ||
-      grupoUser.includes("acesso total") ||
-      grupoUser.includes("master");
+    const isMasterUser = false;
     if (
       !isMasterUser &&
       req.user?.empresaId &&
@@ -198,6 +197,17 @@ exports.getAllPets = async (req, res) => {
       ];
     }
 
+    if (search) {
+      const idsComerciais =
+        await require("../services/codigosComerciais/servico")
+          .paraModel(Pet)
+          .ids("pets", req.user?.empresaId, search);
+      if (idsComerciais.length)
+        whereClause[require("sequelize").Op.or].push({
+          id: { [require("sequelize").Op.in]: idsComerciais },
+        });
+    }
+
     // Filtro obrigatório por empresa
     if (req.user?.empresaId) {
       whereClause.empresa_id = req.user.empresaId;
@@ -209,8 +219,9 @@ exports.getAllPets = async (req, res) => {
         {
           model: Cliente,
           as: "cliente",
+          where: { empresa_id: req.user.empresaId },
+          required: true,
           attributes: ["id", "nome", "email", "telefone"],
-          where:{empresa_id:req.user.empresaId},required:true,
         },
       ],
       order: [["createdAt", "DESC"]],
@@ -237,13 +248,15 @@ exports.getPetById = async (req, res) => {
     const { id } = req.params;
     console.log("🔍 Buscando pet por ID:", id);
 
-    const pet = await Pet.findByPk(id, {
+    const pet = await Pet.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
       include: [
         {
           model: Cliente,
           as: "cliente",
+          where: { empresa_id: req.user.empresaId },
+          required: true,
           attributes: ["id", "nome", "email", "telefone"],
-          where:{empresa_id:req.user.empresaId},required:true,
         },
       ],
     });
@@ -262,10 +275,7 @@ exports.getPetById = async (req, res) => {
       req.user && req.user.grupoUsuario
         ? String(req.user.grupoUsuario).toLowerCase()
         : "";
-    const isMasterPetQuery =
-      grupoPetQuery.includes("admin") ||
-      grupoPetQuery.includes("acesso total") ||
-      grupoPetQuery.includes("master");
+    const isMasterPetQuery = false;
     if (
       !isMasterPetQuery &&
       req.user?.empresaId &&
@@ -297,7 +307,9 @@ exports.updatePet = async (req, res) => {
     const { id } = req.params;
     console.log("📝 Atualizando pet:", id, req.body);
 
-    const pet = await Pet.findByPk(id);
+    const pet = await Pet.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
+    });
     if (!pet) {
       return res.status(404).json({
         success: false,
@@ -309,10 +321,7 @@ exports.updatePet = async (req, res) => {
       req.user && req.user.grupoUsuario
         ? String(req.user.grupoUsuario).toLowerCase()
         : "";
-    const isMasterAtual =
-      grupoAtual.includes("admin") ||
-      grupoAtual.includes("acesso total") ||
-      grupoAtual.includes("master");
+    const isMasterAtual = false;
     if (
       !isMasterAtual &&
       req.user?.empresaId &&
@@ -363,7 +372,9 @@ exports.updatePet = async (req, res) => {
     }
 
     // Verificar se o cliente existe
-    const cliente = await Cliente.findOne({where:{id:cliente_id,empresa_id:req.user?.empresaId}});
+    const cliente = await Cliente.findOne({
+      where: { id: cliente_id, empresa_id: req.user.empresaId },
+    });
     if (!cliente) {
       return res.status(400).json({
         success: false,
@@ -375,10 +386,7 @@ exports.updatePet = async (req, res) => {
       req.user && req.user.grupoUsuario
         ? String(req.user.grupoUsuario).toLowerCase()
         : "";
-    const isMasterCliente =
-      grupoCliente.includes("admin") ||
-      grupoCliente.includes("acesso total") ||
-      grupoCliente.includes("master");
+    const isMasterCliente = false;
     if (
       !isMasterCliente &&
       req.user?.empresaId &&
@@ -468,7 +476,9 @@ exports.deletePet = async (req, res) => {
     const { id } = req.params;
     console.log("🗑️ Excluindo pet:", id);
 
-    const pet = await Pet.findByPk(id);
+    const pet = await Pet.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
+    });
     if (!pet) {
       return res.status(404).json({
         success: false,
@@ -481,10 +491,7 @@ exports.deletePet = async (req, res) => {
       req.user && req.user.grupoUsuario
         ? String(req.user.grupoUsuario).toLowerCase()
         : "";
-    const isMasterDel =
-      grupoDel.includes("admin") ||
-      grupoDel.includes("acesso total") ||
-      grupoDel.includes("master");
+    const isMasterDel = false;
     if (
       !isMasterDel &&
       req.user?.empresaId &&
@@ -511,3 +518,5 @@ exports.deletePet = async (req, res) => {
     });
   }
 };
+
+require("../services/multiempresa/guardaController")(module.exports);

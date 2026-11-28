@@ -10,13 +10,12 @@ router.use(authUser);
 // Retorna a chave pública VAPID para uso no frontend.
 // Não é informação sensível — a chave pública pode ser exposta.
 router.get("/vapid-public-key", (req, res) => {
-  res.set("Cache-Control", "no-store");
   console.log("[Push] GET /vapid-public-key - Solicitada chave pública VAPID");
   const key = pushService.getVapidPublicKey();
   if (!key) {
     console.warn("[Push] ⚠️ VAPID key não disponível");
     return res.status(503).json({
-      erro: pushService.getVapidErro(),
+      erro: "Push notifications não configuradas",
       code: "VAPID_NOT_CONFIGURED",
     });
   }
@@ -61,14 +60,18 @@ router.post("/test", authUser, async (req, res) => {
     }
 
     // Enviar notificação de teste
-    await pushService.notificarEmpresa(empresaId, evento || "novo_agendamento", {
-      petNome: mensagem || "Teste",
-      horario: new Date().toLocaleTimeString("pt-BR", {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-      servico: "Teste de notificação",
-    });
+    await pushService.notificarEmpresa(
+      empresaId,
+      evento || "novo_agendamento",
+      {
+        petNome: mensagem || "Teste",
+        horario: new Date().toLocaleTimeString("pt-BR", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        servico: "Teste de notificação",
+      },
+    );
 
     res.json({
       sucesso: true,
@@ -91,8 +94,7 @@ router.post("/test", authUser, async (req, res) => {
 router.post("/subscribe", async (req, res) => {
   try {
     const { PushSubscription } = require("../models");
-    if (!pushService.getVapidPublicKey()) return res.status(503).json({erro:pushService.getVapidErro(), code:"VAPID_NOT_CONFIGURED"});
-    const { endpoint, keys, plataforma } = req.body;
+    const { endpoint, keys, expirationTime, plataforma } = req.body;
 
     if (!endpoint || !keys?.auth || !keys?.p256dh) {
       return res.status(400).json({
@@ -124,6 +126,17 @@ router.post("/subscribe", async (req, res) => {
       },
     });
 
+    if (
+      !created &&
+      subscription.ativo &&
+      (Number(subscription.usuario_id) !== Number(usuarioId) ||
+        Number(subscription.empresa_id) !== Number(empresaId))
+    )
+      return res
+        .status(409)
+        .json({
+          erro: "Subscription pertence a outra sessão. Renove a inscrição de notificações.",
+        });
     if (!created) {
       // Atualizar dados da subscription existente
       await subscription.update({

@@ -87,6 +87,13 @@ exports.createCliente = async (req, res) => {
       }
     }
 
+    if (
+      grupo_cliente &&
+      !(await require("../models/GrupoCliente").findOne({
+        where: { nome: grupo_cliente, empresa_id: req.user.empresaId },
+      }))
+    )
+      return res.status(400).json({ error: "Grupo não pertence à empresa." });
     const cliente = await Cliente.create({
       nome,
       cpf: cpf || null,
@@ -124,9 +131,10 @@ exports.createCliente = async (req, res) => {
       tipo_pessoa: tipoPessoaConvertido,
       cnpj: cnpj || null,
       inscricao_estadual: inscricao_estadual || null,
-      indicador_ie: indicador_ie !== undefined && indicador_ie !== ""
-        ? parseInt(indicador_ie, 10)
-        : 9,
+      indicador_ie:
+        indicador_ie !== undefined && indicador_ie !== ""
+          ? parseInt(indicador_ie, 10)
+          : 9,
       codigo_ibge_municipio: codigo_ibge_municipio || null,
       pais: pais || "Brasil",
       codigo_pais: codigo_pais || "1058",
@@ -182,20 +190,41 @@ exports.createCliente = async (req, res) => {
 
 exports.getAllClientes = async (req, res) => {
   try {
-    if(!req.user?.empresaId)return res.status(403).json({error:'Empresa não identificada'});
-    const search=req.query.search||req.query.q;
-    let whereClause=require('../services/buscaItens').condicaoBuscaCampos(search,['nome','email','telefone','cpf','id'])||{};
+    if (!req.user?.empresaId)
+      return res.status(403).json({ error: "Empresa não identificada" });
+    const search = req.query.search || req.query.q;
+    let whereClause =
+      require("../services/buscaItens").condicaoBuscaCampos(search, [
+        "nome",
+        "email",
+        "telefone",
+        "cpf",
+        "id",
+      ]) || {};
+    whereClause = await require("../services/codigosComerciais/servico")
+      .paraModel(Cliente)
+      .busca(whereClause, "clientes", req.user.empresaId, search);
 
     // Filtro obrigatório por empresa
     if (req.user?.empresaId) {
       whereClause.empresa_id = req.user.empresaId;
     }
 
-    const inteiro=(v,padrao,min,max)=>{const n=Number(v);return Number.isFinite(n)&&String(v??'').trim()!==''?Math.max(min,Math.min(Math.floor(n),max)):padrao;};
-    const limit=inteiro(req.query.limit??req.query.pageSize,100,1,1000);
-    const page=inteiro(req.query.page,1,1,Number.MAX_SAFE_INTEGER);
-    const offset=inteiro(req.query.offset,(page-1)*limit,0,Number.MAX_SAFE_INTEGER);
-    const total=await Cliente.count({where:whereClause});
+    const inteiro = (v, padrao, min, max) => {
+      const n = Number(v);
+      return Number.isFinite(n) && String(v ?? "").trim() !== ""
+        ? Math.max(min, Math.min(Math.floor(n), max))
+        : padrao;
+    };
+    const limit = inteiro(req.query.limit ?? req.query.pageSize, 100, 1, 1000);
+    const page = inteiro(req.query.page, 1, 1, Number.MAX_SAFE_INTEGER);
+    const offset = inteiro(
+      req.query.offset,
+      (page - 1) * limit,
+      0,
+      Number.MAX_SAFE_INTEGER,
+    );
+    const total = await Cliente.count({ where: whereClause });
     const clientes = await Cliente.findAll({
       where: whereClause,
       attributes: [
@@ -211,18 +240,48 @@ exports.getAllClientes = async (req, res) => {
         "imagem_perfil",
         "data_nascimento",
       ],
-      order: [["createdAt", "DESC"],["id","DESC"]], // Ordem estável entre páginas
+      order: [
+        ["createdAt", "DESC"],
+        ["id", "DESC"],
+      ], // Ordem estável entre páginas
       limit,
       offset,
     });
 
-    const pagina=Math.floor(offset/limit)+1;
-    const pagination={total,limit,offset,page:pagina,totalPages:Math.ceil(total/limit),hasNext:offset+clientes.length<total,hasMore:offset+clientes.length<total,returned:clientes.length,hasPrevious:offset>0,hasPrev:offset>0,nextOffset:offset+limit,previousOffset:Math.max(0,offset-limit)};
-    res.set('Cache-Control','private, no-store');
-    const totalGeral = search ? await Cliente.count({where:{empresa_id:req.user.empresaId}}) : total;
+    const pagina = Math.floor(offset / limit) + 1;
+    const pagination = {
+      total,
+      limit,
+      offset,
+      page: pagina,
+      totalPages: Math.ceil(total / limit),
+      hasNext: offset + clientes.length < total,
+      hasMore: offset + clientes.length < total,
+      returned: clientes.length,
+      hasPrevious: offset > 0,
+      hasPrev: offset > 0,
+      nextOffset: offset + limit,
+      previousOffset: Math.max(0, offset - limit),
+    };
+    res.set("Cache-Control", "private, no-store");
+    const totalGeral = search
+      ? await Cliente.count({ where: { empresa_id: req.user.empresaId } })
+      : total;
     // Contrato usado pela tela publicada e pela exportação; manter também o alias em inglês.
-    const paginacao={...pagination,paginas:pagination.totalPages,totalGeral};
-    res.json({ success:true, clientes, paginacao, pagination, total, limit, offset });
+    const paginacao = {
+      ...pagination,
+      paginas: pagination.totalPages,
+      totalGeral,
+    };
+    res.json({
+      success: true,
+      clientes,
+      paginacao,
+      pagination,
+      total,
+      limit,
+      offset,
+    });
   } catch (err) {
     console.error("Erro ao buscar clientes:", err);
     res.status(500).json({
@@ -237,11 +296,14 @@ exports.getClienteById = async (req, res) => {
     const { id } = req.params;
 
     // Buscar cliente incluindo pets relacionados e vendas (histórico)
-    const cliente = await Cliente.findByPk(id, {
+    const cliente = await Cliente.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
       include: [
         {
           model: Pet,
           as: "pets",
+          where: { empresa_id: req.user.empresaId },
+          required: false,
           // Incluir tags para que a UI de client-details possa renderizá-las
           attributes: [
             "id",
@@ -262,6 +324,8 @@ exports.getClienteById = async (req, res) => {
         {
           model: Venda,
           as: "vendas",
+          where: { empresa_id: req.user.empresaId },
+          required: false,
           attributes: [
             "id",
             "data",
@@ -287,6 +351,7 @@ exports.getClienteById = async (req, res) => {
     let clienteObj = cliente.get ? cliente.get({ plain: true }) : cliente;
     clienteObj.historico = (clienteObj.vendas || []).map((v) => ({
       id: v.id,
+      codigoComercial: v.codigoComercial,
       data_hora: v.data,
       tipo: "Venda",
       total:
@@ -313,7 +378,10 @@ exports.getClienteById = async (req, res) => {
 exports.updateCliente = async (req, res) => {
   try {
     const { id } = req.params;
-    const updates = req.body;
+    const updates = { ...req.body };
+    delete updates.empresa_id;
+    delete updates.empresaId;
+    delete updates.id;
 
     // Converter tipo_pessoa: "fisica" → "F", "juridica" → "J"
     if ("tipo_pessoa" in updates && updates.tipo_pessoa) {
@@ -324,14 +392,32 @@ exports.updateCliente = async (req, res) => {
 
     // Converter campos vazios para null (campos opcionais)
     const camposOpcionais = [
-      "cpf", "rg", "sexo", "telefone", "email",
-      "cep", "endereco", "numero", "complemento", "bairro",
-      "cidade", "estado", "cnpj", "inscricao_estadual",
-      "codigo_ibge_municipio", "grupo_cliente", "perfil_desconto",
-      "como_nos_conheceu", "observacoes", "proximidade",
+      "cpf",
+      "rg",
+      "sexo",
+      "telefone",
+      "email",
+      "cep",
+      "endereco",
+      "numero",
+      "complemento",
+      "bairro",
+      "cidade",
+      "estado",
+      "cnpj",
+      "inscricao_estadual",
+      "codigo_ibge_municipio",
+      "grupo_cliente",
+      "perfil_desconto",
+      "como_nos_conheceu",
+      "observacoes",
+      "proximidade",
     ];
     for (const campo of camposOpcionais) {
-      if (campo in updates && (updates[campo] === "" || updates[campo] === null)) {
+      if (
+        campo in updates &&
+        (updates[campo] === "" || updates[campo] === null)
+      ) {
         updates[campo] = null;
       }
     }
@@ -384,6 +470,13 @@ exports.updateCliente = async (req, res) => {
       }
     }
 
+    if (
+      updates.grupo_cliente &&
+      !(await require("../models/GrupoCliente").findOne({
+        where: { nome: updates.grupo_cliente, empresa_id: req.user.empresaId },
+      }))
+    )
+      return res.status(400).json({ error: "Grupo não pertence à empresa." });
     const [updatedRows] = await Cliente.update(updates, {
       where: {
         id: id,
@@ -398,7 +491,9 @@ exports.updateCliente = async (req, res) => {
       });
     }
 
-    const clienteAtualizado = await Cliente.findByPk(id);
+    const clienteAtualizado = await Cliente.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
+    });
 
     res.json({
       success: true,
@@ -448,3 +543,5 @@ exports.deleteCliente = async (req, res) => {
     });
   }
 };
+
+require("../services/multiempresa/guardaController")(module.exports);

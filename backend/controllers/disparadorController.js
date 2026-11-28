@@ -10,19 +10,36 @@ const {
 } = require("../models");
 const whatsappService = require("../services/whatsappService");
 
-
-async function contarIgnorados(campanhaId,empresaId){
-  const {Op,literal}=require('sequelize');
-  return Contato.count({where:{campanhaId,empresaId,status:'pausado',[Op.and]:literal("JSON_EXTRACT(meta, '$.ignoradoPorBloqueio') = true")}});
+async function contarIgnorados(campanhaId, empresaId) {
+  const { Op, literal } = require("sequelize");
+  return Contato.count({
+    where: {
+      campanhaId,
+      empresaId,
+      status: "pausado",
+      [Op.and]: literal("JSON_EXTRACT(meta, '$.ignoradoPorBloqueio') = true"),
+    },
+  });
 }
 
-async function resumoCampanha(campanhaId,empresaId){
-  const base={campanhaId,empresaId};
-  const [total,enviados,erros,ignorados]=await Promise.all([
-    Contato.count({where:base}),Contato.count({where:{...base,status:'enviado'}}),
-    Contato.count({where:{...base,status:'erro'}}),contarIgnorados(campanhaId,empresaId),
+async function resumoCampanha(campanhaId, empresaId) {
+  const base = { campanhaId, empresaId };
+  const [total, enviados, erros, ignorados] = await Promise.all([
+    Contato.count({ where: base }),
+    Contato.count({ where: { ...base, status: "enviado" } }),
+    Contato.count({ where: { ...base, status: "erro" } }),
+    contarIgnorados(campanhaId, empresaId),
   ]);
-  return {total,enviados,erros,ignorados,pendentes:Math.max(0,total-enviados-erros-ignorados),percent:total?Math.round((enviados+erros+ignorados)/total*100):0};
+  return {
+    total,
+    enviados,
+    erros,
+    ignorados,
+    pendentes: Math.max(0, total - enviados - erros - ignorados),
+    percent: total
+      ? Math.round(((enviados + erros + ignorados) / total) * 100)
+      : 0,
+  };
 }
 
 function normalizeNumber(raw) {
@@ -138,7 +155,7 @@ async function criarCampanha(req, res) {
           }
         }
       } else {
-        const wb = xlsx.read(arquivo.buffer, {type:"buffer"});
+        const wb = xlsx.read(arquivo.buffer, { type: "buffer" });
         const sheet = wb.Sheets[wb.SheetNames[0]];
         const data = xlsx.utils.sheet_to_json(sheet, { header: 1 });
         let startIdx = 0;
@@ -377,9 +394,12 @@ function startWorker(campanha, instanciaId) {
       const erros = await Contato.count({
         where: { campanhaId: campId, status: "erro" },
       });
-      const ignorados = await contarIgnorados(campId,empresaId);
+      const ignorados = await contarIgnorados(campId, empresaId);
       const pendentes = Math.max(0, total - enviados - erros - ignorados);
-      const percent = total > 0 ? Math.round(((enviados + erros + ignorados) / total) * 100) : 0;
+      const percent =
+        total > 0
+          ? Math.round(((enviados + erros + ignorados) / total) * 100)
+          : 0;
       enviarEventoCampanha(campId, {
         evento: "progress",
         total,
@@ -435,7 +455,8 @@ function startWorker(campanha, instanciaId) {
         const { Op, literal } = require("sequelize");
         const envio = await EnvioAgendado.findOne({
           where: {
-            status: "pendente", empresaId: campanha.empresaId,
+            status: "pendente",
+            empresaId: campanha.empresaId,
             [Op.and]: literal(
               `JSON_EXTRACT(contexto, '$.campanhaId') = ${Number(campId)}`,
             ),
@@ -450,7 +471,10 @@ function startWorker(campanha, instanciaId) {
           campAtual.status = "finalizada";
           await campAtual.save();
           // enviar evento final
-          enviarEventoCampanha(campId, { evento: "finished",...await resumoCampanha(campId,empresaId) });
+          enviarEventoCampanha(campId, {
+            evento: "finished",
+            ...(await resumoCampanha(campId, empresaId)),
+          });
           break;
         }
 
@@ -473,11 +497,13 @@ function startWorker(campanha, instanciaId) {
         // Marcar contato como enviando (se aplicável) e notificar
         let contato = null;
         if (ctx.contatoId) {
-          contato = await Contato.findByPk(ctx.contatoId);
+          contato = await Contato.findOne({
+            where: { id: ctx.contatoId, campanhaId: campId, empresaId },
+          });
           try {
             await Contato.update(
               { status: "enviando" },
-              { where: { id: ctx.contatoId } },
+              { where: { id: ctx.contatoId, campanhaId: campId, empresaId } },
             );
           } catch (e) {}
           enviarEventoCampanha(campId, {
@@ -505,14 +531,39 @@ function startWorker(campanha, instanciaId) {
         );
 
         if (resultado.bloqueado) {
-          envio.status='cancelado';envio.erroMensagem=resultado.erro;
-          envio.tentativas=Math.max((envio.tentativas||1)-1,0);
+          envio.status = "cancelado";
+          envio.erroMensagem = resultado.erro;
+          envio.tentativas = Math.max((envio.tentativas || 1) - 1, 0);
           await envio.save();
-          const {LogEnvio}=require('../models');
-          await LogEnvio.create({empresaId,envioAgendadoId:envio.id,evento:'ignorado_bloqueio',mensagem:resultado.erro}).catch(()=>{});
-          if(ctx.contatoId)await Contato.update({status:'pausado',meta:{...(typeof contato?.meta==='object'?contato.meta:{}),ignoradoPorBloqueio:true}},{where:{id:ctx.contatoId,campanhaId:campId,empresaId}});
-          if(ctx.contatoId)enviarEventoCampanha(campId,{evento:'contact',contatoId:ctx.contatoId,status:'ignorado',erro:resultado.erro});
-          enviarEventoCampanha(campId,{evento:'progress',...await resumoCampanha(campId,empresaId)});
+          const { LogEnvio } = require("../models");
+          await LogEnvio.create({
+            empresaId,
+            envioAgendadoId: envio.id,
+            evento: "ignorado_bloqueio",
+            mensagem: resultado.erro,
+          }).catch(() => {});
+          if (ctx.contatoId)
+            await Contato.update(
+              {
+                status: "pausado",
+                meta: {
+                  ...(typeof contato?.meta === "object" ? contato.meta : {}),
+                  ignoradoPorBloqueio: true,
+                },
+              },
+              { where: { id: ctx.contatoId, campanhaId: campId, empresaId } },
+            );
+          if (ctx.contatoId)
+            enviarEventoCampanha(campId, {
+              evento: "contact",
+              contatoId: ctx.contatoId,
+              status: "ignorado",
+              erro: resultado.erro,
+            });
+          enviarEventoCampanha(campId, {
+            evento: "progress",
+            ...(await resumoCampanha(campId, empresaId)),
+          });
           continue;
         }
         if (resultado.sucesso) {
@@ -523,7 +574,7 @@ function startWorker(campanha, instanciaId) {
           if (ctx.contatoId) {
             await Contato.update(
               { status: "enviado" },
-              { where: { id: ctx.contatoId } },
+              { where: { id: ctx.contatoId, campanhaId: campId, empresaId } },
             );
             enviarEventoCampanha(campId, {
               evento: "contact",
@@ -549,10 +600,12 @@ function startWorker(campanha, instanciaId) {
             const erros = await Contato.count({
               where: { campanhaId: campId, status: "erro" },
             });
-            const ignorados = await contarIgnorados(campId,empresaId);
-      const pendentes = Math.max(0, total - enviados - erros - ignorados);
+            const ignorados = await contarIgnorados(campId, empresaId);
+            const pendentes = Math.max(0, total - enviados - erros - ignorados);
             const percent =
-              total > 0 ? Math.round(((enviados + erros + ignorados) / total) * 100) : 0;
+              total > 0
+                ? Math.round(((enviados + erros + ignorados) / total) * 100)
+                : 0;
             enviarEventoCampanha(campId, {
               evento: "progress",
               total,
@@ -567,7 +620,8 @@ function startWorker(campanha, instanciaId) {
           const erroMsg = resultado.erro || "Falha desconhecida";
 
           if (
-            resultado.temporario || erroMsg.includes("Erro temporário") ||
+            resultado.temporario ||
+            erroMsg.includes("Erro temporário") ||
             erroMsg.includes("WhatsApp não está conectado")
           ) {
             envio.status = "pendente";
@@ -586,7 +640,7 @@ function startWorker(campanha, instanciaId) {
           if (ctx.contatoId) {
             await Contato.update(
               { status: "erro" },
-              { where: { id: ctx.contatoId } },
+              { where: { id: ctx.contatoId, campanhaId: campId, empresaId } },
             );
             enviarEventoCampanha(campId, {
               evento: "contact",
@@ -612,10 +666,12 @@ function startWorker(campanha, instanciaId) {
             const erros = await Contato.count({
               where: { campanhaId: campId, status: "erro" },
             });
-            const ignorados = await contarIgnorados(campId,empresaId);
-      const pendentes = Math.max(0, total - enviados - erros - ignorados);
+            const ignorados = await contarIgnorados(campId, empresaId);
+            const pendentes = Math.max(0, total - enviados - erros - ignorados);
             const percent =
-              total > 0 ? Math.round(((enviados + erros + ignorados) / total) * 100) : 0;
+              total > 0
+                ? Math.round(((enviados + erros + ignorados) / total) * 100)
+                : 0;
             enviarEventoCampanha(campId, {
               evento: "progress",
               total,
@@ -766,7 +822,9 @@ async function obterLogs(req, res) {
       return res.status(404).json({ error: "Envio não encontrado" });
     }
     if (Number(envioRef.empresaId) !== empresaAuth) {
-      return res.status(403).json({ error: "Envio não pertence à sua empresa" });
+      return res
+        .status(403)
+        .json({ error: "Envio não pertence à sua empresa" });
     }
 
     const logs = await LogEnvio.findAll({
@@ -821,7 +879,9 @@ async function eventoSSE(req, res) {
       req.user && req.user.empresaId ? Number(req.user.empresaId) : null;
     const campSSE = await Campanha.findByPk(id);
     if (!empresaSSE || !campSSE || Number(campSSE.empresaId) !== empresaSSE) {
-      return res.status(403).json({ error: "Campanha não pertence à sua empresa" });
+      return res
+        .status(403)
+        .json({ error: "Campanha não pertence à sua empresa" });
     }
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
@@ -848,9 +908,12 @@ async function eventoSSE(req, res) {
       const erros = await Contato.count({
         where: { campanhaId: id, status: "erro" },
       });
-      const ignorados = await contarIgnorados(id,empresaSSE);
+      const ignorados = await contarIgnorados(id, empresaSSE);
       const pendentes = Math.max(0, total - enviados - erros - ignorados);
-      const percent = total > 0 ? Math.round(((enviados + erros + ignorados) / total) * 100) : 0;
+      const percent =
+        total > 0
+          ? Math.round(((enviados + erros + ignorados) / total) * 100)
+          : 0;
       res.write(
         `data: ${JSON.stringify({ evento: "progress", total, enviados, ignorados, pendentes, erros, percent })}\n\n`,
       );

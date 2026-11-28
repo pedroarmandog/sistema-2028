@@ -1,126 +1,52 @@
-# PetHub E-commerce v1 — instalação e ativação
+# PetHub — Correção e auditoria multiempresa v1
 
-Entrega em arquivos completos. Extraia o ZIP e **mescle** as pastas `backend`, `frontend` e `tests` com as pastas de mesmo nome na raiz de `sistema-2028` (onde está o `package.json`). Substitua somente os arquivos correspondentes. Não apague as pastas antigas. Não há aplicador para Windows.
+O ZIP contém arquivos completos para copiar para a pasta principal do projeto, onde está o package.json. Não há aplicador de Windows nem arquivos de patch.
 
-O pacote contém dois modelos: **Loja com catálogo e carrinho** e **Institucional e serviços**. Somente o Admin escolhe o modelo de cada empresa.
+## Antes de publicar
 
-## 1. Antes de publicar
+1. Faça backup do projeto, do banco TiDB e dos arquivos JSON do serviço atualmente rodando (`backend/data`). Preserve os uploads legados que ainda não foram migrados ao R2. O snapshot lógico do migrador não substitui um backup restaurável do banco.
+2. Use uma cópia de homologação com banco separado. O pacote parte da cópia do sistema disponível nesta conversa, incluindo o E-commerce v1. Consulte `ARQUIVOS.md` e `MANIFESTO.json` antes de sobrescrever arquivos que você tenha alterado depois.
+3. Extraia o ZIP. Copie **o conteúdo de `backend`, `frontend` e `tests`** para as pastas equivalentes do projeto, permitindo substituir os arquivos listados. Não apague diretórios. Os documentos da raiz são instruções, não arquivos de execução.
+4. Preserve `package.json`, `package-lock.json`, `.env`, variáveis do Render, biblioteca e arquivos de sessão do WhatsApp. Eles não estão no pacote. Nenhuma nova dependência de produção foi adicionada.
+5. Confirme que `JWT_USER_SECRET` (ERP) e `JWT_SECRET` (Admin) já estão configurados. Mantenha os segredos atuais; não os substitua por exemplos. Tokens de ID sem assinatura deixam de funcionar: usuários antigos que dependiam desse fallback precisam fazer login novamente.
 
-- Faça uma cópia do projeto atual e um backup do banco.
-- Preserve o `package.json`, o `package-lock.json`, o `.env` e as variáveis atuais do Render. Eles não estão no ZIP.
-- A base desta entrega é a cópia do projeto disponível nesta conversa. Revise diferenças caso você tenha alterado recentemente os mesmos nove arquivos existentes; eles estão relacionados em `ARQUIVOS.md`.
-- O armazenamento existente precisa continuar funcionando, com `@aws-sdk/client-s3` e `sharp` presentes nas dependências atuais. Como você confirmou que o R2 funciona em produção, não substitua suas dependências pela cópia antiga disponível nesta conversa.
+## Migração necessária no banco
 
-## 2. Variáveis do mesmo serviço Render
+**Copiar arquivos não cria as novas colunas do banco.** Este pacote corrige dados multiempresa e precisa desta preparação, executada no ambiente de homologação e depois no ambiente de publicação com o banco correto configurado. Não é um aplicador de Windows.
 
-Mantenha `DB_*`, `MEDIA_S3_*`, JWT, WhatsApp e todas as demais variáveis existentes.
+Diagnóstico sem alterar registros ou schema:
 
-Adicione:
-
-| Variável | Configuração |
-| --- | --- |
-| `ECOMMERCE_BASE_URL` | URL HTTPS do mesmo serviço, por exemplo `https://pethub-api-wdna.onrender.com`, sem caminho de página. |
-| `ECOMMERCE_SECRET` | Segredo aleatório com pelo menos 32 caracteres, estável entre deploys. Não reutilize nem altere segredos existentes. |
-| `ECOMMERCE_PROXY_HOPS` | Opcional. `1` para acesso através do proxy do Render. No Render, esse valor já é o padrão do módulo. |
-
-Para gerar um segredo **no seu computador**, use `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` e copie o resultado para o campo protegido do Render. Não coloque o resultado no Git.
-
-**Cloudflare R2:** continue usando o bucket, endpoint e credenciais atuais `MEDIA_S3_BUCKET`, `MEDIA_S3_ENDPOINT`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY`, `MEDIA_S3_REGION`. Nenhum bucket novo é necessário. A aplicação serve as imagens através dos seus próprios caminhos; não é necessário tornar o bucket inteiro público.
-
-Recuperação de senha das contas de consumidores reutiliza `COMMUNITY_RESEND_API_KEY` e `COMMUNITY_MAIL_FROM`, quando já configuradas. Sem elas, esse recurso informa indisponibilidade. Não há criação ou contratação automática de provedor.
-
-## 3. Preparar o banco
-
-Execute no ambiente de homologação com o banco correspondente configurado:
-
-```sh
-node backend/scripts/preparar-ecommerce.js
+```bash
+node backend/scripts/preparar-seguranca-multiempresa.js
 ```
 
-Esse comando faz verificações de estrutura e cria somente as 12 tabelas `ecom_*`. Não inicia o WhatsApp, não abre outro servidor, não publica lojas e não modifica saldos existentes.
+Após validar o backup e os resultados na homologação, executar na etapa de pre-deploy do Render:
 
-Se informar que o estoque precisa ser `DECIMAL(15,3)`, pare a ativação do comércio e revise a migração **já existente** `backend/scripts/preparar-granel.js`. A preparação do e-commerce não converte nem arredonda seus saldos silenciosamente. Confira também eventuais campos fiscais/financeiros faltantes indicados pelo comando.
-
-No Render, mantenha o Build Command e Start Command atuais. No **Pre-Deploy Command**, preserve os comandos existentes e acrescente ao final:
-
-```sh
-&& node backend/scripts/preparar-ecommerce.js
+```bash
+node backend/scripts/preparar-seguranca-multiempresa.js --aplicar
 ```
 
-Não substitua as migrações existentes por esse trecho. O início continua sendo `npm start` → `node backend/app.js`.
+Preserve os comandos de pre-deploy que você já utiliza; acrescente esse comando com `&&`. Não substitua as migrações dos outros módulos. O comando precisa concluir com sucesso antes de liberar a versão nova. Evite alterações de cadastros durante essa janela, pois a versão antiga ainda pode gravar registros sem dono enquanto a migração acontece.
 
-A publicação deve ocorrer somente depois da sua revisão e validação em homologação. **Nenhum deploy ou comando no banco de produção foi executado nesta entrega.**
+O script pode ser repetido. Não usa `sync({force:true})`, não derruba tabelas e não apaga registros. DDL no MySQL/TiDB não é uma transação única: se houver erro, resolva a causa e repita antes da publicação. Não use `AUTO_SYNC=1`/alteração geral do schema para substituir esta migração.
 
-## 4. Ativar uma empresa
+### Cadastros antigos
 
-1. Abra o Admin Dashboard pela origem servida pelo backend atualizado.
-2. Na nova coluna **E-commerce**, clique em **Ativar**.
-3. Escolha contrato: Somente ERP, Somente E-commerce ou ERP + E-commerce.
-4. Escolha o modelo: Loja com catálogo e carrinho ou Institucional e serviços.
-5. Defina o slug exclusivo e deixe **Em configuração**. Salve o contrato.
-6. Reabra **Gerenciar** para configurar identidade e conteúdo; o Admin também pode enviar o logo e gerenciar o domínio. O gestor dispõe do editor completo no painel.
-7. Entre como gestor da própria empresa e abra **E-commerce** no menu, ou `/ecommerce/painel.html` na mesma origem.
-8. Configure identidade, imagens, políticas, contato, entrega e pagamentos presenciais. Salve o rascunho.
-9. Publique explicitamente os produtos/serviços desejados em **Produtos e serviços**, ou use a opção de publicação no cadastro do item. Criar a loja não publica a base inteira automaticamente.
-10. Confira a **Prévia desktop/celular** e clique em **Publicar**. O endereço é `/loja/SEU-SLUG`.
+Grupos e outros cadastros globais sem proprietário comprovado deixam de ser retornados pelas APIs das empresas. Não foram excluídos. Uma cópia lógica fica em `seguranca_legados`, sem endpoint público. Acesso a essa tabela deve ficar restrito ao operador do banco.
 
-As fotos do ERP são reutilizadas por padrão, sem novo upload. Fotos adicionais da publicação têm prioridade. É possível desligar “Usar a foto cadastrada no ERP” em cada publicação.
+Nomes de grupos já presentes nos próprios clientes são recuperados para a empresa desses clientes, sem copiar descrições ou cores globais de autoria desconhecida. Centros já vinculados aos produtos são recuperados exclusivamente para a empresa do produto. Centros mostrados apenas como exemplos fixos no HTML não são dados do banco e não são importados como se tivessem dono.
 
-Os nomes, preços sem substituição online e estoque acompanham o ERP. Alterações de aparência ficam em rascunho até publicar. A publicação/ocultação individual do produto é uma ação imediata do catálogo.
+Se houver um cadastro antigo sem vínculo verificável, revise sua autoria no backup. Para modelos suportados, um mapa manual revisado pode ser fornecido com `--mapa caminho.json`; o formato é uma lista de objetos com `modelo`, `id` e `empresa_id`. Não utilize esse recurso para adivinhar o proprietário. Os nomes de modelos permitidos estão no relatório. O mapa não pode transferir um registro já pertencente a outra empresa. Não publique mapas contendo dados reais no Git.
 
-Usuários com lista restrita de permissões precisam de `ecommerce.gerenciar` ou permissão de configuração compatível com o padrão existente. O contrato “Somente E-commerce” é verificado no backend; ocultar menus não é a única proteção.
+Preferências antigas globais de impressora/etiqueta e customizações de catálogos JSON não são atribuídas a uma empresa por suposição. Reconfigure as preferências por empresa e recadastre centros/customizações cuja autoria tenha sido confirmada. Vínculos existentes dos produtos são preservados.
 
-## 5. Validar antes de liberar vendas reais
+## Validação após publicação
 
-- Crie uma loja de homologação e publique um produto UN e um KG com saldo conhecido.
-- Faça pedido de 0,250 kg a R$ 19,90/kg e confira **R$ 4,98**.
-- Pedido recebido reserva o saldo por 30 minutos; não baixa o estoque físico nessa etapa.
-- **Confirmar** baixa o estoque uma vez e cria venda/recebível. Confira os registros nos módulos existentes.
-- Registre recebimento parcial e integral; confira o saldo financeiro.
-- Cancele pedido não pago e confira a recomposição. Pedido já recebido exige **Estornar** com confirmação explícita.
-- Recarregue as páginas e reinicie a homologação; confira pedidos e imagens persistidos.
-- Faça o mesmo em outra empresa e confira o isolamento.
-- Confira login, caixa, agenda, disparos e lembretes habituais. Os testes automatizados não substituem esse teste com a estrutura real do TiDB.
+- Entre com empresas distintas e confira grupos, contagens, clientes, pets, itens e centros.
+- Crie/edite um centro em homologação e reabra o campo Centro de Resultado: a lista é consultada novamente. Inativos não aparecem em novas escolhas, mas vínculos antigos não são apagados.
+- Confira login ERP/Admin e atualização do App do Gestor. Dados privados não ficam disponíveis offline pelo cache antigo.
+- Confira caixa, recebíveis, exportações, compras e preferências de impressão.
+- Faça um envio de teste autorizado do WhatsApp e confira lembretes da própria empresa em homologação. Não foi realizado envio real neste trabalho.
+- Em frontend hospedado separadamente do Express, a injeção de `empresa-contexto.js` pelo backend não alcança o HTML estático: integre esse script antes dos demais scripts de negócio e mantenha a configuração da API/cookies conforme seu domínio. A autorização de dados continua no backend.
 
-Recebimentos e estornos são **registros manuais**: não transferem dinheiro, não cobram cartão, não acionam gateway e não emitem nota fiscal automaticamente. Abrir o WhatsApp não confirma pagamento.
-
-Serviços direcionam ao PetHub Cliente já configurado para a empresa ou ao contato comercial. A aprovação/recusa/proposta de horário permanece no fluxo existente; não foi criada outra agenda.
-
-## 6. Domínio próprio, opcional
-
-1. Vincule o domínio no painel e copie o TXT apresentado: nome `_pethub.seu-dominio` e valor completo `pethub=...`.
-2. Cadastre o TXT no DNS do domínio.
-3. No **mesmo Web Service do Render**, abra Settings → Custom Domains e adicione o domínio.
-4. Configure no DNS os registros exatos indicados pelo Render. Aguarde verificação e certificado HTTPS.
-5. Volte ao painel e clique em **Verificar**. O módulo valida TXT, HTTPS e a resposta da própria aplicação nesse domínio.
-6. Defina o principal; os outros domínios verificados redirecionam para ele. Desvincular no painel revoga o acesso à loja por aquele vínculo; não remove registros DNS nem a configuração do Render automaticamente.
-
-Não aponte a loja para uma hospedagem estática separada. Catálogo, pedidos e renderização pública são atendidos pelo mesmo Express. Um frontend antigo servido exclusivamente pelo Cloudflare Pages não recebe a injeção de scripts feita pelo backend: acesse o Admin e o painel pela origem do serviço atualizado ou publique esses caminhos através do mesmo serviço.
-
-Nenhum domínio, plano adicional ou serviço foi contratado. Confira eventuais limites/custos de domínios adicionais no seu plano Render.
-
-## 7. Demonstrações opcionais
-
-Somente no banco em que deseja criar dados de demonstração, execute conscientemente:
-
-```sh
-node backend/scripts/criar-demo-ecommerce.js --confirmar-demo
-```
-
-O comando cria duas **novas empresas isoladas**, com produtos fictícios e imagens no armazenamento existente. Não cria usuários ERP nem associa dados de uma empresa real. URLs: `/loja/pethub-demonstracao` e `/loja/pethub-servicos-demo`. Pedidos demo não geram baixa física, venda ou recebível real. Não execute esse comando no Pre-Deploy.
-
-## 8. Se precisar interromper a operação
-
-Use **Suspender** no Admin: os registros são preservados e o ERP continua disponível. Resolva pedidos confirmados e respectivos saldos antes de retirar código. Não exclua tabelas `ecom_*`, não desative a proteção de contratos e não restaure saldos antigos por cima de operações reais. Veja o procedimento detalhado no relatório.
-
-## 9. Arquivos compactados do frontend
-
-`frontend/ecommerce/dist` já contém JS/CSS minificados. Não precisa instalar compilador nem acrescentar build ao Render. Os fontes legíveis também estão incluídos.
-
-Para regenerá-los futuramente após editar os fontes, somente em desenvolvimento:
-
-```sh
-npx --yes esbuild@0.28.2 frontend/ecommerce/admin.js frontend/ecommerce/integracao.js frontend/ecommerce/loja.js frontend/ecommerce/painel.js frontend/ecommerce/ui.js frontend/ecommerce/loja.css frontend/ecommerce/painel.css --outdir=frontend/ecommerce/dist --minify --target=es2022 --legal-comments=none
-```
-
-Regere e envie `dist` junto com os fontes alterados. O servidor prioriza esses arquivos compactados, mantendo os mesmos endereços públicos.
+O banco de produção e a publicação no Render **não foram modificados neste trabalho**. Leia o relatório para limites dos testes e pendências antes de liberar a versão.

@@ -1,10 +1,11 @@
 const express = require("express");
 const router = express.Router();
+router.use(require("../middleware/authUser").authUser);
 const Produto = require("../models/Produto");
 
 // Helper: somente vacinas (usamos campo `tipo` = 'vacina')
-function baseWhere() {
-  return { tipo: "vacina" };
+function baseWhere(req) {
+  return { tipo: "vacina", empresa_id: req.user.empresaId };
 }
 
 // Listar vacinas
@@ -12,7 +13,7 @@ router.get("/", async (req, res) => {
   try {
     const { q } = req.query;
     const { Op } = require("sequelize");
-    const where = baseWhere();
+    const where = baseWhere(req);
     if (q) {
       where.nome = { [Op.like]: `%${q}%` };
     }
@@ -37,7 +38,7 @@ router.get("/:id", async (req, res) => {
   try {
     const id = String(req.params.id);
     const vac = await Produto.findOne({
-      where: Object.assign({ id }, baseWhere()),
+      where: Object.assign({ id }, baseWhere(req)),
     });
     if (!vac) return res.status(404).json({ error: "Vacina não encontrada" });
     return res.json(vac.get ? vac.get({ plain: true }) : vac);
@@ -53,6 +54,7 @@ router.post("/", async (req, res) => {
     const data = Object.assign({}, req.body || {});
     // forçar tipo
     data.tipo = "vacina";
+    data.empresa_id = req.user.empresaId;
     if (!data.nome && data.descricao) data.nome = data.descricao;
     if (!data.nome)
       return res
@@ -94,8 +96,9 @@ router.put("/:id", async (req, res) => {
     const data = Object.assign({}, req.body || {});
     // garantir tipo
     data.tipo = "vacina";
+    data.empresa_id = req.user.empresaId;
     const vac = await Produto.findOne({
-      where: Object.assign({ id }, baseWhere()),
+      where: Object.assign({ id }, baseWhere(req)),
     });
     if (!vac) return res.status(404).json({ error: "Vacina não encontrada" });
     await vac.update(data);
@@ -112,7 +115,7 @@ router.delete("/:id", async (req, res) => {
   try {
     const id = String(req.params.id);
     const vac = await Produto.findOne({
-      where: Object.assign({ id }, baseWhere()),
+      where: Object.assign({ id }, baseWhere(req)),
     });
     if (!vac) return res.status(404).json({ error: "Vacina não encontrada" });
     await vac.destroy();

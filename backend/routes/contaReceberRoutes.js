@@ -34,7 +34,7 @@ router.get("/", async (req, res) => {
     if (!req.user?.empresaId) {
       console.error(
         `[GET /api/contas-receber] BLOQUEIO: empresaId ausente no req.user. ` +
-        `Tentativa de acesso sem isolamento multi-tenant.`
+          `Tentativa de acesso sem isolamento multi-tenant.`,
       );
       return res.status(403).json({
         error: "Acesso negado: empresa não identificada.",
@@ -117,7 +117,7 @@ router.get("/todos", async (req, res) => {
     // CRÍTICO: Filtro de empresa OBRIGATÓRIO (multi-tenant)
     if (!req.user?.empresaId) {
       console.error(
-        `[GET /api/contas-receber/todos] BLOQUEIO: empresaId ausente no req.user.`
+        `[GET /api/contas-receber/todos] BLOQUEIO: empresaId ausente no req.user.`,
       );
       return res.status(403).json({
         error: "Acesso negado: empresa não identificada.",
@@ -150,7 +150,7 @@ router.get("/:id", async (req, res) => {
     // CRÍTICO: Verificar empresaId antes de qualquer consulta
     if (!req.user?.empresaId) {
       console.error(
-        `[GET /api/contas-receber/:id] BLOQUEIO: empresaId ausente no req.user.`
+        `[GET /api/contas-receber/:id] BLOQUEIO: empresaId ausente no req.user.`,
       );
       return res.status(403).json({
         error: "Acesso negado: empresa não identificada.",
@@ -158,15 +158,17 @@ router.get("/:id", async (req, res) => {
       });
     }
 
-    const row = await ContaReceber.findByPk(req.params.id);
+    const row = await ContaReceber.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!row) return res.status(404).json({ error: "Registro não encontrado" });
 
     // Isolamento multi-tenant: verificar que o registro pertence à empresa logada
     if (row.empresa_id !== req.user.empresaId) {
       console.warn(
         `[GET /api/contas-receber/:id] TENTATIVA DE ACESSO CRUZADO: ` +
-        `usuario=${req.user.id} empresa=${req.user.empresaId} ` +
-        `tentou acessar registro=${req.params.id} empresa=${row.empresa_id}`
+          `usuario=${req.user.id} empresa=${req.user.empresaId} ` +
+          `tentou acessar registro=${req.params.id} empresa=${row.empresa_id}`,
       );
       return res.status(403).json({ error: "Acesso negado" });
     }
@@ -183,7 +185,7 @@ router.post("/", async (req, res) => {
     // CRÍTICO: Verificar empresaId antes de criar
     if (!req.user?.empresaId) {
       console.error(
-        `[POST /api/contas-receber] BLOQUEIO: empresaId ausente no req.user.`
+        `[POST /api/contas-receber] BLOQUEIO: empresaId ausente no req.user.`,
       );
       return res.status(403).json({
         error: "Acesso negado: empresa não identificada.",
@@ -192,6 +194,16 @@ router.post("/", async (req, res) => {
     }
 
     const body = req.body || {};
+    if (
+      body.clienteId &&
+      !(await require("../models").Cliente.findOne({
+        where: { id: body.clienteId, empresa_id: req.user.empresaId },
+        attributes: ["id"],
+      }))
+    )
+      return res
+        .status(400)
+        .json({ error: "Cliente não encontrado nesta empresa." });
 
     // Validações básicas
     if (!body.valor || toNum(body.valor) <= 0) {
@@ -258,7 +270,7 @@ router.put("/:id", async (req, res) => {
     // CRÍTICO: Verificar empresaId antes de qualquer operação
     if (!req.user?.empresaId) {
       console.error(
-        `[PUT /api/contas-receber/:id] BLOQUEIO: empresaId ausente no req.user.`
+        `[PUT /api/contas-receber/:id] BLOQUEIO: empresaId ausente no req.user.`,
       );
       return res.status(403).json({
         error: "Acesso negado: empresa não identificada.",
@@ -266,19 +278,31 @@ router.put("/:id", async (req, res) => {
       });
     }
 
-    const row = await ContaReceber.findByPk(req.params.id);
+    const row = await ContaReceber.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!row) return res.status(404).json({ error: "Registro não encontrado" });
 
     // Isolamento multi-tenant: verificar que o registro pertence à empresa logada
     if (row.empresa_id !== req.user.empresaId) {
       console.warn(
         `[PUT /api/contas-receber/:id] TENTATIVA DE ACESSO CRUZADO: ` +
-        `usuario=${req.user.id} empresa=${req.user.empresaId} ` +
-        `tentou editar registro=${req.params.id} empresa=${row.empresa_id}`
+          `usuario=${req.user.id} empresa=${req.user.empresaId} ` +
+          `tentou editar registro=${req.params.id} empresa=${row.empresa_id}`,
       );
       return res.status(403).json({ error: "Acesso negado" });
     }
     const body = req.body || {};
+    if (
+      body.clienteId &&
+      !(await require("../models").Cliente.findOne({
+        where: { id: body.clienteId, empresa_id: req.user.empresaId },
+        attributes: ["id"],
+      }))
+    )
+      return res
+        .status(400)
+        .json({ error: "Cliente não encontrado nesta empresa." });
     await row.update({
       clienteId: body.clienteId !== undefined ? body.clienteId : row.clienteId,
       clienteNome:
@@ -330,7 +354,7 @@ router.patch("/:id/receber", async (req, res) => {
     // CRÍTICO: Verificar empresaId antes de qualquer operação
     if (!req.user?.empresaId) {
       console.error(
-        `[PATCH /api/contas-receber/:id/receber] BLOQUEIO: empresaId ausente no req.user.`
+        `[PATCH /api/contas-receber/:id/receber] BLOQUEIO: empresaId ausente no req.user.`,
       );
       return res.status(403).json({
         error: "Acesso negado: empresa não identificada.",
@@ -338,15 +362,17 @@ router.patch("/:id/receber", async (req, res) => {
       });
     }
 
-    const row = await ContaReceber.findByPk(req.params.id);
+    const row = await ContaReceber.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!row) return res.status(404).json({ error: "Registro não encontrado" });
 
     // Isolamento multi-tenant: verificar que o registro pertence à empresa logada
     if (row.empresa_id !== req.user.empresaId) {
       console.warn(
         `[PATCH /api/contas-receber/:id/receber] TENTATIVA DE ACESSO CRUZADO: ` +
-        `usuario=${req.user.id} empresa=${req.user.empresaId} ` +
-        `tentou receber registro=${req.params.id} empresa=${row.empresa_id}`
+          `usuario=${req.user.id} empresa=${req.user.empresaId} ` +
+          `tentou receber registro=${req.params.id} empresa=${row.empresa_id}`,
       );
       return res.status(403).json({ error: "Acesso negado" });
     }
@@ -380,7 +406,7 @@ router.delete("/:id", async (req, res) => {
     // CRÍTICO: Verificar empresaId antes de qualquer operação
     if (!req.user?.empresaId) {
       console.error(
-        `[DELETE /api/contas-receber/:id] BLOQUEIO: empresaId ausente no req.user.`
+        `[DELETE /api/contas-receber/:id] BLOQUEIO: empresaId ausente no req.user.`,
       );
       return res.status(403).json({
         error: "Acesso negado: empresa não identificada.",
@@ -388,15 +414,17 @@ router.delete("/:id", async (req, res) => {
       });
     }
 
-    const row = await ContaReceber.findByPk(req.params.id);
+    const row = await ContaReceber.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!row) return res.status(404).json({ error: "Registro não encontrado" });
 
     // Isolamento multi-tenant: verificar que o registro pertence à empresa logada
     if (row.empresa_id !== req.user.empresaId) {
       console.warn(
         `[DELETE /api/contas-receber/:id] TENTATIVA DE ACESSO CRUZADO: ` +
-        `usuario=${req.user.id} empresa=${req.user.empresaId} ` +
-        `tentou deletar registro=${req.params.id} empresa=${row.empresa_id}`
+          `usuario=${req.user.id} empresa=${req.user.empresaId} ` +
+          `tentou deletar registro=${req.params.id} empresa=${row.empresa_id}`,
       );
       return res.status(403).json({ error: "Acesso negado" });
     }
@@ -416,7 +444,7 @@ router.get("/resumo/periodo", async (req, res) => {
     // CRÍTICO: Verificar empresaId antes de qualquer consulta
     if (!req.user?.empresaId) {
       console.error(
-        `[GET /api/contas-receber/resumo/periodo] BLOQUEIO: empresaId ausente no req.user.`
+        `[GET /api/contas-receber/resumo/periodo] BLOQUEIO: empresaId ausente no req.user.`,
       );
       return res.status(403).json({
         error: "Acesso negado: empresa não identificada.",

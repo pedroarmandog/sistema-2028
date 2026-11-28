@@ -420,7 +420,11 @@ async function registrarSessao(
     if (deviceId) {
       try {
         const porDevice = await SessaoAtiva.findOne({
-          where: { device_id: deviceId },
+          where: {
+            device_id: deviceId,
+            usuario_id: usuarioId,
+            empresa_id: empresaPainelId,
+          },
         });
         if (porDevice) {
           await porDevice.update({
@@ -594,9 +598,9 @@ async function registrarSessao(
 async function heartbeatSessao(deviceId, tokenHash) {
   try {
     // Buscar por device_id (principal identificador)
-    if (deviceId) {
+    if (deviceId && tokenHash) {
       const sessao = await SessaoAtiva.findOne({
-        where: { device_id: deviceId },
+        where: { device_id: deviceId, token_hash: tokenHash },
       });
       if (sessao) {
         if (!sessao.ativo) {
@@ -645,12 +649,12 @@ async function heartbeatSessao(deviceId, tokenHash) {
  * Usa soft-close (ativo=false + encerrado_em) em vez de DELETE para
  * suportar o período de graça de 30s que cobre navegações entre páginas.
  */
-async function encerrarDispositivo(deviceId) {
-  if (!deviceId) return 0;
+async function encerrarDispositivo(deviceId, tokenHash) {
+  if (!deviceId || !tokenHash) return 0;
   try {
     const [count] = await SessaoAtiva.update(
       { ativo: false, encerrado_em: new Date(), ultima_atividade: new Date() },
-      { where: { device_id: deviceId, ativo: true } },
+      { where: { device_id: deviceId, token_hash: tokenHash, ativo: true } },
     );
     console.log(
       `[acessos] encerrarDispositivo device=${deviceId.substring(0, 8)} rows=${count}`,

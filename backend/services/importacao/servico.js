@@ -13,8 +13,8 @@ const falhar = (mensagem) => {
 };
 const modelos = { clientes: Cliente, produtos: Produto };
 const fortes = {
-  clientes: ["cpf", "cnpj", "email"],
-  produtos: ["codigoBarras", "sku", "gtin"],
+  clientes: ["codigoComercial", "cpf", "cnpj", "email"],
+  produtos: ["codigoComercial", "codigoBarras", "sku", "gtin"],
 };
 function valorIdentidade(k, v) {
   return ["cpf", "cnpj", "codigoBarras", "gtin"].includes(k)
@@ -33,12 +33,14 @@ async function centrosDaEmpresa(empresa, transaction) {
     transaction,
   });
   const centros = await banco.Centro.findAll({
-    where: { empresa_id: empresa }, transaction,
+    where: { empresa_id: empresa },
+    transaction,
   });
   for (const nome of new Set(
     itens.map((p) => p.centroResultado).filter(Boolean),
   )) {
-    if (centros.some((c) => normalizar(c.descricao) === normalizar(nome))) continue;
+    if (centros.some((c) => normalizar(c.descricao) === normalizar(nome)))
+      continue;
     const slug = crypto
       .createHash("sha256")
       .update(normalizar(nome))
@@ -52,8 +54,16 @@ async function centrosDaEmpresa(empresa, transaction) {
     centros.push(recuperado);
   }
   const descricaoPadrao = "Loja venda de produtos";
-  if (!centros.some((c) => normalizar(c.descricao) === normalizar(descricaoPadrao))) {
-    const slug = crypto.createHash("sha256").update(normalizar(descricaoPadrao)).digest("hex").slice(0, 32);
+  if (
+    !centros.some(
+      (c) => normalizar(c.descricao) === normalizar(descricaoPadrao),
+    )
+  ) {
+    const slug = crypto
+      .createHash("sha256")
+      .update(normalizar(descricaoPadrao))
+      .digest("hex")
+      .slice(0, 32);
     const [padrao] = await banco.Centro.findOrCreate({
       where: { empresa_id: empresa, slug },
       defaults: { descricao: descricaoPadrao },
@@ -61,10 +71,23 @@ async function centrosDaEmpresa(empresa, transaction) {
     });
     centros.push(padrao);
   }
-  return centros.sort((a,b) => a.descricao.localeCompare(b.descricao, "pt-BR"));
+  return centros.sort((a, b) =>
+    a.descricao.localeCompare(b.descricao, "pt-BR"),
+  );
 }
 function converter(tipo, raw) {
-  if (tipo === "produtos") return require("./produtoFlexivel").converter(raw, modelos.produtos);
+  if (tipo === "produtos") {
+    const dados = require("./produtoFlexivel").converter(raw, modelos.produtos);
+    if (
+      raw.codigoComercial != null &&
+      String(raw.codigoComercial).trim() !== ""
+    ) {
+      if (!/^[1-9]\d*$/.test(String(raw.codigoComercial).trim()))
+        falhar("Código comercial inválido.");
+      dados.codigoComercial = String(raw.codigoComercial).trim();
+    }
+    return dados;
+  }
   const dados = {};
   for (const [k, v] of Object.entries(raw)) {
     if (!Object.hasOwn(campos(tipo), k)) continue;
@@ -81,14 +104,34 @@ function converter(tipo, raw) {
   if (!dados.nome) falhar("Nome obrigatório.");
   if (tipo === "produtos") {
     dados.unidade = Q.unidade(dados.unidade);
-    if (dados.tipo) { const t=normalizar(dados.tipo); if(!["produto","servico","plano"].includes(t)) falhar("Tipo inválido."); dados.tipo=t; }
-    if(dados.finalidade) { dados.finalidade=normalizar(dados.finalidade); if(!["revenda","insumo"].includes(dados.finalidade)) falhar("Finalidade inválida."); }
+    if (dados.tipo) {
+      const t = normalizar(dados.tipo);
+      if (!["produto", "servico", "plano"].includes(t))
+        falhar("Tipo inválido.");
+      dados.tipo = t;
+    }
+    if (dados.finalidade) {
+      dados.finalidade = normalizar(dados.finalidade);
+      if (!["revenda", "insumo"].includes(dados.finalidade))
+        falhar("Finalidade inválida.");
+    }
     for (const k of ["custoBase", "preco"]) {
-      if(k === "custoBase" && !Object.hasOwn(dados,k) && Q.kg(dados)) { dados[k]=null; continue; }
+      if (k === "custoBase" && !Object.hasOwn(dados, k) && Q.kg(dados)) {
+        dados[k] = null;
+        continue;
+      }
       if (!Object.hasOwn(dados, k))
         falhar("Informe " + (k === "custoBase" ? "custo" : "venda") + ".");
-      try { dados[k] = moeda(dados[k]); }
-      catch (e) { falhar((k === "custoBase" ? "Custo" : "Venda") + ': valor monetário inválido (' + JSON.stringify(String(dados[k]).slice(0,60)) + '). Confira o valor e o mapeamento dessa coluna.'); }
+      try {
+        dados[k] = moeda(dados[k]);
+      } catch (e) {
+        falhar(
+          (k === "custoBase" ? "Custo" : "Venda") +
+            ": valor monetário inválido (" +
+            JSON.stringify(String(dados[k]).slice(0, 60)) +
+            "). Confira o valor e o mapeamento dessa coluna.",
+        );
+      }
     }
   }
   for (const k of [
@@ -103,10 +146,7 @@ function converter(tipo, raw) {
     if (k.startsWith("aliq_") && dados[k] > 100)
       falhar("Alíquota deve estar entre 0 e 100.");
   }
-  for (const k of [
-    "origem",
-    "indicador_ie",
-  ]) {
+  for (const k of ["origem", "indicador_ie"]) {
     if (dados[k] != null) {
       if (!/^\d+$/.test(dados[k]))
         falhar(k + " deve ser inteiro positivo ou zero.");
@@ -115,7 +155,9 @@ function converter(tipo, raw) {
         falhar(k + " fora do limite.");
     }
   }
-  for(const k of ["estoqueAtual","estoqueMinimo","estoqueIdeal"]) if(dados[k]!=null) dados[k]=Q.validar(dados[k],dados,{naoNegativo:true});
+  for (const k of ["estoqueAtual", "estoqueMinimo", "estoqueIdeal"])
+    if (dados[k] != null)
+      dados[k] = Q.validar(dados[k], dados, { naoNegativo: true });
   if (dados.sexo) dados.sexo = normalizarSexo(dados.sexo);
   if (dados.tipo_pessoa) {
     const v = normalizar(dados.tipo_pessoa);
@@ -180,9 +222,14 @@ async function analisar(
   if (!usados.includes("nome")) falhar("Associe uma coluna ao Nome.");
   const existentes = await modelo.findAll({
     where: { empresa_id: empresa },
-    ...(tipo === "produtos" ? { attributes: { exclude: ["imagemVersoes"] } } : {}),
+    ...(tipo === "produtos"
+      ? { attributes: { exclude: ["imagemVersoes"] } }
+      : {}),
   });
-  const centros = tipo === "produtos" ? await centrosDaEmpresa(empresa) : [];
+  const centros =
+    tipo === "produtos"
+      ? (await centrosDaEmpresa(empresa)).filter((c) => c.ativo !== false)
+      : [];
   if (centroPadrao && !centros.some((c) => c.descricao === centroPadrao))
     falhar("Centro padrão não pertence à empresa.");
   const anteriores = await banco.Linha.findAll({
@@ -214,11 +261,18 @@ async function analisar(
           dados.centroResultado = c[0].descricao;
           linha.classificacao = "Planilha";
         } else {
-          dados.centroResultado = centroPadrao || centros.find(
-            (c) => normalizar(c.descricao) === normalizar("Loja venda de produtos"),
-          )?.descricao;
-          if (!dados.centroResultado) falhar("Centro padrão da empresa indisponível. Tente novamente.");
-          linha.classificacao = centroPadrao ? "Centro padrão selecionado" : "Centro padrão automático";
+          dados.centroResultado =
+            centroPadrao ||
+            centros.find(
+              (c) =>
+                normalizar(c.descricao) ===
+                normalizar("Loja venda de produtos"),
+            )?.descricao;
+          if (!dados.centroResultado)
+            falhar("Centro padrão da empresa indisponível. Tente novamente.");
+          linha.classificacao = centroPadrao
+            ? "Centro padrão selecionado"
+            : "Centro padrão automático";
         }
       }
       linha.dados = dados;
@@ -242,13 +296,26 @@ async function analisar(
             valorIdentidade(k, dados[k]) === valorIdentidade(k, r[k]),
         ),
       );
+      if (
+        dados.codigoComercial &&
+        !matches.some(
+          (r) => String(r.codigoComercial) === String(dados.codigoComercial),
+        )
+      )
+        falhar(
+          "Código comercial não encontrado nesta empresa. Remova essa coluna para criar um cadastro novo.",
+        );
       const ids = [...new Set(matches.map((r) => String(r.id)))];
       if (ids.length > 1)
         falhar(
           "Identificadores apontam para registros diferentes. Revise a planilha.",
         );
       if (ids.length === 1) {
-        if (tipo === "produtos" && require("./produtoFlexivel").falta(raw.centroResultado) && matches[0].centroResultado) {
+        if (
+          tipo === "produtos" &&
+          require("./produtoFlexivel").falta(raw.centroResultado) &&
+          matches[0].centroResultado
+        ) {
           dados.centroResultado = matches[0].centroResultado;
           linha.classificacao = "Centro atual preservado";
         }
@@ -336,7 +403,9 @@ async function confirmar(tipo, empresa, usuario, token, escolhas) {
     const relatorio = [];
     const atuais = await modelo.findAll({
       where: { empresa_id: empresa },
-      ...(tipo === "produtos" ? { attributes: { exclude: ["imagemVersoes"] } } : {}),
+      ...(tipo === "produtos"
+        ? { attributes: { exclude: ["imagemVersoes"] } }
+        : {}),
       transaction,
     });
     for (const row of rows) {
@@ -364,7 +433,17 @@ async function confirmar(tipo, empresa, usuario, token, escolhas) {
       const dados = { ...row.dados, empresa_id: empresa };
       if (
         tipo === "produtos" &&
-        !centros.some((c) => c.descricao === dados.centroResultado)
+        !centros.some(
+          (c) =>
+            c.descricao === dados.centroResultado &&
+            (c.ativo !== false ||
+              (acao === "atualizar" &&
+                atuais.some(
+                  (r) =>
+                    String(r.id) === String(row.existente) &&
+                    r.centroResultado === dados.centroResultado,
+                ))),
+        )
       )
         falhar("Centro alterado ou removido. Analise novamente.");
       // Revalida identificadores no banco após adquirir o bloqueio da empresa.
@@ -380,6 +459,7 @@ async function confirmar(tipo, empresa, usuario, token, escolhas) {
         falhar(
           "Duplicidade ambígua na linha " + row.linha + ". Refaça a análise.",
         );
+      delete dados.codigoComercial; // Identificador de atualização, nunca uma atribuição de numeração.
       let registro;
       if (acao === "atualizar") {
         if (
@@ -406,8 +486,15 @@ async function confirmar(tipo, empresa, usuario, token, escolhas) {
           continue;
         }
         if (tipo === "produtos")
-          Object.assign(dados, { id: crypto.randomUUID(), tipo: dados.tipo || "produto", ...(Q.kg(dados)&&dados.estoqueAtual==null?{estoqueAtual:null}:{}) });
-        if (tipo === "produtos") Object.assign(dados, require("./produtoFlexivel").defaults(dados));
+          Object.assign(dados, {
+            id: crypto.randomUUID(),
+            tipo: dados.tipo || "produto",
+            ...(Q.kg(dados) && dados.estoqueAtual == null
+              ? { estoqueAtual: null }
+              : {}),
+          });
+        if (tipo === "produtos")
+          Object.assign(dados, require("./produtoFlexivel").defaults(dados));
         registro = await modelo.create(dados, { transaction });
         atuais.push(registro);
         criados++;

@@ -51,124 +51,12 @@ const path = require("path");
 // Listar todas as empresas
 exports.listarEmpresas = async (req, res) => {
   try {
-    // DEBUG: mostrar quem está requisitando
-    try {
-      console.log(
-        "[empresaController.listarEmpresas] req.user:",
-        JSON.stringify(req.user),
-      );
-    } catch (e) {
-      console.log(
-        "[empresaController.listarEmpresas] req.user (non-serializable)",
-      );
-    }
-
-    // Se usuário for master/admin, retornar todas as empresas
-    const grupo =
-      req.user && req.user.grupoUsuario
-        ? String(req.user.grupoUsuario).toLowerCase()
-        : "";
-    const isMaster =
-      grupo.includes("admin") ||
-      grupo.includes("acesso total") ||
-      grupo.includes("master");
-
-    const empresaId = req.user?.empresaId;
-    console.log(
-      `[empresaController.listarEmpresas] isMaster=${isMaster} empresaId=${empresaId}`,
+    const id = require("../services/multiempresa/contexto").empresa(req);
+    res.json(
+      await Empresa.findAll({ where: { id }, order: [["nome", "ASC"]] }),
     );
-
-    const where = {};
-
-    // Sempre tentar restringir pelo registro `Usuario.empresas` quando possível,
-    // mesmo que o token declare o usuário como 'admin'. Isso evita que um token
-    // com grupo 'admin' acabe vendo todas as empresas na interface do app.
-    try {
-      const usuarioDb =
-        req.user && req.user.id
-          ? await Usuario.findByPk(req.user.id, {
-              attributes: ["empresas", "grupoUsuario"],
-            })
-          : null;
-      let allowedEmpresaIds = [];
-      if (
-        usuarioDb &&
-        Array.isArray(usuarioDb.empresas) &&
-        usuarioDb.empresas.length
-      ) {
-        allowedEmpresaIds = usuarioDb.empresas
-          .map((item) => {
-            if (item == null) return null;
-            if (typeof item === "number") return Number(item);
-            if (typeof item === "string") return parseInt(item, 10) || null;
-            if (typeof item === "object") {
-              const raw = item.id !== undefined ? item.id : item.empresaId;
-              return raw != null ? parseInt(raw, 10) || null : null;
-            }
-            return null;
-          })
-          .filter((v) => v != null);
-      }
-
-      if (allowedEmpresaIds.length > 0) {
-        where.id = { [Op.in]: allowedEmpresaIds };
-        console.log(
-          `[empresaController.listarEmpresas] restringindo por Usuario.empresas -> [${allowedEmpresaIds.join(",")}]`,
-        );
-      } else if (!isMaster) {
-        // Se não for master e não há empresas vinculadas no registro, usar empresaId do token como fallback
-        if (empresaId) {
-          where.id = empresaId;
-        } else {
-          // Tentar ler coluna `empresa_id` diretamente do banco (migração gradual)
-          let usuarioEmpresaId = null;
-          try {
-            const rows = await sequelize.query(
-              "SELECT empresa_id FROM usuarios WHERE id = :id LIMIT 1",
-              { replacements: { id: req.user.id }, type: QueryTypes.SELECT },
-            );
-            if (rows && rows.length > 0 && rows[0].empresa_id) {
-              usuarioEmpresaId = Number(rows[0].empresa_id) || null;
-            }
-          } catch (e) {
-            console.warn(
-              "[empresaController.listarEmpresas] erro ao buscar usuarios.empresa_id:",
-              e && e.message,
-            );
-          }
-
-          if (usuarioEmpresaId) {
-            where.id = usuarioEmpresaId;
-            console.log(
-              `[empresaController.listarEmpresas] usando Usuario.empresa_id -> ${usuarioEmpresaId}`,
-            );
-          } else {
-            console.log(
-              "[empresaController.listarEmpresas] usuário sem empresas vinculadas — retornando []",
-            );
-            return res.json([]);
-          }
-        }
-      } else {
-        // isMaster && sem empresas vinculadas -> retornar todas (comportamento existente)
-      }
-    } catch (err) {
-      console.warn(
-        "[empresaController.listarEmpresas] erro ao buscar empresas do usuário, fallback para req.user.empresaId",
-        err && err.message,
-      );
-      if (!empresaId && !isMaster) return res.json([]);
-      if (empresaId) where.id = empresaId;
-    }
-
-    const empresas = await Empresa.findAll({ where, order: [["nome", "ASC"]] });
-    console.log(
-      `[empresaController.listarEmpresas] retornando ${empresas.length} empresas`,
-    );
-    res.json(empresas);
-  } catch (error) {
-    console.error("Erro ao listar empresas:", error);
-    res.status(500).json({ erro: "Erro ao listar empresas" });
+  } catch (e) {
+    require("../services/multiempresa/contexto").resposta(res, e);
   }
 };
 
@@ -180,8 +68,12 @@ exports.buscarEmpresa = async (req, res) => {
         `[buscarEmpresa] req.user=${JSON.stringify(req.user)} requested=${req.params.id}`,
       );
     } catch (e) {}
-    if(Number(req.params.id)!==Number(req.user.empresaId))return res.status(404).json({erro:"Empresa não encontrada"});
-    const empresa = await Empresa.findByPk(req.user.empresaId);
+    const empresa = await Empresa.findOne({
+      where: {
+        id: req.params.id,
+        [require("sequelize").Op.and]: [{ id: req.user.empresaId }],
+      },
+    });
     if (!empresa) {
       return res.status(404).json({ erro: "Empresa não encontrada" });
     }
@@ -192,10 +84,7 @@ exports.buscarEmpresa = async (req, res) => {
       req.user && req.user.grupoUsuario
         ? String(req.user.grupoUsuario).toLowerCase()
         : "";
-    const isMaster =
-      grupo.includes("admin") ||
-      grupo.includes("acesso total") ||
-      grupo.includes("master");
+    const isMaster = false;
     if (!isMaster && empresaId && Number(empresa.id) !== Number(empresaId)) {
       return res
         .status(403)
@@ -233,61 +122,68 @@ exports.whoami = async (req, res) => {
 };
 
 // Criar empresa
-exports.criarEmpresa = async (req, res) => {
-  try {
-    const dados = {...req.body};
-    delete dados.paleta_cores; delete dados.paleta_cores_versao;
-
-    const logo = dados.logo; delete dados.logo; delete dados.id;
-    const empresa = await Empresa.sequelize.transaction(async transaction=>{
-      const row=await Empresa.create(dados,{transaction});
-      if(logo) { const ref=await require("../services/midias").instancia().referencia(row.id,logo,"logos",{formato:"nome",publico:true}); await row.update({logo:ref},{transaction}); }
-      return row;
-    });
-    res.status(201).json(empresa);
-  } catch (error) {
-    console.error("Erro ao criar empresa:", error);
-    res.status(error.status||500).json({ erro: error.publica?error.message:"Erro ao criar empresa" });
-  }
-};
+exports.criarEmpresa = (req, res) =>
+  res
+    .status(403)
+    .json({ erro: "Criação de empresas é exclusiva do Admin central." });
 
 // Atualizar empresa
 exports.atualizarEmpresa = async (req, res) => {
   try {
-    if(Number(req.params.id)!==Number(req.user.empresaId))return res.status(404).json({erro:"Empresa não encontrada"});
-    const empresa = await Empresa.findByPk(req.user.empresaId);
+    const empresa = await Empresa.findOne({
+      where: {
+        id: req.params.id,
+        [require("sequelize").Op.and]: [{ id: req.user.empresaId }],
+      },
+    });
     if (!empresa) {
       return res.status(404).json({ erro: "Empresa não encontrada" });
     }
 
-    const dados = {...req.body};
-    delete dados.paleta_cores; delete dados.paleta_cores_versao;
+    const dados = req.body;
 
-    delete dados.id; delete dados.empresa_id;
-    if(dados.logo !== undefined) dados.logo=await require("../services/midias").instancia().referencia(empresa.id,dados.logo,"logos",{anterior:empresa.logo,formato:"nome",publico:true});
-
+    for (const k of [
+      "id",
+      "ativo",
+      "ativa",
+      "status",
+      "plano",
+      "empresa_id",
+      "empresaId",
+    ])
+      delete dados[k];
+    if (dados.cnpj && dados.cnpj !== empresa.cnpj) {
+      const cnpj = String(dados.cnpj).replace(/\D/g, "");
+      const outra = await Empresa.findOne({
+        where: {
+          cnpj: { [require("sequelize").Op.in]: [dados.cnpj, cnpj] },
+          id: { [require("sequelize").Op.ne]: empresa.id },
+        },
+      });
+      if (outra)
+        return res
+          .status(409)
+          .json({ erro: "CNPJ já vinculado a outra empresa." });
+    }
+    if (dados.logo !== undefined)
+      dados.logo = await require("../services/midias")
+        .instancia()
+        .referencia(req.user.empresaId, dados.logo, "empresa", {
+          anterior: empresa.logo,
+          publico: true,
+        });
     await empresa.update(dados);
     res.json(empresa);
   } catch (error) {
     console.error("Erro ao atualizar empresa:", error);
-    res.status(error.status||500).json({ erro: error.publica?error.message:"Erro ao atualizar empresa" });
+    res.status(500).json({ erro: "Erro ao atualizar empresa" });
   }
 };
 
 // Deletar empresa
-exports.deletarEmpresa = async (req, res) => {
-  try {
-    if(Number(req.params.id)!==Number(req.user.empresaId))return res.status(404).json({erro:"Empresa não encontrada"});
-    const empresa = await Empresa.findByPk(req.user.empresaId);
-    if (!empresa) {
-      return res.status(404).json({ erro: "Empresa não encontrada" });
-    }
+exports.deletarEmpresa = (req, res) =>
+  res
+    .status(403)
+    .json({ erro: "Exclusão de empresas é exclusiva do Admin central." });
 
-    // Arquivos são imutáveis e preservados; a exclusão aqui remove só o cadastro.
-    await empresa.destroy();
-    res.json({ mensagem: "Empresa deletada com sucesso" });
-  } catch (error) {
-    console.error("Erro ao deletar empresa:", error);
-    res.status(500).json({ erro: "Erro ao deletar empresa" });
-  }
-};
+require("../services/multiempresa/guardaController")(module.exports);

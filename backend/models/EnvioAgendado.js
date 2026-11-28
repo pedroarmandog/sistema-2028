@@ -17,7 +17,6 @@ module.exports = (sequelize) => {
       empresaId: {
         type: DataTypes.INTEGER,
         allowNull: false,
-        defaultValue: 1,
       },
       // FK para MensagemAutomatica (null para campanhas manuais do disparador)
       mensagemAutomaticaId: {

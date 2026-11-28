@@ -194,6 +194,7 @@ router.post("/:clienteId/receber", async (req, res) => {
     try {
       await MovimentoCaixa.create(
         {
+          empresa_id: empresaId,
           tipo: "entrada",
           observacao: `Recebimento crediário - ${cliente.nome} - ${formaLabel}${observacao ? " - " + observacao : ""}`,
           valor: valorNum,

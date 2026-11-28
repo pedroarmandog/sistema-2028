@@ -4,6 +4,7 @@ const { sequelize } = require("./Cliente");
 const Pelagem = sequelize.define(
   "Pelagem",
   {
+    empresa_id: { type: DataTypes.INTEGER, allowNull: true },
     id: {
       type: DataTypes.INTEGER,
       primaryKey: true,
@@ -25,7 +26,7 @@ const Pelagem = sequelize.define(
     indexes: [
       {
         name: "idx_pelagem_nome_tipo",
-        fields: ["nome", "tipo"],
+        fields: ["empresa_id", "nome", "tipo"],
         unique: true,
       },
     ],

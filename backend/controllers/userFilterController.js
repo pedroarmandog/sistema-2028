@@ -1,47 +1,38 @@
-const { UserFilter } = require('../models');
-
+const { UserFilter } = require("../models"),
+  S = require("../services/multiempresa/contexto");
 async function getFilters(req, res) {
-    try {
-        const pagina = req.query.pagina;
-        const usuarioId = req.query.usuarioId ? Number(req.query.usuarioId) : null;
-        if (!pagina) return res.status(400).json({ message: 'Parâmetro pagina é obrigatório' });
-
-        const where = { pagina };
-        if (usuarioId) where.usuarioId = usuarioId;
-
-        // Priorizar filtro por usuário quando informado
-        const filtro = await UserFilter.findOne({ where, order: [['updatedAt', 'DESC']] });
-        if (!filtro) return res.status(200).json({ filtros: {} });
-        return res.json({ filtros: filtro.filtros, usuarioId: filtro.usuarioId, pagina: filtro.pagina });
-    } catch (e) {
-        console.error('[userFilterController.getFilters] erro', e);
-        return res.status(500).json({ message: 'Erro ao obter filtros salvos' });
-    }
+  try {
+    S.empresa(req);
+    const pagina = String(req.query.pagina || "").slice(0, 120);
+    if (!pagina) throw S.falha("Parâmetro pagina é obrigatório");
+    const r = await UserFilter.findOne({
+      where: { empresa_id: S.empresa(req), usuarioId: req.user.id, pagina },
+      order: [["updatedAt", "DESC"]],
+    });
+    res
+      .set("Cache-Control", "no-store")
+      .json({ filtros: r?.filtros || {}, usuarioId: req.user.id, pagina });
+  } catch (e) {
+    S.resposta(res, e);
+  }
 }
-
 async function saveFilters(req, res) {
-    try {
-        const { usuarioId, pagina, filtros } = req.body;
-        if (!pagina) return res.status(400).json({ message: 'Campo pagina é obrigatório' });
-        if (!filtros) return res.status(400).json({ message: 'Campo filtros é obrigatório' });
-
-        // Upsert: atualizar se existir combinação usuarioId+pagina
-        const where = { pagina };
-        if (usuarioId) where.usuarioId = usuarioId;
-
-        const existente = await UserFilter.findOne({ where });
-        if (existente) {
-            existente.filtros = filtros;
-            await existente.save();
-            return res.json({ message: 'Filtros atualizados', filtros: existente.filtros });
-        }
-
-        const novo = await UserFilter.create({ usuarioId: usuarioId || null, pagina, filtros });
-        return res.json({ message: 'Filtros salvos', filtros: novo.filtros });
-    } catch (e) {
-        console.error('[userFilterController.saveFilters] erro', e);
-        return res.status(500).json({ message: 'Erro ao salvar filtros' });
-    }
+  try {
+    S.empresa(req);
+    const pagina = String(req.body.pagina || "").slice(0, 120);
+    if (!pagina || !req.body.filtros)
+      throw S.falha("Página e filtros obrigatórios.");
+    const where = {
+      empresa_id: S.empresa(req),
+      usuarioId: req.user.id,
+      pagina,
+    };
+    const row = await UserFilter.findOne({ where });
+    if (row) await row.update({ filtros: req.body.filtros });
+    else await UserFilter.create({ ...where, filtros: req.body.filtros });
+    res.json({ message: "Filtros salvos", filtros: req.body.filtros });
+  } catch (e) {
+    S.resposta(res, e);
+  }
 }
-
 module.exports = { getFilters, saveFilters };

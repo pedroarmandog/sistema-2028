@@ -4,6 +4,7 @@ const { sequelize } = require("./Cliente");
 const Porte = sequelize.define(
   "Porte",
   {
+    empresa_id: { type: DataTypes.INTEGER, allowNull: true },
     id: {
       type: DataTypes.INTEGER,
       primaryKey: true,
@@ -12,7 +13,7 @@ const Porte = sequelize.define(
     nome: {
       type: DataTypes.STRING(100),
       allowNull: false,
-      unique: true,
+      unique: false,
     },
     descricao: {
       type: DataTypes.STRING(255),
@@ -21,6 +22,7 @@ const Porte = sequelize.define(
   },
   {
     tableName: "portes",
+    indexes: [{ unique: true, fields: ["empresa_id", "nome"] }],
     timestamps: true,
   },
 );

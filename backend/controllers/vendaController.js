@@ -1,7 +1,11 @@
 const { Venda } = require("../models/Venda");
 const { Op } = require("sequelize");
 const Produto = require("../models/Produto");
-const estoque = require("../services/estoqueFracionado").criar({Produto, Venda, HistoricoEstoque:require("../models/HistoricoEstoque")});
+const estoque = require("../services/estoqueFracionado").criar({
+  Produto,
+  Venda,
+  HistoricoEstoque: require("../models/HistoricoEstoque"),
+});
 const { Profissional } = require("../models/Profissional");
 const { Cliente } = require("../models/Cliente");
 
@@ -20,6 +24,11 @@ exports.listarVendas = async (req, res) => {
 
     // Filtro por data — usar DATE() do MySQL para ignorar timezone
     if (dataInicio && dataFim) {
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(dataInicio) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(dataFim)
+      )
+        return res.status(400).json({ erro: "Período inválido" });
       // As datas já vêm no formato YYYY-MM-DD do frontend.
       // Em vez de converter para Date objects (que são interpretados em UTC),
       // usamos literal com DATE() do MySQL para comparar apenas a data.
@@ -63,16 +72,16 @@ exports.buscarVenda = async (req, res) => {
   try {
     // CRÍTICO: Verificar empresaId antes de qualquer consulta
     if (!req.user?.empresaId) {
-      console.error(
-        `[buscarVenda] BLOQUEIO: empresaId ausente no req.user.`
-      );
+      console.error(`[buscarVenda] BLOQUEIO: empresaId ausente no req.user.`);
       return res.status(403).json({
         erro: "Acesso negado: empresa não identificada.",
         semEmpresa: true,
       });
     }
 
-    const venda = await Venda.findByPk(req.params.id);
+    const venda = await Venda.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!venda) {
       return res.status(404).json({ erro: "Venda não encontrada" });
     }
@@ -81,8 +90,8 @@ exports.buscarVenda = async (req, res) => {
     if (venda.empresa_id !== req.user.empresaId) {
       console.warn(
         `[buscarVenda] TENTATIVA DE ACESSO CRUZADO: ` +
-        `usuario=${req.user.id} empresa=${req.user.empresaId} ` +
-        `tentou acessar venda=${req.params.id} empresa=${venda.empresa_id}`
+          `usuario=${req.user.id} empresa=${req.user.empresaId} ` +
+          `tentou acessar venda=${req.params.id} empresa=${venda.empresa_id}`,
       );
       return res.status(403).json({ erro: "Acesso negado" });
     }
@@ -121,7 +130,10 @@ exports.criarVenda = async (req, res) => {
       let mapaProdNome = {};
       if (nomesSemId.length > 0) {
         const prods = await Produto.findAll({
-          where: { nome: { [Op.in]: nomesSemId }, empresa_id:req.user.empresaId },
+          where: {
+            nome: { [Op.in]: nomesSemId },
+            empresa_id: req.user.empresaId,
+          },
           attributes: ["id", "nome", "perfilComissao", "tipo"],
         }).catch(() => []);
         prods.forEach((p) => {
@@ -148,6 +160,7 @@ exports.criarVenda = async (req, res) => {
           produto: {
             ...prod,
             id: prodDB.id,
+            codigoComercial: prodDB.codigoComercial,
             tipo: prod.tipo || prodDB.tipo || null,
             perfilComissao:
               prodDB.perfilComissao || prod.perfilComissao || null,
@@ -160,7 +173,10 @@ exports.criarVenda = async (req, res) => {
     // --- Resolver profissionalId pelo nome se não vier preenchido ---
     if (!dados.profissionalId && dados.profissional) {
       const prof = await Profissional.findOne({
-        where: { nome: dados.profissional.trim(), empresa_id:req.user.empresaId },
+        where: {
+          nome: dados.profissional.trim(),
+          empresa_id: req.user.empresaId,
+        },
         attributes: ["id"],
       }).catch(() => null);
       if (prof) dados.profissionalId = prof.id;
@@ -169,13 +185,13 @@ exports.criarVenda = async (req, res) => {
     // --- Resolver clienteId pelo nome se não vier preenchido ---
     if (!dados.clienteId && dados.cliente) {
       const cli = await Cliente.findOne({
-        where: { nome: dados.cliente.trim(), empresa_id:req.user.empresaId },
+        where: { nome: dados.cliente.trim(), empresa_id: req.user.empresaId },
         attributes: ["id"],
       }).catch(() => null);
       if (cli) dados.clienteId = cli.id;
     }
 
-    const venda = await estoque.gravarVenda(dados,req.user?.empresaId);
+    const venda = await estoque.gravarVenda(dados, req.user?.empresaId);
 
     // --- Processar pagamento via Haver (debitar saldo do cliente) ---
     try {
@@ -304,7 +320,7 @@ exports.criarVenda = async (req, res) => {
       const { criarLembretesDeVenda } = require("./produtoLembreteController");
       await criarLembretesDeVenda(
         venda.toJSON ? venda.toJSON() : venda,
-        req.user?.empresaId || 1,
+        req.user.empresaId,
       );
     } catch (lembreteErr) {
       // Não bloquear a venda se o lembrete falhar
@@ -354,18 +370,34 @@ exports.criarVenda = async (req, res) => {
         const pushService = require("../services/pushNotificationService");
         const empresaId = venda.empresa_id || req.user?.empresaId;
         if (empresaId) {
-          const pagamentos = Array.isArray(venda.pagamentos) ? venda.pagamentos : [];
-          const formaPag = pagamentos.length > 0
-            ? pagamentos.map(p => p.forma || p.tipo || "").filter(Boolean).join(", ")
-            : "—";
+          const pagamentos = Array.isArray(venda.pagamentos)
+            ? venda.pagamentos
+            : [];
+          const formaPag =
+            pagamentos.length > 0
+              ? pagamentos
+                  .map((p) => p.forma || p.tipo || "")
+                  .filter(Boolean)
+                  .join(", ")
+              : "—";
           const itens = Array.isArray(venda.itens) ? venda.itens : [];
-          const qtdItens = itens.reduce((acc, i) => acc + (Number(i.quantidade) || 0), 0);
+          const qtdItens = itens.reduce(
+            (acc, i) => acc + (Number(i.quantidade) || 0),
+            0,
+          );
           let valorTotal = 0;
           try {
             const totais = venda.totais
-              ? typeof venda.totais === "string" ? JSON.parse(venda.totais) : venda.totais
+              ? typeof venda.totais === "string"
+                ? JSON.parse(venda.totais)
+                : venda.totais
               : null;
-            valorTotal = totais?.final || totais?.totalFinal || totais?.total || venda.valor || 0;
+            valorTotal =
+              totais?.final ||
+              totais?.totalFinal ||
+              totais?.total ||
+              venda.valor ||
+              0;
           } catch (_) {}
           const horario = venda.data
             ? pushService.formatarHorarioBrasilia(venda.data, false)
@@ -384,7 +416,9 @@ exports.criarVenda = async (req, res) => {
     });
   } catch (error) {
     console.error("Erro ao criar venda:", error);
-    res.status(error.status||500).json({ erro: error.status?error.message:"Erro ao criar venda" });
+    res
+      .status(error.status || 500)
+      .json({ erro: error.status ? error.message : "Erro ao criar venda" });
   }
 };
 
@@ -394,7 +428,7 @@ exports.atualizarVenda = async (req, res) => {
     // CRÍTICO: Verificar empresaId antes de qualquer operação
     if (!req.user?.empresaId) {
       console.error(
-        `[atualizarVenda] BLOQUEIO: empresaId ausente no req.user.`
+        `[atualizarVenda] BLOQUEIO: empresaId ausente no req.user.`,
       );
       return res.status(403).json({
         erro: "Acesso negado: empresa não identificada.",
@@ -402,7 +436,9 @@ exports.atualizarVenda = async (req, res) => {
       });
     }
 
-    const venda = await Venda.findByPk(req.params.id);
+    const venda = await Venda.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!venda) {
       return res.status(404).json({ erro: "Venda não encontrada" });
     }
@@ -411,17 +447,19 @@ exports.atualizarVenda = async (req, res) => {
     if (venda.empresa_id !== req.user.empresaId) {
       console.warn(
         `[atualizarVenda] TENTATIVA DE ACESSO CRUZADO: ` +
-        `usuario=${req.user.id} empresa=${req.user.empresaId} ` +
-        `tentou editar venda=${req.params.id} empresa=${venda.empresa_id}`
+          `usuario=${req.user.id} empresa=${req.user.empresaId} ` +
+          `tentou editar venda=${req.params.id} empresa=${venda.empresa_id}`,
       );
       return res.status(403).json({ erro: "Acesso negado" });
     }
 
-    await estoque.gravarVenda(req.body,req.user.empresaId,venda.id);
+    await estoque.gravarVenda(req.body, req.user.empresaId, venda.id);
 
     // Recarregar venda com dados atualizados para o push
-    const vendaAtualizada = await Venda.findByPk(req.params.id);
-    
+    const vendaAtualizada = await Venda.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
+
     // ── Push: notificar após atualizar venda (finalização com pagamento) ──
     setImmediate(async () => {
       try {
@@ -429,18 +467,36 @@ exports.atualizarVenda = async (req, res) => {
         const empresaId = vendaAtualizada.empresa_id || req.user?.empresaId;
         if (empresaId) {
           // Enviar push de nova_venda
-          const pagamentos = Array.isArray(vendaAtualizada.pagamentos) ? vendaAtualizada.pagamentos : [];
-          const formaPag = pagamentos.length > 0
-            ? pagamentos.map(p => p.forma || p.tipo || "").filter(Boolean).join(", ")
-            : "—";
-          const itens = Array.isArray(vendaAtualizada.itens) ? vendaAtualizada.itens : [];
-          const qtdItens = itens.reduce((acc, i) => acc + (Number(i.quantidade) || 0), 0);
+          const pagamentos = Array.isArray(vendaAtualizada.pagamentos)
+            ? vendaAtualizada.pagamentos
+            : [];
+          const formaPag =
+            pagamentos.length > 0
+              ? pagamentos
+                  .map((p) => p.forma || p.tipo || "")
+                  .filter(Boolean)
+                  .join(", ")
+              : "—";
+          const itens = Array.isArray(vendaAtualizada.itens)
+            ? vendaAtualizada.itens
+            : [];
+          const qtdItens = itens.reduce(
+            (acc, i) => acc + (Number(i.quantidade) || 0),
+            0,
+          );
           let valorTotal = 0;
           try {
             const totais = vendaAtualizada.totais
-              ? typeof vendaAtualizada.totais === "string" ? JSON.parse(vendaAtualizada.totais) : vendaAtualizada.totais
+              ? typeof vendaAtualizada.totais === "string"
+                ? JSON.parse(vendaAtualizada.totais)
+                : vendaAtualizada.totais
               : null;
-            valorTotal = totais?.final || totais?.totalFinal || totais?.total || vendaAtualizada.valor || 0;
+            valorTotal =
+              totais?.final ||
+              totais?.totalFinal ||
+              totais?.total ||
+              vendaAtualizada.valor ||
+              0;
           } catch (_) {}
           const horario = vendaAtualizada.data
             ? pushService.formatarHorarioBrasilia(vendaAtualizada.data, false)
@@ -459,14 +515,19 @@ exports.atualizarVenda = async (req, res) => {
           });
         }
       } catch (e) {
-        console.warn("[Push] Erro ao enviar push ao atualizar venda:", e.message);
+        console.warn(
+          "[Push] Erro ao enviar push ao atualizar venda:",
+          e.message,
+        );
       }
     });
 
     res.json(vendaAtualizada);
   } catch (error) {
     console.error("Erro ao atualizar venda:", error);
-    res.status(error.status||500).json({ erro: error.status?error.message:"Erro ao atualizar venda" });
+    res
+      .status(error.status || 500)
+      .json({ erro: error.status ? error.message : "Erro ao atualizar venda" });
   }
 };
 
@@ -475,16 +536,16 @@ exports.deletarVenda = async (req, res) => {
   try {
     // CRÍTICO: Verificar empresaId antes de qualquer operação
     if (!req.user?.empresaId) {
-      console.error(
-        `[deletarVenda] BLOQUEIO: empresaId ausente no req.user.`
-      );
+      console.error(`[deletarVenda] BLOQUEIO: empresaId ausente no req.user.`);
       return res.status(403).json({
         erro: "Acesso negado: empresa não identificada.",
         semEmpresa: true,
       });
     }
 
-    const venda = await Venda.findByPk(req.params.id);
+    const venda = await Venda.findOne({
+      where: { id: req.params.id, empresa_id: req.user.empresaId },
+    });
     if (!venda) {
       return res.status(404).json({ erro: "Venda não encontrada" });
     }
@@ -493,16 +554,20 @@ exports.deletarVenda = async (req, res) => {
     if (venda.empresa_id !== req.user.empresaId) {
       console.warn(
         `[deletarVenda] TENTATIVA DE ACESSO CRUZADO: ` +
-        `usuario=${req.user.id} empresa=${req.user.empresaId} ` +
-        `tentou deletar venda=${req.params.id} empresa=${venda.empresa_id}`
+          `usuario=${req.user.id} empresa=${req.user.empresaId} ` +
+          `tentou deletar venda=${req.params.id} empresa=${venda.empresa_id}`,
       );
       return res.status(403).json({ erro: "Acesso negado" });
     }
 
-    await estoque.excluirVenda(venda.id,req.user.empresaId);
+    await estoque.excluirVenda(venda.id, req.user.empresaId);
     res.json({ mensagem: "Venda deletada com sucesso" });
   } catch (error) {
     console.error("Erro ao deletar venda:", error);
-    res.status(error.status||500).json({ erro: error.status?error.message:"Erro ao deletar venda" });
+    res
+      .status(error.status || 500)
+      .json({ erro: error.status ? error.message : "Erro ao deletar venda" });
   }
 };
+
+require("../services/multiempresa/guardaController")(module.exports);

@@ -1,6 +1,5 @@
 const express = require("express");
 const router = express.Router();
-router.use("/importacao",require("./importacaoRoutes").criarRotas("pets"));
 const petController = require("../controllers/petController");
 const multer = require("multer");
 const { Agendamento, Periodicidade, Pet, Cliente } = require("../models");
@@ -8,26 +7,24 @@ const { authUser } = require("../middleware/authUser");
 
 // Aplicar auth em toda a rota de pets
 router.use(authUser);
-router.use((req,res,next)=>req.user?.empresaId?next():res.status(403).json({error:'Empresa não identificada'}));
-// Todas as operações clínicas precisam validar o pet e o tutor da empresa.
-router.use('/:id', async (req,res,next)=>{
-  try {
-    const pet=await Pet.findOne({where:{id:req.params.id},include:[{model:Cliente,as:'cliente',where:{empresa_id:req.user.empresaId},required:true}]});
-    if(!pet || (pet.empresa_id && Number(pet.empresa_id)!==Number(req.user.empresaId)))return res.status(404).json({error:'Pet não encontrado nesta empresa.'});
-    next();
-  } catch {res.status(500).json({error:'Não foi possível validar o pet.'});}
-});
 
 // Helper: após registrar vacina/vermifugo/antiparasitario, agendar envios de vencimento
-async function dispararVencimentoSeConfigurado(agendamentoId, petId) {
+async function dispararVencimentoSeConfigurado(
+  agendamentoId,
+  petId,
+  empresaId,
+) {
   try {
+    if (!Number.isSafeInteger(Number(empresaId)) || Number(empresaId) < 1)
+      return;
     const { MensagemAutomatica } = require("../models");
     const {
       dispararMensagemAutomatica,
       normalizarConfig,
     } = require("../controllers/marketingController");
 
-    const pet = await Pet.findByPk(petId, {
+    const pet = await Pet.findOne({
+      where: { id: petId, empresa_id: empresaId },
       include: [{ model: Cliente, as: "cliente" }],
     });
     if (!pet?.cliente?.telefone) return;
@@ -38,14 +35,18 @@ async function dispararVencimentoSeConfigurado(agendamentoId, petId) {
     });
     if (!msg) return;
 
-    const ag = await Agendamento.findByPk(agendamentoId);
-    if (!ag || Number(ag.empresa_id)!==Number(empId) || Number(ag.petId)!==Number(petId)) return;
+    const ag = await Agendamento.findOne({
+      where: { id: agendamentoId, empresa_id: empresaId },
+    });
+    if (!ag) return;
 
     let servicos = ag.servicos;
     if (typeof servicos === "string") servicos = JSON.parse(servicos);
     if (!Array.isArray(servicos)) return;
 
-    const periodicidades = await Periodicidade.findAll();
+    const periodicidades = await Periodicidade.findAll({
+      where: { empresa_id: empresaId },
+    });
     const periodicidadesMap = new Map(
       periodicidades.map((p) => [p.descricao.trim().toLowerCase(), p]),
     );
@@ -64,9 +65,13 @@ async function dispararVencimentoSeConfigurado(agendamentoId, petId) {
       const p = periodicidadesMap.get(renovacaoLabel.trim().toLowerCase());
       if (!p || !p.dias) continue;
 
-      const tempo=require('../services/marketingTempo');
-      const renovacaoData=tempo.somarDias(dataAplic,Number(p.dias));
-      const dRenov=tempo.horario(renovacaoData,'12:00');
+      const dStr =
+        typeof dataAplic === "string"
+          ? dataAplic.slice(0, 10)
+          : new Date(dataAplic).toISOString().slice(0, 10);
+      const [year, month, day] = dStr.split("-").map(Number);
+      const dRenov = new Date(year, month - 1, day);
+      dRenov.setDate(dRenov.getDate() + Number(p.dias));
 
       const tipoLabel =
         meta.tipoEspecial === "vacina"
@@ -84,7 +89,7 @@ async function dispararVencimentoSeConfigurado(agendamentoId, petId) {
           nomePet: pet.nome || "Pet",
           produto: produtoNome,
           tipoEspecial: tipoLabel,
-          dataRenovacao: dRenov.toLocaleDateString("pt-BR",{timeZone:"America/Sao_Paulo"}),
+          dataRenovacao: dRenov.toLocaleDateString("pt-BR"),
         },
         pet.cliente.telefone,
         dRenov,
@@ -126,7 +131,12 @@ function calcularDataRenovacao(
   return d.toISOString().slice(0, 10);
 }
 
-const upload = require("../services/midias/upload").upload("pets-documentos", { imagem: false });
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, "uploads/"),
+  filename: (req, file, cb) => cb(null, Date.now() + "-" + file.originalname),
+});
+
+const upload = multer({ storage });
 
 // Helper: parsear campo servicos (string JSON ou array)
 function parseServicos(raw) {
@@ -152,10 +162,10 @@ router.get("/:id/vacinas", async (req, res) => {
     const petId = req.params.id;
     const [agendamentos, periodicidades] = await Promise.all([
       Agendamento.findAll({
-        where: { petId, empresa_id: req.user.empresaId },
+        where: { petId },
         order: [["dataAgendamento", "DESC"]],
       }),
-      Periodicidade.findAll(),
+      Periodicidade.findAll({ where: { empresa_id: req.user.empresaId } }),
     ]);
     const periodicidadesMap = new Map(
       periodicidades.map((p) => [p.descricao.trim().toLowerCase(), p]),
@@ -202,10 +212,10 @@ router.get("/:id/vermifugos", async (req, res) => {
     const petId = req.params.id;
     const [agendamentos, periodicidades] = await Promise.all([
       Agendamento.findAll({
-        where: { petId, empresa_id: req.user.empresaId },
+        where: { petId },
         order: [["dataAgendamento", "DESC"]],
       }),
-      Periodicidade.findAll(),
+      Periodicidade.findAll({ where: { empresa_id: req.user.empresaId } }),
     ]);
     const periodicidadesMap = new Map(
       periodicidades.map((p) => [p.descricao.trim().toLowerCase(), p]),
@@ -252,10 +262,10 @@ router.get("/:id/antiparasitarios", async (req, res) => {
     const petId = req.params.id;
     const [agendamentos, periodicidades] = await Promise.all([
       Agendamento.findAll({
-        where: { petId, empresa_id: req.user.empresaId },
+        where: { petId },
         order: [["dataAgendamento", "DESC"]],
       }),
-      Periodicidade.findAll(),
+      Periodicidade.findAll({ where: { empresa_id: req.user.empresaId } }),
     ]);
     const periodicidadesMap = new Map(
       periodicidades.map((p) => [p.descricao.trim().toLowerCase(), p]),
@@ -302,7 +312,7 @@ router.get("/:id/documentos", async (req, res) => {
   try {
     const petId = req.params.id;
     const agendamentos = await Agendamento.findAll({
-      where: { petId, empresa_id: req.user.empresaId },
+      where: { petId },
       order: [["dataAgendamento", "DESC"]],
     });
     const documentos = [];
@@ -349,7 +359,7 @@ router.get("/:id/historico", async (req, res) => {
   try {
     const petId = req.params.id;
     const agendamentos = await Agendamento.findAll({
-      where: { petId, empresa_id: req.user.empresaId },
+      where: { petId },
       order: [["dataAgendamento", "DESC"]],
     });
     const historico = [];
@@ -445,7 +455,9 @@ router.post("/:id/vacinas", async (req, res) => {
       empresa_id: req.user?.empresaId || null,
     });
     // Agendar envios de vencimento automaticamente
-    dispararVencimentoSeConfigurado(ag.id, petId).catch(() => {});
+    dispararVencimentoSeConfigurado(ag.id, petId, req.user.empresaId).catch(
+      () => {},
+    );
     return res.status(201).json({ success: true, agendamento_id: ag.id });
   } catch (e) {
     console.error("Erro POST /pets/:id/vacinas:", e);
@@ -490,7 +502,9 @@ router.post("/:id/vermifugos", async (req, res) => {
       empresa_id: req.user?.empresaId || null,
     });
     // Agendar envios de vencimento automaticamente
-    dispararVencimentoSeConfigurado(ag.id, petId).catch(() => {});
+    dispararVencimentoSeConfigurado(ag.id, petId, req.user.empresaId).catch(
+      () => {},
+    );
     return res.status(201).json({ success: true, agendamento_id: ag.id });
   } catch (e) {
     console.error("Erro POST /pets/:id/vermifugos:", e);
@@ -535,7 +549,9 @@ router.post("/:id/antiparasitarios", async (req, res) => {
       empresa_id: req.user?.empresaId || null,
     });
     // Agendar envios de vencimento automaticamente
-    dispararVencimentoSeConfigurado(ag.id, petId).catch(() => {});
+    dispararVencimentoSeConfigurado(ag.id, petId, req.user.empresaId).catch(
+      () => {},
+    );
     return res.status(201).json({ success: true, agendamento_id: ag.id });
   } catch (e) {
     console.error("Erro POST /pets/:id/antiparasitarios:", e);
@@ -548,7 +564,9 @@ router.put("/:petId/vacinas/:agendamentoId", async (req, res) => {
   try {
     const { agendamentoId } = req.params;
     const { nome, dataAplic, dose, lote, renovacao, profissional } = req.body;
-    const ag = await Agendamento.findOne({where:{id:agendamentoId,empresa_id:req.user.empresaId,petId:req.params.petId||req.params.id}});
+    const ag = await Agendamento.findOne({
+      where: { id: agendamentoId, empresa_id: req.user.empresaId },
+    });
     if (!ag)
       return res.status(404).json({ error: "Agendamento não encontrado" });
     // Deep clone para garantir que o Sequelize detecte a mudança no campo JSON
@@ -570,7 +588,6 @@ router.put("/:petId/vacinas/:agendamentoId", async (req, res) => {
       profissional: profissional || ag.profissional,
       servicos,
     });
-    await require('../services/marketingScheduler').sincronizarAgendamento(ag,req.user.empresaId).catch(e=>console.warn('[Marketing] Replanejamento clínico pendente:',e.message));
     return res.json({ success: true });
   } catch (e) {
     console.error("Erro PUT /pets/:petId/vacinas/:agendamentoId:", e);
@@ -582,11 +599,12 @@ router.put("/:petId/vacinas/:agendamentoId", async (req, res) => {
 router.delete("/:petId/vacinas/:agendamentoId", async (req, res) => {
   try {
     const { agendamentoId } = req.params;
-    const ag = await Agendamento.findOne({where:{id:agendamentoId,empresa_id:req.user.empresaId,petId:req.params.petId||req.params.id}});
+    const ag = await Agendamento.findOne({
+      where: { id: agendamentoId, empresa_id: req.user.empresaId },
+    });
     if (!ag)
       return res.status(404).json({ error: "Agendamento não encontrado" });
     await ag.destroy();
-    await require('../services/marketingScheduler').sincronizarAgendamento(ag,req.user.empresaId).catch(e=>console.warn('[Marketing] Replanejamento clínico pendente:',e.message));
     return res.json({ success: true });
   } catch (e) {
     console.error("Erro DELETE /pets/:petId/vacinas/:agendamentoId:", e);
@@ -599,7 +617,9 @@ router.put("/:petId/vermifugos/:agendamentoId", async (req, res) => {
   try {
     const { agendamentoId } = req.params;
     const { nome, dataAplic, dose, lote, renovacao, profissional } = req.body;
-    const ag = await Agendamento.findOne({where:{id:agendamentoId,empresa_id:req.user.empresaId,petId:req.params.petId||req.params.id}});
+    const ag = await Agendamento.findOne({
+      where: { id: agendamentoId, empresa_id: req.user.empresaId },
+    });
     if (!ag)
       return res.status(404).json({ error: "Agendamento não encontrado" });
     // Deep clone para garantir que o Sequelize detecte a mudança no campo JSON
@@ -621,7 +641,6 @@ router.put("/:petId/vermifugos/:agendamentoId", async (req, res) => {
       profissional: profissional || ag.profissional,
       servicos,
     });
-    await require('../services/marketingScheduler').sincronizarAgendamento(ag,req.user.empresaId).catch(e=>console.warn('[Marketing] Replanejamento clínico pendente:',e.message));
     return res.json({ success: true });
   } catch (e) {
     console.error("Erro PUT /pets/:petId/vermifugos/:agendamentoId:", e);
@@ -633,11 +652,12 @@ router.put("/:petId/vermifugos/:agendamentoId", async (req, res) => {
 router.delete("/:petId/vermifugos/:agendamentoId", async (req, res) => {
   try {
     const { agendamentoId } = req.params;
-    const ag = await Agendamento.findOne({where:{id:agendamentoId,empresa_id:req.user.empresaId,petId:req.params.petId||req.params.id}});
+    const ag = await Agendamento.findOne({
+      where: { id: agendamentoId, empresa_id: req.user.empresaId },
+    });
     if (!ag)
       return res.status(404).json({ error: "Agendamento não encontrado" });
     await ag.destroy();
-    await require('../services/marketingScheduler').sincronizarAgendamento(ag,req.user.empresaId).catch(e=>console.warn('[Marketing] Replanejamento clínico pendente:',e.message));
     return res.json({ success: true });
   } catch (e) {
     console.error("Erro DELETE /pets/:petId/vermifugos/:agendamentoId:", e);
@@ -650,7 +670,9 @@ router.put("/:petId/antiparasitarios/:agendamentoId", async (req, res) => {
   try {
     const { agendamentoId } = req.params;
     const { nome, dataAplic, dose, lote, renovacao, profissional } = req.body;
-    const ag = await Agendamento.findOne({where:{id:agendamentoId,empresa_id:req.user.empresaId,petId:req.params.petId||req.params.id}});
+    const ag = await Agendamento.findOne({
+      where: { id: agendamentoId, empresa_id: req.user.empresaId },
+    });
     if (!ag)
       return res.status(404).json({ error: "Agendamento não encontrado" });
     // Deep clone para garantir que o Sequelize detecte a mudança no campo JSON
@@ -672,7 +694,6 @@ router.put("/:petId/antiparasitarios/:agendamentoId", async (req, res) => {
       profissional: profissional || ag.profissional,
       servicos,
     });
-    await require('../services/marketingScheduler').sincronizarAgendamento(ag,req.user.empresaId).catch(e=>console.warn('[Marketing] Replanejamento clínico pendente:',e.message));
     return res.json({ success: true });
   } catch (e) {
     console.error("Erro PUT /pets/:petId/antiparasitarios/:agendamentoId:", e);
@@ -684,11 +705,12 @@ router.put("/:petId/antiparasitarios/:agendamentoId", async (req, res) => {
 router.delete("/:petId/antiparasitarios/:agendamentoId", async (req, res) => {
   try {
     const { agendamentoId } = req.params;
-    const ag = await Agendamento.findOne({where:{id:agendamentoId,empresa_id:req.user.empresaId,petId:req.params.petId||req.params.id}});
+    const ag = await Agendamento.findOne({
+      where: { id: agendamentoId, empresa_id: req.user.empresaId },
+    });
     if (!ag)
       return res.status(404).json({ error: "Agendamento não encontrado" });
     await ag.destroy();
-    await require('../services/marketingScheduler').sincronizarAgendamento(ag,req.user.empresaId).catch(e=>console.warn('[Marketing] Replanejamento clínico pendente:',e.message));
     return res.json({ success: true });
   } catch (e) {
     console.error(
@@ -718,7 +740,7 @@ router.post(
       const arquivos = files.map((f) => ({
         id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         name: f.originalname || f.filename,
-        url: f.url,
+        url: `/uploads/${f.filename}`,
         type: f.mimetype || "",
         size: f.size || null,
       }));
@@ -727,7 +749,6 @@ router.post(
 
       const novoAg = await Agendamento.create({
         petId: parseInt(petId),
-        empresa_id: req.user.empresaId,
         dataAgendamento: hojeStr,
         horario: horarioStr,
         servico: "documento",
@@ -749,7 +770,9 @@ router.delete("/:petId/documentos/:agendamentoId", async (req, res) => {
   try {
     const { agendamentoId } = req.params;
     const { url } = req.body;
-    const ag = await Agendamento.findOne({where:{id:agendamentoId,empresa_id:req.user.empresaId,petId:req.params.petId||req.params.id}});
+    const ag = await Agendamento.findOne({
+      where: { id: agendamentoId, empresa_id: req.user.empresaId },
+    });
     if (!ag)
       return res.status(404).json({ error: "Agendamento não encontrado" });
     let prontuario = ag.prontuario;
@@ -797,14 +820,15 @@ router.post("/:id/foto", async (req, res) => {
       return res.status(400).json({ error: "foto_url é obrigatório" });
     }
     const { Pet } = require("../models");
-    const pet = await Pet.findByPk(id);
+    const pet = await Pet.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
+    });
     if (!pet) return res.status(404).json({ error: "Pet não encontrado" });
-    const referencia=await require("../services/midias").instancia().referencia(req.user.empresaId,foto_url,"pets",{anterior:pet.foto_url});
-    await pet.update({ foto_url:referencia });
+    await pet.update({ foto_url });
     return res.json({ success: true });
   } catch (e) {
     console.error("Erro POST /pets/:id/foto:", e);
-    return res.status(e.status||500).json({ error: e.publica?e.message:"Erro ao salvar foto" });
+    return res.status(500).json({ error: "Erro ao salvar foto" });
   }
 });
 
@@ -813,7 +837,9 @@ router.delete("/:id/foto", async (req, res) => {
   try {
     const { id } = req.params;
     const { Pet } = require("../models");
-    const pet = await Pet.findByPk(id);
+    const pet = await Pet.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
+    });
     if (!pet) return res.status(404).json({ error: "Pet não encontrado" });
     await pet.update({ foto_url: null });
     return res.json({ success: true });
@@ -828,7 +854,9 @@ router.patch("/:id/inativar", async (req, res) => {
   try {
     const { id } = req.params;
     const { Pet } = require("../models");
-    const pet = await Pet.findByPk(id);
+    const pet = await Pet.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
+    });
     if (!pet)
       return res
         .status(404)
@@ -848,7 +876,9 @@ router.patch("/:id/reativar", async (req, res) => {
   try {
     const { id } = req.params;
     const { Pet } = require("../models");
-    const pet = await Pet.findByPk(id);
+    const pet = await Pet.findOne({
+      where: { id: id, empresa_id: req.user.empresaId },
+    });
     if (!pet)
       return res
         .status(404)
