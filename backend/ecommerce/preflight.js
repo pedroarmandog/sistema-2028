@@ -20,7 +20,7 @@ async function verificar(db) {
     const schema = await q.describeTable(table);
     for (const field of fields) {
       if (
-        !/^DECIMAL\(15,\s*3\)$/i.test(
+        !require("../services/precisaoEstoque").compativel(
           Object.entries(schema).find(
             ([key]) => key.toLowerCase() === field.toLowerCase(),
           )?.[1]?.type || "",
@@ -31,7 +31,7 @@ async function verificar(db) {
             table +
             "." +
             field +
-            " precisa ser DECIMAL(15,3). Revise a migração preparar-granel.js antes de habilitar vendas fracionadas. Nenhum saldo foi alterado.",
+            " precisa de DECIMAL com pelo menos 12 dígitos inteiros e 3 decimais. Execute preparar-ecommerce.js --preparar-base para validar e preparar com backup. Nenhum saldo foi alterado.",
         );
     }
   }
