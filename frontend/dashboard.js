@@ -26,7 +26,17 @@
       }
       const data = await r.json().catch(() => null);
       // Só conta como encerramento se o motivo for explicitamente sessao_encerrada
-      if (data && data.ativa === false && data.motivo === "sessao_encerrada") {
+      if (
+        data &&
+        data.ativa === false &&
+        (data.sessionInvalid === true ||
+          [
+            "sessao_encerrada",
+            "token_expirado",
+            "token_invalido",
+            "sem_token",
+          ].includes(data.motivo))
+      ) {
         _encerradasConsecutivas++;
       } else {
         _encerradasConsecutivas = 0;
@@ -552,6 +562,7 @@ const DashboardApp = {
         const _deveRedirecionar =
           !_body401 ||
           _body401.encerrado === true ||
+          _body401.sessionInvalid === true ||
           _body401.expirado === true ||
           (typeof _body401.mensagem === "string" &&
             _body401.mensagem.toLowerCase().includes("autenticad"));
@@ -720,7 +731,9 @@ const DashboardApp = {
     try {
       const data = await this.apiFetch("/dashboard/contas-a-pagar-hoje");
       if (!data || data.length === 0) {
-        el.innerHTML = this.emptyHTML("Nenhuma conta a pagar com vencimento hoje.");
+        el.innerHTML = this.emptyHTML(
+          "Nenhuma conta a pagar com vencimento hoje.",
+        );
         return;
       }
       el.innerHTML = data
@@ -730,7 +743,12 @@ const DashboardApp = {
                     <div class="widget-list-icon"><i class="fas fa-file-invoice-dollar"></i></div>
                     <div class="widget-list-info">
                         <strong>${this.escapeHtml(c.descricao || c.fornecedor)}</strong>
-                        <span class="widget-list-sub">NF: ${this.escapeHtml(c.numero || "N/A")} &bull; ${this.escapeHtml(c.situacaoFinanceira || c.situacao)} &bull; ${this.escapeHtml(String(c.dataEntrada || "").split("-").reverse().join("/"))}</span>
+                        <span class="widget-list-sub">NF: ${this.escapeHtml(c.numero || "N/A")} &bull; ${this.escapeHtml(c.situacaoFinanceira || c.situacao)} &bull; ${this.escapeHtml(
+                          String(c.dataEntrada || "")
+                            .split("-")
+                            .reverse()
+                            .join("/"),
+                        )}</span>
                     </div>
                     <div class="widget-list-value">${this.formatCurrency(c.saldoPendente ?? c.valorTotal)}</div>
                 </div>
@@ -1621,7 +1639,10 @@ function garantirItensFiscaisNoMenu() {
   try {
     const itensFiscais = [
       { href: "/fiscal/central-fiscal.html", label: "Central Fiscal" },
-      { href: "/configuracoes/configuracao-fiscal.html", label: "Configuração Fiscal" },
+      {
+        href: "/configuracoes/configuracao-fiscal.html",
+        label: "Configuração Fiscal",
+      },
     ];
 
     document.querySelectorAll("#configuracaoSubmenu").forEach((submenu) => {
@@ -1807,7 +1828,10 @@ function destacarSecaoAtiva() {
   }
 
   // Páginas fiscais: abrir a seção Configuração e destacar o subitem específico
-  if (paginaAtual === "central-fiscal.html" || paginaAtual === "configuracao-fiscal.html") {
+  if (
+    paginaAtual === "central-fiscal.html" ||
+    paginaAtual === "configuracao-fiscal.html"
+  ) {
     try {
       abrirSubmenuEspecifico("configuracao");
     } catch (e) {
@@ -2524,7 +2548,9 @@ function escapeHtml(text) {
       // Ignorar erro — prosseguir com logout local
     }
     // Limpar cores personalizadas do cache local ao sair
-    try { localStorage.removeItem("systemColors"); } catch (e) {}
+    try {
+      localStorage.removeItem("systemColors");
+    } catch (e) {}
     deleteCookie("usuarioLogadoId");
     deleteCookie("usuarioLogadoNome");
     window.location.href = "/login/login.html";
@@ -2559,9 +2585,15 @@ function escapeHtml(text) {
 // Reutiliza o widget existente após alterações nesta aba ou em outra aba.
 (() => {
   let timer;
-  const atualizar = () => { if (!document.getElementById('taxiDogContent') || document.hidden) return; clearTimeout(timer); timer = setTimeout(() => DashboardApp.loadTaxiDog(), 150); };
-  window.addEventListener('pethub-taxidog-updated', atualizar);
-  window.addEventListener('storage', e => { if (e.key === 'pethub-taxidog-updated') atualizar(); });
-  window.addEventListener('focus', atualizar);
-  document.addEventListener('visibilitychange', atualizar);
+  const atualizar = () => {
+    if (!document.getElementById("taxiDogContent") || document.hidden) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => DashboardApp.loadTaxiDog(), 150);
+  };
+  window.addEventListener("pethub-taxidog-updated", atualizar);
+  window.addEventListener("storage", (e) => {
+    if (e.key === "pethub-taxidog-updated") atualizar();
+  });
+  window.addEventListener("focus", atualizar);
+  document.addEventListener("visibilitychange", atualizar);
 })();

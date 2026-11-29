@@ -83,20 +83,29 @@
     //    O parâmetro ?logout=1 pode estar preso na URL do PWA (cache do SW)
     //    mesmo com o cookie ainda válido. Nesse caso, seguir direto para o app.
     if (forceLogout) {
-      console.log("[App] forceLogout=true — verificando sessão real antes de mostrar login");
+      console.log(
+        "[App] forceLogout=true — verificando sessão real antes de mostrar login",
+      );
       const usuarioLogout = await MobileAuth.verificarSessao();
       if (usuarioLogout && usuarioLogout.__offline) {
         // Sem conexão não dá para confirmar o logout — preservar a sessão
-        console.log("[App] Sem conexão no forceLogout — preservando estado, aguardando rede…");
+        console.log(
+          "[App] Sem conexão no forceLogout — preservando estado, aguardando rede…",
+        );
         await _iniciarModoReconectando(targetPage);
         return;
       }
       if (usuarioLogout) {
-        console.log("[App] Sessão ainda válida apesar do ?logout=1 — iniciando app:", usuarioLogout.nome);
+        console.log(
+          "[App] Sessão ainda válida apesar do ?logout=1 — iniciando app:",
+          usuarioLogout.nome,
+        );
         await _initApp(usuarioLogout, targetPage);
         return;
       }
-      console.log("[App] forceLogout=true e sessão realmente encerrada — indo para login");
+      console.log(
+        "[App] forceLogout=true e sessão realmente encerrada — indo para login",
+      );
       _showLogin();
       return;
     }
@@ -107,11 +116,16 @@
     if (usuario && usuario.__offline) {
       // Sem conexão na abertura NÃO é logout: entrar em modo "reconectando"
       // e reverificar automaticamente quando a rede voltar.
-      console.log("[App] Sem conexão na abertura — sessão preservada, modo reconectando");
+      console.log(
+        "[App] Sem conexão na abertura — sessão preservada, modo reconectando",
+      );
       await _iniciarModoReconectando(targetPage);
       return;
     }
-    console.log("[App] Resultado verificarSessao:", usuario ? `OK: ${usuario.nome} (id=${usuario.id})` : "NULL — sem sessão");
+    console.log(
+      "[App] Resultado verificarSessao:",
+      usuario ? `OK: ${usuario.nome} (id=${usuario.id})` : "NULL — sem sessão",
+    );
     if (!usuario) {
       console.log("[App] Sem sessão — mostrando login");
       _showLogin();
@@ -119,7 +133,10 @@
     }
 
     // 6. Usuário autenticado — iniciar app
-    console.log("[App] Usuário autenticado — iniciando app, targetPage:", targetPage);
+    console.log(
+      "[App] Usuário autenticado — iniciando app, targetPage:",
+      targetPage,
+    );
     await _initApp(usuario, targetPage);
   }
 
@@ -181,7 +198,7 @@
   async function _initApp(usuario, targetPage) {
     console.log("[App] ===== _initApp() INICIADO =====", targetPage);
     console.log("[App] Tipo de usuario:", typeof usuario, usuario?.nome);
-    
+
     // Configurar cabeçalho
     console.log("[App] Chamando MobileHeader.render()...");
     MobileHeader.render(usuario);
@@ -242,22 +259,50 @@
     _aguardarReconexao(targetPage);
   }
 
+  let limparReconexao = null;
   async function _aguardarReconexao(targetPage) {
-    const onOnline = async () => {
-      window.removeEventListener("online", onOnline);
-      const u = await MobileAuth.verificarSessao();
-      if (u && !u.__offline) {
-        console.log("[App] Conexão restaurada — sessão reconfirmada:", u.nome);
-        await _initApp(u, targetPage);
-      } else if (u && u.__offline) {
-        // Ainda sem rede — continuar aguardando
-        _aguardarReconexao(targetPage);
-      } else {
-        // Sessão realmente inválida (sem token/cookie e servidor confirmou)
-        _showLogin();
-      }
+    limparReconexao?.();
+    let timer = null,
+      busy = false,
+      atraso = 3000,
+      stopped = false;
+    const limpar = () => {
+      stopped = true;
+      clearTimeout(timer);
+      window.removeEventListener("online", tentar);
+      window.removeEventListener("focus", tentar);
+      window.removeEventListener("pagehide", limpar);
     };
-    window.addEventListener("online", onOnline);
+    async function tentar() {
+      if (stopped || busy) return;
+      clearTimeout(timer);
+      busy = true;
+      try {
+        const u = await MobileAuth.verificarSessao();
+        if (stopped) return;
+        if (u && !u.__offline) {
+          limpar();
+          await _initApp(u, targetPage);
+          return;
+        }
+        if (!u) {
+          limpar();
+          _showLogin();
+          return;
+        }
+      } finally {
+        busy = false;
+        if (!stopped) {
+          timer = setTimeout(tentar, atraso);
+          atraso = Math.min(30000, atraso * 2);
+        }
+      }
+    }
+    limparReconexao = limpar;
+    window.addEventListener("online", tentar);
+    window.addEventListener("focus", tentar);
+    window.addEventListener("pagehide", limpar, { once: true });
+    timer = setTimeout(tentar, atraso);
   }
 
   /* ── Carregar Página ────────────────────────────────────── */

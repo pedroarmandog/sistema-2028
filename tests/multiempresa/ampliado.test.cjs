@@ -304,6 +304,13 @@ test("sessões: UUID de dispositivo não encerra ou transfere sessão de terceir
   assert.equal((await row.reload()).ativo, true);
   await ac.heartbeatSessao("dispositivo-b", "hash-a");
   assert.equal((await row.reload()).token_hash, "hash-b");
+  await f.ERP.EmpresaPainel.create({
+    id: 1,
+    nome_fantasia: "Painel A",
+    cnpj: "11111111111111",
+    data_vencimento: "2099-12-31",
+    limite_acessos: 3,
+  });
   await ac.registrarSessao(
     1,
     1,

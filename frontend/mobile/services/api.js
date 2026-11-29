@@ -29,10 +29,14 @@ window.MobileApi = (function () {
    * 401 genéricos (permissão, token expirado transiente) NÃO derrubam.
    */
   function _deveDeslogar(body) {
-    if (!body) return true; // sem corpo = não autenticado
+    if (!body) return false; // Sem JSON do backend não comprova sessão inválida.
+    if (body.sessionInvalid === true) return true;
     if (body.encerrado === true) return true;
     if (body.expirado === true) return true;
-    if (typeof body.mensagem === "string" && body.mensagem.toLowerCase().includes("autenticad")) {
+    if (
+      typeof body.mensagem === "string" &&
+      body.mensagem.toLowerCase().includes("autenticad")
+    ) {
       return true;
     }
     // 401 com corpo porém sem sinalização explícita — não derrubar
@@ -72,7 +76,10 @@ window.MobileApi = (function () {
     // O backend (authUser) já aceita o token via header como fallback.
     let authHeaders = {};
     try {
-      if (window.MobileAuth && typeof window.MobileAuth.getToken === "function") {
+      if (
+        window.MobileAuth &&
+        typeof window.MobileAuth.getToken === "function"
+      ) {
         const token = window.MobileAuth.getToken();
         if (token) {
           authHeaders = { Authorization: "Bearer " + token };
@@ -98,12 +105,24 @@ window.MobileApi = (function () {
       config.body = JSON.stringify(options.body);
     }
 
+    const controller = new AbortController(),
+      signal = options.signal,
+      cancelar = () => controller.abort();
+    if (signal?.aborted) cancelar();
+    else signal?.addEventListener("abort", cancelar, { once: true });
+    const timeout = setTimeout(
+      cancelar,
+      Number(options.timeoutMs) || (config.method === "GET" ? 30000 : 120000),
+    );
+    config.signal = controller.signal;
     let response;
     try {
       response = await fetch(url, config);
     } catch (networkErr) {
       // Erro de rede NÃO é motivo para deslogar
       _falhas401Consecutivas = 0;
+      clearTimeout(timeout);
+      signal?.removeEventListener("abort", cancelar);
       throw Object.assign(new Error("Sem conexão com o servidor"), {
         offline: true,
         originalError: networkErr,
@@ -113,14 +132,25 @@ window.MobileApi = (function () {
     // Extrair corpo JSON (se houver)
     let body = null;
     const contentType = response.headers.get("content-type") || "";
-    if (contentType.includes("application/json")) {
-      try {
-        body = await response.json();
-      } catch (_) {
-        body = null;
+    try {
+      if (contentType.includes("application/json")) {
+        try {
+          body = await response.json();
+        } catch (_) {
+          body = null;
+        }
       }
+    } finally {
+      clearTimeout(timeout);
+      signal?.removeEventListener("abort", cancelar);
     }
+    if (response.ok && body === null && response.status !== 204)
+      throw Object.assign(
+        new Error("Resposta da API incompleta ou inválida."),
+        { status: 502, retryable: true },
+      );
 
+    if (response.status !== 401) _falhas401Consecutivas = 0;
     // Empresa bloqueada
     if (response.status === 403 && body?.bloqueado) {
       _falhas401Consecutivas = 0;
@@ -177,6 +207,15 @@ window.MobileApi = (function () {
       throw Object.assign(new Error(msg), { status: response.status, body });
     }
 
+    if (
+      authHeaders.Authorization &&
+      window.MobileAuth?.getToken &&
+      authHeaders.Authorization !== "Bearer " + window.MobileAuth.getToken()
+    )
+      throw Object.assign(new Error("A sessão mudou durante a requisição."), {
+        status: 409,
+        code: "SESSION_CHANGED",
+      });
     return body;
   }
 

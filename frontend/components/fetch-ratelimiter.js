@@ -47,10 +47,17 @@
     }
 
     const item = queue.shift();
+    item.cleanup?.();
+    if (item.init.signal?.aborted) {
+      item.reject(new DOMException("Requisição cancelada", "AbortError"));
+      setTimeout(runNext, 0);
+      return;
+    }
     tokens -= 1;
     inFlight += 1;
 
-    Promise.resolve(ORIGINAL_FETCH(item.input, item.init))
+    Promise.resolve()
+      .then(() => ORIGINAL_FETCH(item.input, item.init))
       .then(function (res) {
         try {
           item.resolve(res);
@@ -84,13 +91,49 @@
     if (!init.credentials)
       init = Object.assign({}, init, { credentials: "include" });
 
+    let timeout = null;
+    const url = typeof input === "string" ? input : input?.url || "";
+    if (
+      !init.signal &&
+      /\/api\//.test(url) &&
+      !/\/(eventos|events)(\?|$|\/)/.test(url)
+    ) {
+      const controller = new AbortController();
+      init = { ...init, signal: controller.signal };
+      timeout = setTimeout(
+        () => controller.abort(),
+        (init.method || "GET").toUpperCase() === "GET" ? 30000 : 120000,
+      );
+    }
     return new Promise(function (resolve, reject) {
-      queue.push({
-        input: input,
-        init: init,
-        resolve: resolve,
-        reject: reject,
-      });
+      const item = {
+        input,
+        init,
+        resolve: (value) => {
+          clearTimeout(timeout);
+          resolve(value);
+        },
+        reject: (error) => {
+          clearTimeout(timeout);
+          reject(error);
+        },
+      };
+      if (init.signal?.aborted) {
+        clearTimeout(timeout);
+        reject(new DOMException("Requisição cancelada", "AbortError"));
+        return;
+      }
+      const abort = () => {
+        const i = queue.indexOf(item);
+        if (i >= 0) {
+          queue.splice(i, 1);
+          item.cleanup();
+          reject(new DOMException("Requisição cancelada", "AbortError"));
+        }
+      };
+      item.cleanup = () => init.signal?.removeEventListener("abort", abort);
+      init.signal?.addEventListener("abort", abort, { once: true });
+      queue.push(item);
       if (queue.length > 80) {
         console.warn("[fetch-ratelimiter] queue length high:", queue.length);
       }

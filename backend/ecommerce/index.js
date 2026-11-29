@@ -52,10 +52,33 @@ function instalar(app, { ERP, authUser, authAdmin }) {
     { index: false, maxAge: "1h" },
   );
   const hosts = new Map();
+  const hostsERP = new Set([
+    "pethub-api-wdna.onrender.com",
+    "pethubflow.com.br",
+    "www.pethubflow.com.br",
+    "api.pethubflow.com.br",
+    "localhost",
+    "127.0.0.1",
+  ]);
+  for (const valor of [
+    process.env.ECOMMERCE_BASE_URL,
+    process.env.RENDER_EXTERNAL_HOSTNAME,
+  ]) {
+    try {
+      if (valor)
+        hostsERP.add(
+          new URL(
+            valor.includes("://") ? valor : "https://" + valor,
+          ).hostname.toLowerCase(),
+        );
+    } catch {}
+  }
   async function dominio(host) {
     const key = String(host || "")
       .split(":")[0]
       .toLowerCase();
+    // APIs/HTML do host da plataforma não dependem da descoberta de domínio de loja.
+    if (hostsERP.has(key)) return null;
     let r = hosts.get(key);
     if (r && r.ate > Date.now()) return r.d;
     if (!(await disponivel())) return null;
@@ -186,7 +209,7 @@ function instalar(app, { ERP, authUser, authAdmin }) {
 }
 async function escopo(req, res, next) {
   const s = singleton;
-  if (!s || !req.user || !(await s.disponivel())) return next();
+  if (!s || !req.user) return next();
   const path = req.originalUrl || req.url || "";
   if (
     /^\/api\/(ecommerce|loja|pethub-ia|push)\//.test(path) ||
@@ -194,6 +217,14 @@ async function escopo(req, res, next) {
     path.split("?")[0] === "/configuracoes/pethub-ia.html"
   )
     return next();
+  // Verificar identidade/sessão não exige disponibilidade do canal comercial.
+  if (
+    /^\/api\/usuarios\/(me|logout|perfil|preferencias|heartbeat|sessao-ativa)(\?|$|\/)/.test(
+      path,
+    )
+  )
+    return next();
+  if (!(await s.disponivel())) return next();
   const r = await s.m.Loja.findByPk(req.user.empresaId, {
     attributes: ["plano"],
   });

@@ -1,38 +1,134 @@
 [
   {
-    "arquivo": "backend/routes/itemRoutes.js",
-    "sha256": "fbe0308997f20b4f77261187383e3f9c0995870b709494e89f5f730be5d97236"
+    "arquivo": "backend/controllers/acessosController.js",
+    "acao": "substituir",
+    "sha256_anterior": "3e3506d6a0110c71cd80368a0a0be73523eeac594a16ee63d8a6c8a97bb46195",
+    "sha256_entregue": "4e76a924df35d3e7afa58b5c5336651a7efa9d1ed666cdedd7e3351ffd74e3da"
   },
   {
-    "arquivo": "backend/services/buscaItens.js",
-    "sha256": "4f0aed4e31102ea0b1eefe36f1ba3781b55211e64aa71e805574e0d3b481a812"
+    "arquivo": "backend/controllers/usuarioController.js",
+    "acao": "substituir",
+    "sha256_anterior": "389d60ee6abe12a1ee627aa4d167060fc241899720feb142edafbd792c302948",
+    "sha256_entregue": "3f0e40e3bfb7649d20d87983018c301ce878268f4db92ae050ecf8233ab7333b"
   },
   {
-    "arquivo": "backend/services/consultaItensCompativel.js",
-    "sha256": "d0f161b4ce45346c088f5225a054f1a58ef4ed63fe4a6292f789ce9dfa47e1fb"
+    "arquivo": "backend/ecommerce/index.js",
+    "acao": "substituir",
+    "sha256_anterior": "cc47d76f05a399f19ff7286510fed4b3bfcee8631e08f167d032cffc18c561b4",
+    "sha256_entregue": "24c62a08e0f676042c094b8396b27b3db7dd16a6c736459d3d4ca50708e1abbf"
   },
   {
-    "arquivo": "frontend/components/pesquisa-normalizada.js",
-    "sha256": "ab4a25d45248d8da71d4d1141fdf75020ba57698399537a2f202fe8ba1758028"
+    "arquivo": "backend/middleware/authUser.js",
+    "acao": "substituir",
+    "sha256_anterior": "4375a145bb8d820c00961e20e88d7042a0adc222d4a0c412eff9237097d7610b",
+    "sha256_entregue": "6a8b220f246663570506157c2df3935667d667ede95a9051470952526fc28d38"
   },
   {
-    "arquivo": "backend/scripts/diagnosticar-listagem-itens.js",
-    "sha256": "1ee37a8a1c6275cd322382763dd8447f086088ef6eb7c3850eb35852be20ecc3"
+    "arquivo": "backend/routes/usuarioRoutes.js",
+    "acao": "substituir",
+    "sha256_anterior": "011acb056ceceb71246876ed06f103aa45f2db2633d2a921f9141900c21efbe7",
+    "sha256_entregue": "c5e56b22b2cab6bead91dcc6900590f976cf1e40ed428813549ca23b86eb098b"
   },
   {
-    "arquivo": "tests/itens-listagem-compativel.test.cjs",
-    "sha256": "221a5e7cf116806b21a2188bc49b554da6f71ff96daff599bbe0e18447823b0d"
+    "arquivo": "backend/services/autenticacao/cookie.js",
+    "acao": "adicionar",
+    "sha256_anterior": null,
+    "sha256_entregue": "4ccaea16a732c39ce6e02e4551129b4333a68dc76b3599cee15cf2edc786af68"
+  },
+  {
+    "arquivo": "frontend/api/api-client.js",
+    "acao": "substituir",
+    "sha256_anterior": "1227a4af1a212f18625f51d08763f0669d571fb142ba675f829ebd72469de6ee",
+    "sha256_entregue": "9123b18364324c40c6b7dcb2d8cb175055399270f72e7573d59626e5581b9aec"
+  },
+  {
+    "arquivo": "frontend/components/fetch-ratelimiter.js",
+    "acao": "substituir",
+    "sha256_anterior": "22c3e8c8b3ac435a6e8c1906c9ac79dbdb123148ed514dd3dc0830aafc3d964c",
+    "sha256_entregue": "e731c0df2df0b49e27ece4e0b6bf804093804dc43b284dc6925a4242c18fae6e"
+  },
+  {
+    "arquivo": "frontend/dashboard.js",
+    "acao": "substituir",
+    "sha256_anterior": "f36561e74fc9c67dfc4370cd3625effe64475a24691f3052e8ed2502c890b1f9",
+    "sha256_entregue": "c87a3cf00e9e926c3b36a992089b6c4ffb38075e9db2ccf8bd31b63632ecd6f4"
+  },
+  {
+    "arquivo": "frontend/mobile/app.js",
+    "acao": "substituir",
+    "sha256_anterior": "ea65bc15d51890511d7598ab32381439312e58545b327c30f833ea61193db4ca",
+    "sha256_entregue": "1fcd8370e2ebca675db57064fff0207fe56d88d281525237f595a9ebe3a28dd2"
+  },
+  {
+    "arquivo": "frontend/mobile/service-worker.js",
+    "acao": "substituir",
+    "sha256_anterior": "9fd69f666f488c49b4b5c19f6372f03ba5282d85f5db483535972e43a4119c42",
+    "sha256_entregue": "9ee167e5a3e95a65c5cbbdac4c0dca0248b17fde0f8a80f0f1012fce706629e9"
+  },
+  {
+    "arquivo": "frontend/mobile/services/api.js",
+    "acao": "substituir",
+    "sha256_anterior": "de4f18b8feeaaaa1ac198d345b388bac5a23e577e208573590db0deef930a45c",
+    "sha256_entregue": "c2d129e18e7624de5cffa290a57bf38555fbe4a0921966d86e1022900c968b64"
+  },
+  {
+    "arquivo": "frontend/mobile/services/auth.js",
+    "acao": "substituir",
+    "sha256_anterior": "62fede29439ff0e55e2655b24e3a37f2f7b5b673eb368fa28a531749495a6a9a",
+    "sha256_entregue": "92aa7b5d5825402c6a5d72ec8d2dfc01d953d7c0c67f22904cae72753056a6eb"
+  },
+  {
+    "arquivo": "tests/autenticacao/cookie.test.cjs",
+    "acao": "adicionar",
+    "sha256_anterior": null,
+    "sha256_entregue": "754c18bd917e965cc310586a235dbed722deedf74cf86bd4823ad70656a76074"
+  },
+  {
+    "arquivo": "tests/autenticacao/frontend.test.cjs",
+    "acao": "adicionar",
+    "sha256_anterior": null,
+    "sha256_entregue": "3b45967c2371a75351e10cb1fa99c84587100655464502fd8cc1d521d656da6d"
+  },
+  {
+    "arquivo": "tests/autenticacao/http.test.cjs",
+    "acao": "adicionar",
+    "sha256_anterior": null,
+    "sha256_entregue": "72f52afa4870f9408a9f6457f76b1012eff638c57b15e96f7e7e069cf1a72736"
+  },
+  {
+    "arquivo": "tests/multiempresa/ampliado.test.cjs",
+    "acao": "substituir",
+    "sha256_anterior": "21490dcd31efe2107a41cd6dda4c03f67c427bd81d1aeb579522fbca9e6f38a7",
+    "sha256_entregue": "4bf6983952b353c2415d23dc00ddb3a6d78ad254f5f3612abf064a09edd1503d"
   },
   {
     "arquivo": "tests/multiempresa/fixture.cjs",
-    "sha256": "6ddcf7b9509b6b2c4232128be17c2d3ba3546d45938db63e06b828d464fbd107"
+    "acao": "substituir",
+    "sha256_anterior": "6ddcf7b9509b6b2c4232128be17c2d3ba3546d45938db63e06b828d464fbd107",
+    "sha256_entregue": "0386cbdbd1b5237d6b0713772245e92d0a853f83a90db8402c746534d03c5ca3"
+  },
+  {
+    "arquivo": "backend/services/multiempresa/usuarios.js",
+    "acao": "dependência preservada",
+    "sha256_anterior": null,
+    "sha256_entregue": "9fe6eec6ced628d108ac2417bd9bb48c64e580efef7b4953595f60c6588e60fb"
+  },
+  {
+    "arquivo": "backend/services/multiempresa/contexto.js",
+    "acao": "dependência preservada",
+    "sha256_anterior": null,
+    "sha256_entregue": "91a8c1c735328f3359bdcbb3c8eedbbb315b810415a4f7ffe7a9dd482d67873e"
   },
   {
     "arquivo": "tests/multiempresa/sqlite.cjs",
-    "sha256": "6900da46cc3e57d02eb1f29a45aa05b3c24544d730fff176e63a00fba6825b50"
+    "acao": "dependência preservada",
+    "sha256_anterior": null,
+    "sha256_entregue": "6900da46cc3e57d02eb1f29a45aa05b3c24544d730fff176e63a00fba6825b50"
   },
   {
     "arquivo": "tests/helpers/sqlite-caixa.js",
-    "sha256": "df32b867e2655d5877b0e01ac065431e9d60319c08875d592c403d35948ad983"
+    "acao": "dependência preservada",
+    "sha256_anterior": null,
+    "sha256_entregue": "df32b867e2655d5877b0e01ac065431e9d60319c08875d592c403d35948ad983"
   }
 ]

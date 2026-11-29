@@ -16,6 +16,7 @@ const {
 
 // Login de usuário
 exports.login = async (req, res) => {
+  res.set?.("Cache-Control", "private, no-store");
   try {
     const { usuario, senha } = req.body;
     const deviceId = req.body.device_id || null;
@@ -168,13 +169,6 @@ exports.login = async (req, res) => {
       "🔍 Verificando senha para usuário:",
       usuarioEncontrado.usuario,
     );
-    console.log(
-      "🔍 Hash armazenado no banco:",
-      usuarioEncontrado.senha
-        ? usuarioEncontrado.senha.substring(0, 20) + "..."
-        : "VAZIO",
-    );
-
     // Comparar senha com hash do banco
     try {
       senhaValida = await bcrypt.compare(senha, usuarioEncontrado.senha);
@@ -194,10 +188,16 @@ exports.login = async (req, res) => {
     console.log("✅ Login bem-sucedido para usuário:", usuarioEncontrado.nome);
 
     // Verificar se empresa está bloqueada antes de completar o login
-    const _empresas = Array.isArray(usuarioEncontrado.empresas)
-      ? usuarioEncontrado.empresas
-      : [];
+    const _empresas = usuarioEncontrado.empresas;
     const _empresaId = extractEmpresaId(_empresas);
+    if (!Number.isSafeInteger(Number(_empresaId)) || Number(_empresaId) < 1)
+      return res.status(403).json({
+        mensagem: "Usuário não associado a uma empresa.",
+        semEmpresa: true,
+      });
+    const cookieOptions = require("../services/autenticacao/cookie").opcoes(
+      req,
+    );
     if (_empresaId && (await isEmpresaBloqueada(_empresaId))) {
       console.log("🚫 Empresa bloqueada para usuário:", usuarioEncontrado.nome);
       return res.status(403).json({
@@ -210,19 +210,8 @@ exports.login = async (req, res) => {
     // Verificar limite de acessos simultâneos
     const limiteCheck = await verificarLimiteAcessos(_empresaId);
 
-    // Se há sessões para derrubar (limite excedido), derrubá-las antes de registrar a nova
-    if (limiteCheck.sessoesDerrubar && limiteCheck.sessoesDerrubar.length > 0) {
-      console.log(
-        `⚡ Derrubando ${limiteCheck.sessoesDerrubar.length} sessão(ões) antiga(s) para empresa ${_empresaId}`,
-      );
-      const { SessaoAtiva } = require("../models");
-      for (const sessao of limiteCheck.sessoesDerrubar) {
-        await SessaoAtiva.update(
-          { ativo: false },
-          { where: { id: sessao.id, ativo: true } },
-        );
-      }
-    }
+    // O limite é aplicado atomicamente ao registrar a nova sessão. Não revogar
+    // sessões existentes antes de saber se o novo login foi persistido.
 
     // Se não temos empresaId a partir de usuario.empresas, não há como buscar (coluna empresa_id não existe)
     // O sistema usa apenas o campo JSON 'empresas' para armazenar as empresas
@@ -234,7 +223,10 @@ exports.login = async (req, res) => {
     }
 
     // Gerar JWT com empresaId (se encontrado) e configurar cookie
-    const payloadUsuario = { ...usuarioEncontrado.toJSON() };
+    const payloadUsuario = {
+      ...usuarioEncontrado.toJSON(),
+      sessionTracked: !!limiteCheck.empresaPainelId,
+    };
     if (empresaIdParaToken) payloadUsuario.empresaId = empresaIdParaToken;
     const token = gerarTokenUsuario(payloadUsuario);
 
@@ -277,54 +269,8 @@ exports.login = async (req, res) => {
       );
     }
 
-    // Cookie HttpOnly (seguro) — enviado automaticamente pelo navegador
-    // ⚠️ Em localhost (desenvolvimento), NÃO usar Secure nem Domain específico
-    // para que o cookie funcione corretamente em HTTP (não HTTPS).
-    const _isLocalhost =
-      req.headers.host?.includes("localhost") ||
-      req.headers.host?.includes("127.0.0.1") ||
-      req.headers.host?.includes("::1");
-    // Se COOKIE_DOMAIN não estiver configurado no .env, deriva o domínio raiz
-    // automaticamente (ex: "api.pethubflow.com.br" → ".pethubflow.com.br")
-    // para que o cookie seja válido em todos os subdomínios.
-    const _hostParts = (req.hostname || "").split(".");
-    const _rootDomain =
-      _hostParts.length >= 3 ? "." + _hostParts.slice(-2).join(".") : null;
-    const _cookieDomain = !_isLocalhost
-      ? process.env.COOKIE_DOMAIN || _rootDomain
-      : null;
-    const _cookieSecure = !_isLocalhost
-      ? process.env.COOKIE_SECURE === "1"
-      : false;
-    // IMPORTANTE: o frontend (desktop e mobile) usa same-origin (window.VPS_URL = "").
-    // Por isso, o cookie é SEMPRE first-party e SameSite=Lax é suficiente e mais
-    // compatível com PWA/iOS onde SameSite=None causa problemas de envio de cookie.
-    // SameSite=None só é necessário se a API for chamada de outra origem (cross-site),
-    // o que não é o caso — api.pethubflow.com.br é mesmo registrable domain (same-site).
-    const _jwtCookieOptions = {
-      httpOnly: true,
-      // Quando Secure=true (HTTPS), usar Lax (first-party). Se o .env definir
-      // COOKIE_SAMESITE explicitamente (ex: "None"), respeitar.
-      sameSite: process.env.COOKIE_SAMESITE || "Lax",
-      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 dias — persistente (sobrevive ao fechar o navegador)
-      path: "/",
-    };
-    if (_cookieDomain) _jwtCookieOptions.domain = _cookieDomain;
-    if (_cookieSecure) _jwtCookieOptions.secure = true;
-
-    // DEBUG: Log das opções do cookie
-    console.log(`[login] 🍪 Definindo cookie pethub_token:`);
-    console.log(
-      `[login]   Domain: ${_jwtCookieOptions.domain || "não definido"}`,
-    );
-    console.log(`[login]   Secure: ${_jwtCookieOptions.secure || false}`);
-    console.log(`[login]   SameSite: ${_jwtCookieOptions.sameSite}`);
-    console.log(`[login]   Path: ${_jwtCookieOptions.path}`);
-    console.log(
-      `[login]   MaxAge: ${_jwtCookieOptions.maxAge}ms (${_jwtCookieOptions.maxAge / 1000 / 60 / 60 / 24} dias)`,
-    );
-
-    res.cookie("pethub_token", token, _jwtCookieOptions);
+    // Cookie host-only por padrão; domínio explícito somente se válido para este host.
+    res.cookie("pethub_token", token, cookieOptions);
 
     // Remover senha antes de retornar
     const usuarioData = usuarioEncontrado.toJSON();
@@ -336,14 +282,18 @@ exports.login = async (req, res) => {
     });
 
     // Retornar token também no body para clientes que usam Authorization header
-    return res.status(200).json({ ...usuarioData, token });
+    return res
+      .status(200)
+      .json({ ...usuarioData, empresaId: empresaIdParaToken, token });
   } catch (error) {
     console.error("ERRO LOGIN:", error);
-    // Retornar mensagem e stack para facilitar diagnóstico (remover em produção se necessário)
-    return res.status(500).json({
-      mensagem: "Erro ao fazer login",
-      erro: error && error.message ? error.message : String(error),
-      stack: error && error.stack ? error.stack : null,
+    return res.status(error.status === 403 ? 403 : 503).json({
+      mensagem:
+        error.status === 403
+          ? error.message
+          : "Não foi possível concluir o login agora. Tente novamente.",
+      code: "LOGIN_UNAVAILABLE",
+      retryable: error.status !== 403,
     });
   }
 };

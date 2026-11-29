@@ -1,0 +1,92 @@
+[
+  {
+    "arquivo": "backend/controllers/acessosController.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/usuarioController.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/ecommerce/index.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/middleware/authUser.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/routes/usuarioRoutes.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/autenticacao/cookie.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "frontend/api/api-client.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "frontend/components/fetch-ratelimiter.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "frontend/dashboard.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "frontend/mobile/app.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "frontend/mobile/service-worker.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "frontend/mobile/services/api.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "frontend/mobile/services/auth.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/autenticacao/cookie.test.cjs",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/autenticacao/frontend.test.cjs",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/autenticacao/http.test.cjs",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/multiempresa/ampliado.test.cjs",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/multiempresa/fixture.cjs",
+    "ok": true,
+    "erro": ""
+  }
+]

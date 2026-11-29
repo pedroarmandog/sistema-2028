@@ -89,7 +89,16 @@ window.MobileAuth = (function () {
     } catch (err) {
       // Sem conexão com o servidor NÃO significa logout: mantém o token/sessão
       // e sinaliza ao boot que deve aguardar a rede — em vez de mostrar login.
-      if (err.offline) {
+      if (
+        err.offline ||
+        err.status === 429 ||
+        err.status >= 500 ||
+        (err.status === 401 &&
+          !err.body?.sessionInvalid &&
+          !err.body?.encerrado &&
+          !err.body?.expirado &&
+          !/autenticad/i.test(err.body?.mensagem || ""))
+      ) {
         console.warn(
           "[MobileAuth] Sem conexão ao verificar sessão — sessão preservada",
         );
@@ -139,7 +148,9 @@ window.MobileAuth = (function () {
       _setToken(token);
       console.log("[MobileAuth] Token JWT guardado para Authorization header");
     } else {
-      console.warn("[MobileAuth] Login não retornou token — dependendo do cookie");
+      console.warn(
+        "[MobileAuth] Login não retornou token — dependendo do cookie",
+      );
     }
 
     _currentUser = {
@@ -164,8 +175,9 @@ window.MobileAuth = (function () {
     _heartbeatFalhas = 0;
     const token = _getToken();
     try {
-      await MobileApi.post("/api/usuarios/logout", {
-        device_id: _getDeviceId(),
+      await MobileApi.request("/api/usuarios/logout", {
+        method: "POST",
+        body: { device_id: _getDeviceId() },
         headers: token ? { Authorization: "Bearer " + token } : {},
       });
     } catch (_) {
@@ -231,7 +243,12 @@ window.MobileAuth = (function () {
           _heartbeatFalhas = 0;
         }
       } catch (err) {
-        if (err.status === 401) {
+        if (
+          err.status === 401 &&
+          (err.body?.sessionInvalid ||
+            err.body?.expirado ||
+            err.body?.encerrado)
+        ) {
           // 401 do heartbeat — só deslogar após 2 falhas consecutivas
           _heartbeatFalhas++;
           console.warn(

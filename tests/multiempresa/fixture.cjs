@@ -6,7 +6,7 @@ const fs = require("node:fs"),
   express = require("express"),
   jwt = require("jsonwebtoken"),
   { Sequelize, DataTypes: D } = require("sequelize");
-async function fixture(t) {
+async function fixture(t, { sessoesReais = false } = {}) {
   const root = path.resolve(__dirname, "../.."),
     db = new Sequelize({
       dialect: "sqlite",
@@ -62,7 +62,10 @@ async function fixture(t) {
               ? { [n]: ERP[n] }
               : ERP[n];
         }
-        if (key === path.join(root, "backend/controllers/acessosController"))
+        if (
+          !sessoesReais &&
+          key === path.join(root, "backend/controllers/acessosController")
+        )
           return {
             SESSAO_TIMEOUT_MS: 30 * 86400000,
             atualizarAtividade: async () => {},
@@ -176,6 +179,15 @@ async function fixture(t) {
       ativo: true,
       ativa: true,
     });
+    if (sessoesReais)
+      await ERP.EmpresaPainel.create({
+        id,
+        nome_fantasia: "Empresa " + id,
+        cnpj: String(id).repeat(14),
+        status: "ATIVO",
+        data_vencimento: "2099-12-31",
+        limite_acessos: 3,
+      });
     await ERP.Usuario.create({
       id,
       nome: "Gestor " + id,

@@ -40,7 +40,11 @@ async function isEmpresaBloqueada(empresaId) {
     const empresa = await Empresa.findByPk(empresaId, {
       attributes: ["cnpj", "ativa", "ativo"],
     });
-    if (!empresa) return false;
+    if (!empresa)
+      throw Object.assign(Error("Empresa não encontrada."), {
+        status: 403,
+        semEmpresa: true,
+      });
 
     // Se a empresa tem os campos ativa/ativo como false, já bloqueia direto
     if (empresa.ativa === false || empresa.ativo === false) {
@@ -55,8 +59,31 @@ async function isEmpresaBloqueada(empresaId) {
       const cnpjLimpo = empresa.cnpj.replace(/\D/g, "");
       if (cnpjLimpo) {
         const painel = await EmpresaPainel.findOne({
-          where: { cnpj: cnpjLimpo },
-          attributes: ["status", "data_vencimento"],
+          where: {
+            [require("sequelize").Op.or]: [
+              { cnpj: cnpjLimpo },
+              sequelize.where(
+                sequelize.fn(
+                  "REPLACE",
+                  sequelize.fn(
+                    "REPLACE",
+                    sequelize.fn(
+                      "REPLACE",
+                      sequelize.fn("REPLACE", sequelize.col("cnpj"), ".", ""),
+                      "/",
+                      "",
+                    ),
+                    "-",
+                    "",
+                  ),
+                  " ",
+                  "",
+                ),
+                cnpjLimpo,
+              ),
+            ],
+          },
+          attributes: ["id", "status", "data_vencimento"],
         });
 
         if (painel) {
@@ -95,30 +122,14 @@ async function isEmpresaBloqueada(empresaId) {
       }
     }
 
-    // Fallback: não encontrou na empresas_painel, verificar pelo nome/outros campos
-    // Tenta buscar na empresas_painel pelo nome da empresa
-    try {
-      const empresaNome = await Empresa.findByPk(empresaId, {
-        attributes: ["nome"],
-      });
-      if (empresaNome && empresaNome.nome) {
-        const painelPorNome = await EmpresaPainel.findOne({
-          where: { nome_fantasia: empresaNome.nome },
-          attributes: ["status"],
-        });
-        if (painelPorNome && painelPorNome.status === "BLOQUEADO") return true;
-      }
-    } catch (nomeErr) {
-      // silencioso
-    }
-
+    // Nome não identifica uma empresa: nunca herdar bloqueio de um homônimo.
     // Fallback final: campos ativa/ativo da tabela empresas
     if (empresa.ativa === false || empresa.ativo === false) return true;
 
     return false;
   } catch (e) {
-    console.warn("[authUser] Erro ao verificar bloqueio:", e && e.message);
-    return false;
+    console.warn("[authUser] Erro ao verificar bloqueio:", e && e.name);
+    throw e;
   }
 }
 
@@ -130,305 +141,181 @@ async function isEmpresaBloqueada(empresaId) {
  *   - String JSON:       "[3]" ou "[{\"id\":\"1\"}]"  (caso Sequelize não auto-parse)
  */
 function extractEmpresaId(empresas) {
-  // Tolerância: se vier como string JSON, tentar parsear
-  if (typeof empresas === "string") {
-    try {
-      empresas = JSON.parse(empresas);
-    } catch (e) {
-      return null;
-    }
-  }
-  if (!Array.isArray(empresas) || empresas.length === 0) return null;
-  const first = empresas[0];
-  if (typeof first === "number") return first;
-  if (typeof first === "string") return parseInt(first, 10) || null;
-  if (typeof first === "object" && first !== null) {
-    const raw = first.id !== undefined ? first.id : first.empresaId;
-    return raw != null ? parseInt(raw, 10) || null : null;
-  }
-  return null;
+  return (
+    require("../services/multiempresa/usuarios").membros({ empresas })[0] ||
+    null
+  );
 }
 
-/**
- * Middleware de autenticação para rotas de usuário (multi-tenant).
- * Lê o token JWT do cookie `pethub_token` ou do header Authorization.
- * Cookie de ID sem assinatura não autentica.
- * Popula req.user = { id, empresaId, grupoUsuario }
- */
-async function authUser(req, res, next) {
-  res.set("Cache-Control", "private, no-store");
-  if (!JWT_SECRET)
-    return res
-      .status(503)
-      .json({ mensagem: "Autenticação não configurada no servidor." });
-  // 1. Tentar JWT (novo fluxo)
-  // Por compatibilidade com o frontend, o header não é obrigatório por padrão.
-  // Para forçar header, setar REQUIRE_AUTH_HEADER=1 no .env
-  const REQUIRE_HEADER = process.env.REQUIRE_AUTH_HEADER === "1";
-  const tokenFromHeader =
-    req.headers &&
-    req.headers.authorization &&
-    req.headers.authorization.startsWith("Bearer ")
-      ? req.headers.authorization.split(" ")[1]
-      : null;
-  const tokenFromCookie = req.cookies?.pethub_token || null;
-
-  if (REQUIRE_HEADER && !tokenFromHeader) {
-    return res
-      .status(401)
-      .json({ mensagem: "Token (Authorization Bearer) obrigatório" });
+// Compartilha somente validações em andamento. Falhas não são cacheadas.
+const EM_CURSO = new Map();
+async function umaVez(chave, fn) {
+  if (EM_CURSO.has(chave)) return EM_CURSO.get(chave);
+  const p = Promise.resolve().then(fn);
+  EM_CURSO.set(chave, p);
+  try {
+    return await p;
+  } finally {
+    if (EM_CURSO.get(chave) === p) EM_CURSO.delete(chave);
   }
-
-  const token = tokenFromHeader || tokenFromCookie;
-
-  if (token) {
-    try {
-      const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
-      if (
-        decoded.token_use === "tutor" ||
-        decoded.token_use === "admin" ||
-        (!decoded.empresaId && decoded.email)
-      )
-        return res
-          .status(401)
-          .json({
-            mensagem: "Credencial de tutor não autoriza acesso ao ERP.",
-          });
-
-      const userId = decoded && decoded.id ? Number(decoded.id) : null;
-      console.log(
-        `[authUser] Token decodificado: userId=${userId}, empresaId=${decoded.empresaId}, grupoUsuario=${decoded.grupoUsuario}`,
+}
+function falhaAuth(code, mensagem, extra = {}) {
+  return Object.assign(Error(mensagem), {
+    status: 401,
+    code,
+    sessionInvalid: true,
+    ...extra,
+  });
+}
+function tokenRequest(req) {
+  const h = req.headers?.authorization;
+  return typeof h === "string" && h.startsWith("Bearer ")
+    ? h.slice(7).trim()
+    : process.env.REQUIRE_AUTH_HEADER === "1"
+      ? null
+      : req.cookies?.pethub_token || null;
+}
+async function validarSessao(req) {
+  if (!JWT_SECRET)
+    throw Object.assign(Error("Autenticação não configurada no servidor."), {
+      status: 503,
+      code: "AUTH_UNAVAILABLE",
+    });
+  const token = tokenRequest(req);
+  if (!token) throw falhaAuth("AUTH_REQUIRED", "Não autenticado. Faça login.");
+  let d;
+  try {
+    d = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
+  } catch (e) {
+    if (e.name === "TokenExpiredError")
+      throw falhaAuth("AUTH_EXPIRED", "Token expirado.", { expirado: true });
+    if (["JsonWebTokenError", "NotBeforeError"].includes(e.name))
+      throw falhaAuth("AUTH_INVALID", "Token inválido.");
+    throw e;
+  }
+  if ((d.token_use && d.token_use !== "erp") || (!d.empresaId && d.email))
+    throw falhaAuth("AUTH_INVALID", "Credencial não autoriza acesso ao ERP.");
+  const id = Number(d.id);
+  if (!Number.isSafeInteger(id) || id < 1)
+    throw falhaAuth("AUTH_INVALID", "Token inválido.");
+  const ERP = require("../models"),
+    key = id + ":" + (d.empresaId || "legado"),
+    now = Date.now();
+  let user = USER_CACHE.get(key);
+  if (!user || user.expiresAt <= now) {
+    const dados = await umaVez("usuario:" + key, async () => {
+      const u = await ERP.Usuario.findByPk(id, {
+        attributes: ["id", "empresas", "ativo", "grupoUsuario"],
+      });
+      const ids = require("../services/multiempresa/usuarios").membros(u);
+      const emp = d.empresaId == null ? ids[0] : Number(d.empresaId);
+      if (!u || [false, 0, "0", "false"].includes(u.ativo))
+        throw falhaAuth("AUTH_USER_INVALID", "Usuário não autorizado.");
+      if (!Number.isSafeInteger(emp) || emp < 1 || !ids.includes(emp))
+        throw falhaAuth(
+          "AUTH_COMPANY_INVALID",
+          "Usuário ou vínculo de empresa não autorizado.",
+        );
+      return { id, empresaId: emp, grupoUsuario: u.grupoUsuario || null };
+    });
+    user = { user: dados, expiresAt: now + USER_CACHE_TTL };
+    USER_CACHE.set(key, user);
+    if (USER_CACHE.size > 5000)
+      USER_CACHE.delete(USER_CACHE.keys().next().value);
+  }
+  const emp = user.user.empresaId,
+    blocked = EMPRESA_BLOCKED_CACHE.get(String(emp));
+  let bloqueada;
+  if (blocked && blocked.expiresAt > now) bloqueada = blocked.blocked;
+  else {
+    bloqueada = await umaVez("empresa:" + emp, () => isEmpresaBloqueada(emp));
+    EMPRESA_BLOCKED_CACHE.set(String(emp), {
+      blocked: bloqueada,
+      expiresAt: now + EMPRESA_CACHE_TTL,
+    });
+  }
+  if (bloqueada)
+    throw Object.assign(Error("Sistema bloqueado."), {
+      status: 403,
+      code: "COMPANY_BLOCKED",
+      bloqueado: true,
+    });
+  const hash = crypto.createHash("sha256").update(token).digest("hex");
+  const registro = await umaVez("sessao:" + hash, () =>
+    ERP.SessaoAtiva.findOne({
+      where: { token_hash: hash },
+      attributes: ["id", "usuario_id", "ativo", "ultima_atividade"],
+    }),
+  );
+  if (!registro && d.session_tracked === true)
+    throw falhaAuth("AUTH_REVOKED", "Sessão encerrada.", { encerrado: true });
+  if (registro) {
+    if (Number(registro.usuario_id) !== id)
+      throw falhaAuth("AUTH_INVALID", "Sessão não pertence ao usuário.");
+    if (!registro.ativo)
+      throw falhaAuth("AUTH_REVOKED", "Sessão encerrada.", { encerrado: true });
+    if (
+      registro.ultima_atividade &&
+      Date.now() - new Date(registro.ultima_atividade).getTime() >
+        SESSAO_TIMEOUT_MS
+    ) {
+      await ERP.SessaoAtiva.update(
+        { ativo: false },
+        { where: { id: registro.id, token_hash: hash } },
       );
-      if (!userId) {
-        if (REQUIRE_HEADER)
-          return res.status(401).json({ mensagem: "Token inválido" });
-        // continuar para fallback
-      } else {
-        // Construir usuário baseado no token
-        let resolvedEmpresaId = decoded.empresaId || null;
-
-        const now = Date.now();
-        // Checar cache de usuário (incluir empresaId na chave para evitar retornar dados antigos)
-        const cacheKey = `${userId}:${resolvedEmpresaId || "null"}`;
-        const cached = USER_CACHE.get(cacheKey);
-        if (cached && cached.expiresAt > now) {
-          req.user = cached.user;
-          // Atualizar atividade em background
-          try {
-            const tokenHash = crypto
-              .createHash("sha256")
-              .update(token)
-              .digest("hex");
-            const {
-              atualizarAtividade,
-            } = require("../controllers/acessosController");
-            atualizarAtividade(tokenHash);
-          } catch (_) {}
-          return require("../ecommerce").escopo(req, res, next);
-        }
-
-        // Se empresaId ausente no JWT (token antigo ou usuário sem empresa no array),
-        // buscar direto no DB uma vez — resultado é cacheado por 60s
-        if (!resolvedEmpresaId) {
-          try {
-            const { Usuario } = require("../models");
-            const u = await Usuario.findByPk(userId, {
-              attributes: ["empresas", "empresa_id"],
-            });
-            if (u) {
-              resolvedEmpresaId =
-                (u.empresa_id ? Number(u.empresa_id) : null) ||
-                extractEmpresaId(Array.isArray(u.empresas) ? u.empresas : []);
-            }
-          } catch (dbErr) {
-            console.warn(
-              `[authUser] falha ao buscar empresaId do usuario=${userId}:`,
-              dbErr && dbErr.message,
-            );
-          }
-        }
-
-        // CRÍTICO: Garantir que empresaId sempre esteja presente para isolamento multi-tenant
-        if (!resolvedEmpresaId) {
-          console.error(
-            `[authUser] BLOQUEIO: usuario=${userId} sem empresa_id associada. ` +
-              `Isolamento multi-tenant não é possível sem empresa_id. ` +
-              `Token pode estar corrompido ou usuário não pertence a nenhuma empresa.`,
-          );
-
-          return res.status(403).json({
-            mensagem: "Usuário não associado a uma empresa. Contate o suporte.",
-            semEmpresa: true,
-          });
-        }
-
-        const { Usuario } = require("../models");
-        const registroUsuario = await Usuario.findByPk(userId, {
-          attributes: ["id", "empresas", "ativo", "grupoUsuario"],
-        });
-        let empresas = registroUsuario?.empresas;
-        if (typeof empresas === "string") {
-          try {
-            empresas = JSON.parse(empresas);
-          } catch {
-            empresas = [];
-          }
-        }
-        const membros = Array.isArray(empresas)
-          ? empresas.map((e) =>
-              Number(typeof e === "object" ? (e.id ?? e.empresaId) : e),
-            )
-          : [];
-        if (
-          !registroUsuario ||
-          registroUsuario.ativo === false ||
-          registroUsuario.ativo === 0 ||
-          !membros.includes(Number(resolvedEmpresaId))
-        )
-          return res
-            .status(401)
-            .json({
-              mensagem:
-                "Usuário ou vínculo de empresa não autorizado. Faça login novamente.",
-            });
-        const userFromToken = {
-          id: userId,
-          empresaId: resolvedEmpresaId,
-          grupoUsuario: registroUsuario.grupoUsuario || null,
-        };
-
-        // Verificação crítica: empresa bloqueada (usar cache para reduzir queries)
-        const empresaId = userFromToken.empresaId;
-
-        // CRÍTICO: Verificação obrigatória de empresa (não pode ser null/undefined)
-        if (!empresaId) {
-          console.error(
-            `[authUser] ERRO CRÍTICO: empresaId é null/undefined para usuario=${userId}. ` +
-              `Isolamento multi-tenant violado.`,
-          );
-          return res.status(403).json({
-            mensagem: "Acesso negado: empresa não identificada.",
-            semEmpresa: true,
-          });
-        }
-
-        if (empresaId) {
-          const eb = EMPRESA_BLOCKED_CACHE.get(String(empresaId));
-          if (eb && eb.expiresAt > now) {
-            if (eb.blocked) {
-              return res
-                .status(403)
-                .json({ mensagem: "Sistema bloqueado.", bloqueado: true });
-            }
-          } else {
-            try {
-              const blocked = await isEmpresaBloqueada(empresaId);
-              EMPRESA_BLOCKED_CACHE.set(String(empresaId), {
-                blocked,
-                expiresAt: now + EMPRESA_CACHE_TTL,
-              });
-              if (blocked)
-                return res
-                  .status(403)
-                  .json({ mensagem: "Sistema bloqueado.", bloqueado: true });
-            } catch (e) {
-              // Em caso de erro ao verificar bloqueio, logar e permitir (evitar negar serviço por falha de DB)
-              console.warn(
-                `[authUser] falha ao verificar bloqueio da empresa ${empresaId}: ${e && e.message}`,
-              );
-            }
-          }
-        }
-
-        // Verificar inatividade (30 dias): se ultima_atividade ultrapassou o limite, sessão expirada.
-        // Executado apenas no cache miss (máximo 1x a cada 60s por usuário).
-        const _INATIVIDADE_MAX_MS = SESSAO_TIMEOUT_MS;
-        try {
-          const _tHash = crypto
-            .createHash("sha256")
-            .update(token)
-            .digest("hex");
-          const { SessaoAtiva } = require("../models");
-          // Buscar sessão pelo token — ativo ou não — para distinguir os casos
-          const _sessaoCheck = await SessaoAtiva.findOne({
-            where: { token_hash: _tHash },
-            attributes: ["id", "ativo", "ultima_atividade"],
-          });
-          if (_sessaoCheck) {
-            if (!_sessaoCheck.ativo) {
-              // Admin encerrou explicitamente (ativo=false) → forçar novo login
-              USER_CACHE.delete(userId);
-              return res.status(401).json({
-                mensagem: "Sessão encerrada.",
-                encerrado: true,
-              });
-            }
-            // Sessão ativa — verificar inatividade de 8h
-            if (_sessaoCheck.ultima_atividade) {
-              const _inativoMs =
-                Date.now() - new Date(_sessaoCheck.ultima_atividade).getTime();
-              if (_inativoMs > _INATIVIDADE_MAX_MS) {
-                await SessaoAtiva.update(
-                  { ativo: false },
-                  { where: { id: _sessaoCheck.id } },
-                );
-                USER_CACHE.delete(userId);
-                return res.status(401).json({
-                  mensagem: "Sessão expirada por inatividade.",
-                  expirado: true,
-                });
-              }
-            }
-          }
-          // Sem registro no DB = sessão anterior ao rastreamento — JWT válido, deixar passar
-        } catch (_inativErr) {
-          // Não bloquear em caso de falha na verificação de inatividade
-        }
-
-        // Cachear resultado e seguir (usar empresaId na chave)
-        const finalCacheKey = `${userId}:${resolvedEmpresaId || "null"}`;
-        USER_CACHE.set(finalCacheKey, {
-          user: userFromToken,
-          expiresAt: now + USER_CACHE_TTL,
-        });
-        req.user = userFromToken;
-        try {
-          const tokenHash = crypto
-            .createHash("sha256")
-            .update(token)
-            .digest("hex");
-          const {
-            atualizarAtividade,
-          } = require("../controllers/acessosController");
-          atualizarAtividade(tokenHash);
-        } catch (_) {}
-        return require("../ecommerce").escopo(req, res, next);
-      }
-    } catch (err) {
-      if (REQUIRE_HEADER) {
-        return res.status(401).json({ mensagem: "Token inválido ou expirado" });
-      }
-      // token inválido/expirado — continua para fallback quando header não for obrigatório
+      throw falhaAuth("AUTH_EXPIRED", "Sessão expirada por inatividade.", {
+        expirado: true,
+      });
     }
   }
-
-  if (
-    [
-      "/api/clientes",
-      "/api/centros",
-      "/api/itens",
-      "/api/marketing",
-      "/api/instancias",
-      "/api/disparador",
-      "/api/produto-lembrete",
-      "/api/fiscal",
-      "/api/notas-fiscais",
-    ].some((base) => req.baseUrl === base || req.baseUrl.startsWith(base + "/"))
-  ) {
-    return res.status(401).json({ mensagem: "Faça login novamente no ERP." });
+  // Tokens anteriores ao rastreamento continuam exigindo usuário, empresa e JWT válidos.
+  await umaVez("atividade:" + hash, () =>
+    require("../controllers/acessosController").atualizarAtividade(hash),
+  );
+  return { ...user.user, tokenHash: hash };
+}
+function enviarErroAuth(res, e) {
+  const status = e.status === 401 || e.status === 403 ? e.status : 503;
+  res.set("Cache-Control", "private, no-store");
+  if (status === 503) {
+    res.set("Retry-After", "3");
+    console.warn(
+      "[Autenticação indisponível]",
+      e.original?.code || e.code || e.name,
+    );
+    return res.status(503).json({
+      mensagem: "Não foi possível validar a sessão agora. Tente novamente.",
+      code: "AUTH_UNAVAILABLE",
+      retryable: true,
+      sessionInvalid: false,
+    });
   }
-
-  return res.status(401).json({ mensagem: "Não autenticado. Faça login." });
+  return res.status(status).json({
+    mensagem: e.message,
+    code: e.code || "AUTH_DENIED",
+    sessionInvalid: e.sessionInvalid === true,
+    ...(e.encerrado ? { encerrado: true } : {}),
+    ...(e.expirado ? { expirado: true } : {}),
+    ...(e.bloqueado ? { bloqueado: true } : {}),
+    ...(e.semEmpresa ? { semEmpresa: true } : {}),
+  });
+}
+async function authUser(req, res, next) {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    if (!req.__pethubAuth) {
+      req.__pethubAuth = await validarSessao(req);
+    }
+    const { tokenHash, ...user } = req.__pethubAuth;
+    req.user = user;
+  } catch (e) {
+    return enviarErroAuth(res, e);
+  }
+  try {
+    return await require("../ecommerce").escopo(req, res, next);
+  } catch (e) {
+    return enviarErroAuth(res, e);
+  }
 }
 
 /**
@@ -445,15 +332,15 @@ function gerarTokenUsuario(usuario) {
     empresaId = Number(usuario.empresa_id || usuario.empresaId) || null;
   }
   if (!empresaId) {
-    empresaId = extractEmpresaId(
-      Array.isArray(usuario.empresas) ? usuario.empresas : [],
-    );
+    empresaId = extractEmpresaId(usuario.empresas);
   }
 
   return jwt.sign(
     {
       id: usuario.id,
+      jti: crypto.randomUUID(),
       token_use: "erp",
+      session_tracked: usuario.sessionTracked === true,
       empresaId,
       grupoUsuario: usuario.grupoUsuario,
     },
@@ -473,6 +360,9 @@ function invalidateUserCache(userId) {
 }
 
 module.exports = {
+  validarSessao,
+  enviarErroAuth,
+  tokenRequest,
   authUser,
   gerarTokenUsuario,
   isEmpresaBloqueada,

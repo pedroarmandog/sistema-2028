@@ -35,6 +35,17 @@ class ApiClient {
     };
 
     const config = { ...defaultConfig, ...options };
+    const controller = new AbortController(),
+      originalSignal = options.signal;
+    const cancelar = () => controller.abort();
+    if (originalSignal?.aborted) cancelar();
+    else originalSignal?.addEventListener("abort", cancelar, { once: true });
+    const timeout = setTimeout(
+      cancelar,
+      Number(options.timeoutMs) ||
+        (config.method && config.method !== "GET" ? 120000 : 30000),
+    );
+    config.signal = controller.signal;
 
     try {
       const response = await fetch(url, config);
@@ -63,6 +74,7 @@ class ApiClient {
           const _deveRedirecionar =
             !errorBody || // sem corpo = sem token
             errorBody.encerrado === true ||
+            errorBody.sessionInvalid === true ||
             errorBody.expirado === true ||
             (typeof errorBody.mensagem === "string" &&
               errorBody.mensagem.toLowerCase().includes("autenticad"));
@@ -71,10 +83,9 @@ class ApiClient {
             return;
           }
           // 401 sem indicador de sessão: lançar erro sem redirecionar
-          throw new Error(
-            errorBody && errorBody.mensagem
-              ? errorBody.mensagem
-              : "Não autorizado",
+          throw Object.assign(
+            new Error(errorBody?.mensagem || "Não autorizado"),
+            { status: 401, body: errorBody },
           );
         }
 
@@ -90,15 +101,32 @@ class ApiClient {
           : `Erro HTTP: ${response.status}`;
 
         console.error("[ApiClient] Server error body:", errorBody);
-        throw new Error(composed);
+        throw Object.assign(new Error(composed), {
+          status: response.status,
+          body: errorBody,
+          retryable: response.status === 429 || response.status >= 500,
+        });
       }
 
-      const data = await response.json().catch(() => null);
+      const data =
+        response.status === 204
+          ? null
+          : await response.json().catch(() => {
+              throw Object.assign(
+                new Error("Resposta da API incompleta ou inválida."),
+                { status: 502, retryable: true },
+              );
+            });
       console.log(`[ApiClient] Response data:`, data);
       return data;
     } catch (error) {
       console.error(`[ApiClient] ❌ Erro na requisição ${endpoint}:`, error);
+      if (error.name === "AbortError" || error.name === "TypeError")
+        Object.assign(error, { offline: true, retryable: true });
       throw error;
+    } finally {
+      clearTimeout(timeout);
+      originalSignal?.removeEventListener("abort", cancelar);
     }
   }
 
@@ -131,8 +159,7 @@ class ApiClient {
       }
       return await this.request(`/itens${qs}`);
     } catch (e) {
-      // fallback para comportamento anterior
-      return await this.request("/itens");
+      throw e; // Preservar os filtros e o erro original; não duplicar requisição falha.
     }
   }
 
@@ -202,15 +229,20 @@ class ApiClient {
    */
   static async atualizarEstoque(id, quantidade, operacao, dataAjuste) {
     // Backend `itemRoutes` espera PUT em `/api/itens/:id/estoque`
-    return await this.request(`/itens/${encodeURIComponent(String(id))}/estoque`, {
-      method: "PUT",
-      body: JSON.stringify({ quantidade, operacao, dataAjuste }),
-      headers: { "Content-Type": "application/json" },
-    });
+    return await this.request(
+      `/itens/${encodeURIComponent(String(id))}/estoque`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ quantidade, operacao, dataAjuste }),
+        headers: { "Content-Type": "application/json" },
+      },
+    );
   }
 
   static async getHistoricoEstoque(id) {
-    return await this.request(`/itens/${encodeURIComponent(String(id))}/historico-estoque`);
+    return await this.request(
+      `/itens/${encodeURIComponent(String(id))}/historico-estoque`,
+    );
   }
 
   // ========================================
