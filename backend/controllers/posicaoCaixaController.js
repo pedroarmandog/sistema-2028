@@ -202,7 +202,7 @@ exports.listarHoje = async (req, res) => {
       totalPago: { [Op.gt]: 0 },
     };
     if (empresaId) whereVenda.empresa_id = empresaId;
-    const vendas = await Venda.findAll({
+    let vendas = await Venda.findAll({
       attributes: [
         "id",
         "data",
@@ -217,6 +217,7 @@ exports.listarHoje = async (req, res) => {
       limit: limitFetch,
     });
 
+    vendas = await require('../planosPacotes/financeiro').ajustarVendas(empresaId, inicioDia, fimDia, vendas);
     for (const v of vendas) {
       // Tentar detectar se a venda está vinculada a um agendamento (metadata em `totais`)
       let vendaAgId = null;
@@ -423,7 +424,7 @@ exports.resumoCaixa = async (req, res) => {
       totalPago: { [Op.gt]: 0 },
     };
     if (empresaId) whereVendaR.empresa_id = empresaId;
-    const vendas = await Venda.findAll({
+    let vendas = await Venda.findAll({
       attributes: [
         "id",
         "data",
@@ -437,6 +438,7 @@ exports.resumoCaixa = async (req, res) => {
       limit: limitFetch,
     });
 
+    vendas = await require('../planosPacotes/financeiro').ajustarVendas(empresaId, inicioDia, fimDia, vendas);
     vendas.forEach((v) => {
       // Ignorar vendas vinculadas a agendamentos já listados (metadata em `totais`)
       let vendaAgId = null;

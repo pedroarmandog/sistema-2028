@@ -9,6 +9,7 @@ const toNum = (v) => (isNaN(Number(v)) ? 0 : Number(v));
 
 // CRÍTICO: Proteger TODAS as rotas com middleware de autenticação
 router.use(authUser);
+router.use(require('../planosPacotes/financeiro').interceptar('receber'));
 // Pedidos online mantêm o recebimento sincronizado em transação; demais contas seguem o fluxo original.
 router.use(require("../ecommerce/financeiro").interceptar());
 

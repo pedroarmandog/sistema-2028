@@ -15,6 +15,7 @@ console.log("DEBUG CANCELAMENTO: Entrou no endpoint de cancelamento");
 
 // Aplicar auth em toda a rota
 router.use(authUser);
+router.use(require('../planosPacotes/agendaGuarda').interceptar());
 router.use((req, res, next) => {
   if (req.path.endsWith("/pdf") || req.path.endsWith("/comprovante"))
     res.set("Cache-Control", "private, no-store");
@@ -122,6 +123,7 @@ router.get("/", async (req, res) => {
         "id",
         "horario",
         "servico",
+        "servicos",
         "observacoes",
         "profissional",
         "valor",
@@ -698,6 +700,7 @@ router.put("/:id", async (req, res) => {
       require("../models"),
       agendamento,
       updateData,
+      req.user.id,
     );
     await require("../services/marketingScheduler")
       .sincronizarAgendamento(agendamento, req.user.empresaId)
@@ -961,6 +964,7 @@ router.patch("/:id/status", async (req, res) => {
       require("../models"),
       agendamento,
       updatePayload,
+      req.user.id,
     );
     await require("../services/marketingScheduler")
       .sincronizarAgendamento(agendamento, req.user.empresaId)

@@ -721,7 +721,7 @@ class AgendamentosManager {
                         <strong>${agendamento.petNome}${window.taxidogIcone?.(agendamento) || ""}</strong><br>
                         <small>${agendamento.clienteNome}</small>
                     </div>
-                    <div class="agendamento-detalhes">${agendamento.servico}
+                    <div class="agendamento-detalhes">${escapeHtml(agendamento.servico || '')}${Array.isArray(agendamento.servicos) && agendamento.servicos.some(s=>s?.meta?.pacoteContrato) ? '<span class="pp-agenda-label">Cliente de plano</span>' : ''}
                         ${agendamento.petObservacao ? `<div class="agendamento-pet-observacao" style="color:#c12b2b;font-size:12px;margin-top:4px;display:flex;align-items:flex-start;gap:6px;"><i class="fas fa-paw" style="font-size:12px;line-height:1;opacity:0.9;margin-top:2px;flex-shrink:0"></i><div style="line-height:1.4;word-break:break-word;overflow-wrap:anywhere;min-width:0">${escapeHtml(agendamento.petObservacao)}</div></div>` : ""}
                         ${agendamento.observacoes ? `<div class="agendamento-observacao" style="color:#c12b2b;font-size:12px;margin-top:4px;display:flex;align-items:flex-start;gap:6px;"><i class="fas fa-sticky-note" style="font-size:12px;line-height:1;opacity:0.9;margin-top:2px;flex-shrink:0"></i><div style="line-height:1.4;word-break:break-word;overflow-wrap:anywhere;min-width:0">${escapeHtml(agendamento.observacoes)}</div></div>` : ""}
                     </div>
@@ -967,7 +967,7 @@ class AgendamentosManager {
                                 <strong>${agendamento.petNome}${window.taxidogIcone?.(agendamento) || ""}</strong><br>
                                 <small>${agendamento.clienteNome}</small>
                             </div>
-                            <div class="agendamento-detalhes">${agendamento.servico}
+                            <div class="agendamento-detalhes">${escapeHtml(agendamento.servico || '')}${Array.isArray(agendamento.servicos) && agendamento.servicos.some(s=>s?.meta?.pacoteContrato) ? '<span class="pp-agenda-label">Cliente de plano</span>' : ''}
                                 ${agendamento.petObservacao ? `<div class="agendamento-pet-observacao" style="color:#c12b2b;font-size:12px;margin-top:4px;display:flex;align-items:flex-start;gap:6px;"><i class="fas fa-paw" style="font-size:12px;line-height:1;opacity:0.9;margin-top:2px;flex-shrink:0"></i><div style="line-height:1.4;word-break:break-word;overflow-wrap:anywhere;min-width:0">${escapeHtml(agendamento.petObservacao)}</div></div>` : ""}
                                 ${agendamento.observacoes ? `<div class="agendamento-observacao" style="color:#c12b2b;font-size:12px;margin-top:4px;display:flex;align-items:flex-start;gap:6px;"><i class="fas fa-sticky-note" style="font-size:12px;line-height:1;opacity:0.9;margin-top:2px;flex-shrink:0"></i><div style="line-height:1.4;word-break:break-word;overflow-wrap:anywhere;min-width:0">${escapeHtml(agendamento.observacoes)}</div></div>` : ""}
                             </div>

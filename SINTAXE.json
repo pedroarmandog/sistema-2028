@@ -1,92 +1,142 @@
 [
   {
-    "arquivo": "backend/controllers/acessosController.js",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/app.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "backend/controllers/usuarioController.js",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/controllers/posicaoCaixaController.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "backend/ecommerce/index.js",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/planosPacotes/agendaGuarda.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "backend/middleware/authUser.js",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/planosPacotes/financeiro.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "backend/routes/usuarioRoutes.js",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/planosPacotes/index.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "backend/services/autenticacao/cookie.js",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/planosPacotes/mensagens.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "frontend/api/api-client.js",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/planosPacotes/modelos.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "frontend/components/fetch-ratelimiter.js",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/planosPacotes/pdf.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "frontend/dashboard.js",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/planosPacotes/rotas.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "frontend/mobile/app.js",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/planosPacotes/servico.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "frontend/mobile/service-worker.js",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/planosPacotes/validacao.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "frontend/mobile/services/api.js",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/routes/agendamentoRoutes.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "frontend/mobile/services/auth.js",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/routes/contaReceberRoutes.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "tests/autenticacao/cookie.test.cjs",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/routes/painelFinanceiroRoutes.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "tests/autenticacao/frontend.test.cjs",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/routes/vendaRoutes.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "tests/autenticacao/http.test.cjs",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/scripts/preparar-planos-pacotes.js",
+    "sintaxe": "OK"
   },
   {
-    "arquivo": "tests/multiempresa/ampliado.test.cjs",
-    "ok": true,
-    "erro": ""
+    "arquivo": "backend/services/clientePortal/agenda.js",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "backend/services/whatsappQueue.js",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "frontend/agendamentos-novo.js",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "frontend/components/feature-flags.js",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "frontend/components/planos-pacotes/admin.js",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "frontend/components/planos-pacotes/atendimento.js",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "frontend/components/planos-pacotes/gestor.js",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "frontend/components/planos-pacotes/integracoes.js",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "frontend/components/planos-pacotes/ui.js",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "frontend/configuracoes/permissoes.js",
+    "sintaxe": "OK"
   },
   {
     "arquivo": "tests/multiempresa/fixture.cjs",
-    "ok": true,
-    "erro": ""
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "tests/multiempresa/sqlite.cjs",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "tests/pdf-logo-empresa.test.js",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "tests/planos-pacotes/fila.test.cjs",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "tests/planos-pacotes/fixture.cjs",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "tests/planos-pacotes/frontend.test.cjs",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "tests/planos-pacotes/http.test.cjs",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "tests/planos-pacotes/invariantes.test.cjs",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "tests/planos-pacotes/pdf-mensagens.test.cjs",
+    "sintaxe": "OK"
   }
 ]

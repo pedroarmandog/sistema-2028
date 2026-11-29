@@ -1,30 +1,42 @@
-# Arquivos completos do pacote v2
+# Arquivos completos
 
-- `backend/controllers/acessosController.js`
-- `backend/controllers/dashboardController.js`
-- `backend/controllers/usuarioController.js`
-- `backend/ecommerce/index.js`
-- `backend/middleware/authUser.js`
-- `backend/routes/usuarioRoutes.js`
-- `backend/scripts/diagnosticar-periodicos.js`
-- `backend/services/autenticacao/cookie.js`
-- `backend/services/multiempresa/contexto.js`
-- `backend/services/multiempresa/usuarios.js`
-- `backend/services/preferenciasEventos.js`
-- `frontend/api/api-client.js`
-- `frontend/components/fetch-ratelimiter.js`
-- `frontend/dashboard.js`
-- `frontend/mobile/app.js`
-- `frontend/mobile/service-worker.js`
-- `frontend/mobile/services/api.js`
-- `frontend/mobile/services/auth.js`
-- `tests/autenticacao/cookie.test.cjs`
-- `tests/autenticacao/frontend.test.cjs`
-- `tests/autenticacao/http.test.cjs`
-- `tests/helpers/sqlite-caixa.js`
-- `tests/multiempresa/ampliado.test.cjs`
-- `tests/multiempresa/fixture.cjs`
-- `tests/multiempresa/sqlite.cjs`
-- `tests/perfil-dashboard/cabecalho.test.cjs`
-- `tests/perfil-dashboard/http.test.cjs`
-- `tests/perfil-dashboard/periodicos.test.cjs`
+- **alterado** — `backend/app.js`
+- **alterado** — `backend/controllers/posicaoCaixaController.js`
+- **novo** — `backend/planosPacotes/agendaGuarda.js`
+- **novo** — `backend/planosPacotes/financeiro.js`
+- **novo** — `backend/planosPacotes/index.js`
+- **novo** — `backend/planosPacotes/mensagens.js`
+- **novo** — `backend/planosPacotes/modelos.js`
+- **novo** — `backend/planosPacotes/pdf.js`
+- **novo** — `backend/planosPacotes/rotas.js`
+- **novo** — `backend/planosPacotes/servico.js`
+- **novo** — `backend/planosPacotes/validacao.js`
+- **alterado** — `backend/routes/agendamentoRoutes.js`
+- **alterado** — `backend/routes/contaReceberRoutes.js`
+- **alterado** — `backend/routes/painelFinanceiroRoutes.js`
+- **alterado** — `backend/routes/vendaRoutes.js`
+- **novo** — `backend/scripts/preparar-planos-pacotes.js`
+- **alterado** — `backend/services/clientePortal/agenda.js`
+- **alterado** — `backend/services/whatsappQueue.js`
+- **alterado** — `frontend/agendamentos-novo.js`
+- **novo** — `frontend/atendimento/planos-pacotes.html`
+- **alterado** — `frontend/components/feature-flags.js`
+- **alterado** — `frontend/components/menu.html`
+- **novo** — `frontend/components/planos-pacotes/admin.js`
+- **novo** — `frontend/components/planos-pacotes/atendimento.js`
+- **novo** — `frontend/components/planos-pacotes/estilos.css`
+- **novo** — `frontend/components/planos-pacotes/gestor.js`
+- **novo** — `frontend/components/planos-pacotes/integracoes.js`
+- **novo** — `frontend/components/planos-pacotes/ui.js`
+- **alterado** — `frontend/configuracoes/permissoes.html`
+- **alterado** — `frontend/configuracoes/permissoes.js`
+- **alterado** — `frontend/painel-admin/admin-dashboard.html`
+- **dependência de testes** — `tests/multiempresa/fixture.cjs`
+- **dependência de testes** — `tests/multiempresa/sqlite.cjs`
+- **alterado** — `tests/pdf-logo-empresa.test.js`
+- **novo** — `tests/planos-pacotes/fila.test.cjs`
+- **novo** — `tests/planos-pacotes/fixture.cjs`
+- **novo** — `tests/planos-pacotes/frontend.test.cjs`
+- **novo** — `tests/planos-pacotes/http.test.cjs`
+- **novo** — `tests/planos-pacotes/invariantes.test.cjs`
+- **novo** — `tests/planos-pacotes/pdf-mensagens.test.cjs`

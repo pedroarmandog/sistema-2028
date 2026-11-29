@@ -1,26 +1,202 @@
 [
   {
-    "arquivo": "backend/services/multiempresa/migracao.js",
-    "sha256": "99f2fb065417f462419613310482e212b5263e7e4301a0e6d78eb4bcc82dfc86"
+    "arquivo": "backend/app.js",
+    "tipo": "alterado",
+    "sha256": "5da2c64c4e16edcf125029ac58765fa3b5cad0221310c0de2fe4770c43aaf2ee"
   },
   {
-    "arquivo": "backend/scripts/preparar-seguranca-multiempresa.js",
-    "sha256": "b295f8cbbc7b92dfb46f38db47344509077b9f21b479601897be487db333d7f1"
+    "arquivo": "backend/controllers/posicaoCaixaController.js",
+    "tipo": "alterado",
+    "sha256": "803d299f04e51e74b6a2b6437f2e3f1df1b75d0bdbbf1149423b04551e4983f6"
   },
   {
-    "arquivo": "backend/models/CategoriaFinanceira.js",
-    "sha256": "dfd13c222ad00176a100c1c63182fe2dd932a6b5c9e1ea294dc208d75a47d785"
+    "arquivo": "backend/planosPacotes/agendaGuarda.js",
+    "tipo": "novo",
+    "sha256": "6b206c160a8effbcbb6c2dafdd7dca591fa7a6061dd6235a31f8140eb8fb9b31"
   },
   {
-    "arquivo": "tests/multiempresa/migracao-exportacoes.test.cjs",
-    "sha256": "083719bce0fb6f6f9af17429cd1ab4e8b7ac841a4ce0a1d12625c9fdb1dd1e64"
+    "arquivo": "backend/planosPacotes/financeiro.js",
+    "tipo": "novo",
+    "sha256": "5e5c5a3f2676f7d2be694221064850a5bf35b21060549ce9ad0e00f3d8352f75"
+  },
+  {
+    "arquivo": "backend/planosPacotes/index.js",
+    "tipo": "novo",
+    "sha256": "60801f61b0d1c7a6d28504786fe575b4a7552855e02cf14d10ca851d45c0080d"
+  },
+  {
+    "arquivo": "backend/planosPacotes/mensagens.js",
+    "tipo": "novo",
+    "sha256": "01320e94d80c559691f4e3e7b8770f747d277030e2b5e83358b0a5d9328372ac"
+  },
+  {
+    "arquivo": "backend/planosPacotes/modelos.js",
+    "tipo": "novo",
+    "sha256": "68c59d4bba0e6b26c1a28861f5c025bd0f6e1d6649d7b3eb8cdd5110de28eee3"
+  },
+  {
+    "arquivo": "backend/planosPacotes/pdf.js",
+    "tipo": "novo",
+    "sha256": "aa03dddbd9ecc45b3a4234a9d153933d5cbe35dfdc3308af30ecc69a89ae8c02"
+  },
+  {
+    "arquivo": "backend/planosPacotes/rotas.js",
+    "tipo": "novo",
+    "sha256": "36f04c974d671767cad5ba413f0bcc0c6402f1b0669f36782da25baa42021f1a"
+  },
+  {
+    "arquivo": "backend/planosPacotes/servico.js",
+    "tipo": "novo",
+    "sha256": "e3d1173c3b7a8a86ce1d221dbae2729f12f619069035b3fb7b52bebc6117d4e0"
+  },
+  {
+    "arquivo": "backend/planosPacotes/validacao.js",
+    "tipo": "novo",
+    "sha256": "1bc7eaf21521bdd2a7b8b740529b2509303d1d6d44fa01584d42db000612bddf"
+  },
+  {
+    "arquivo": "backend/routes/agendamentoRoutes.js",
+    "tipo": "alterado",
+    "sha256": "797eb66e0fbf23aedfd9463cd96d1d28f1e351ab4819d1e3c82c26c91ff3cdfd"
+  },
+  {
+    "arquivo": "backend/routes/contaReceberRoutes.js",
+    "tipo": "alterado",
+    "sha256": "f14c0d394a4781914bbd3db50d9fd9495313756d4fcd8bf6d4cbc029f8ffa7e5"
+  },
+  {
+    "arquivo": "backend/routes/painelFinanceiroRoutes.js",
+    "tipo": "alterado",
+    "sha256": "9cba0a2e17f1df244e2fe3e4d76fe8de5f97f1d6bf6a20d5e7efe064c809d7f4"
+  },
+  {
+    "arquivo": "backend/routes/vendaRoutes.js",
+    "tipo": "alterado",
+    "sha256": "1de830d2f9dd2faad5f5077187778d1bc502174111ab8a0e56081b5f32a26847"
+  },
+  {
+    "arquivo": "backend/scripts/preparar-planos-pacotes.js",
+    "tipo": "novo",
+    "sha256": "557c7fb34160aaedd070572a232c4d8c2aaaffac93579d97a4fd88fdb3eaded3"
+  },
+  {
+    "arquivo": "backend/services/clientePortal/agenda.js",
+    "tipo": "alterado",
+    "sha256": "92a05a9644df496af2a0cd84ae39ba842ca726827dae5f2b78c57b8f97100dce"
+  },
+  {
+    "arquivo": "backend/services/whatsappQueue.js",
+    "tipo": "alterado",
+    "sha256": "80028c44addd77e4525733bce2e3e1568c40b88c7ce1442a88b5cf9300c9e69a"
+  },
+  {
+    "arquivo": "frontend/agendamentos-novo.js",
+    "tipo": "alterado",
+    "sha256": "d302eb5295faf763b58a044f8fad4338bdd57d5709f63e3ca0bd982d1e9392d6"
+  },
+  {
+    "arquivo": "frontend/atendimento/planos-pacotes.html",
+    "tipo": "novo",
+    "sha256": "defa64d14add6ac2b231cb153ec6ad7d708ea8ee58b171045c4a30ae18c7d293"
+  },
+  {
+    "arquivo": "frontend/components/feature-flags.js",
+    "tipo": "alterado",
+    "sha256": "27d99f5fbaa0c443409fe3990b62b2d73d0119cc4000bbd659a7044faa2779a5"
+  },
+  {
+    "arquivo": "frontend/components/menu.html",
+    "tipo": "alterado",
+    "sha256": "087aba56ebd0940e907ea8d4c56bb28d705516b9696dd2fd5fc13ae77f000445"
+  },
+  {
+    "arquivo": "frontend/components/planos-pacotes/admin.js",
+    "tipo": "novo",
+    "sha256": "218c67f52a97b5aab816f78530c6c8fc7e8a2c7f3a245e1c3042ad4ebeb72b29"
+  },
+  {
+    "arquivo": "frontend/components/planos-pacotes/atendimento.js",
+    "tipo": "novo",
+    "sha256": "43e92596a69568cb47e352273add386aaaf208cf15e9f3c54344876754b4528a"
+  },
+  {
+    "arquivo": "frontend/components/planos-pacotes/estilos.css",
+    "tipo": "novo",
+    "sha256": "e4fed20e1808662166471ae3b89a11f9fd63853490ed6b2f2a0af483b81b47b8"
+  },
+  {
+    "arquivo": "frontend/components/planos-pacotes/gestor.js",
+    "tipo": "novo",
+    "sha256": "756c9e37a939f3cea0977b73630ffffdba6d520bcc800c4080ff0fa0ed944641"
+  },
+  {
+    "arquivo": "frontend/components/planos-pacotes/integracoes.js",
+    "tipo": "novo",
+    "sha256": "b7fbe97845c8adc6163af4a1fe6f69d2dfd9d5766c81a0879bd840e79be2e4e7"
+  },
+  {
+    "arquivo": "frontend/components/planos-pacotes/ui.js",
+    "tipo": "novo",
+    "sha256": "5095eb7ad7d1722c3a5289c8cb2054f025152350c5b88f03af0790723445ebeb"
+  },
+  {
+    "arquivo": "frontend/configuracoes/permissoes.html",
+    "tipo": "alterado",
+    "sha256": "f0f050f4ea3a93c4c9f66b8fd4af114a9fdb32f6759e67a15535e201056445ba"
+  },
+  {
+    "arquivo": "frontend/configuracoes/permissoes.js",
+    "tipo": "alterado",
+    "sha256": "d41d5863f38358bf8d0f19b09181064611bc1e8dced6e5fffecd2049951fc008"
+  },
+  {
+    "arquivo": "frontend/painel-admin/admin-dashboard.html",
+    "tipo": "alterado",
+    "sha256": "a5ec6efb2ab6b461bc2c22ba324dc2719b8390edada63f8ee3f24a3a9acb7d03"
   },
   {
     "arquivo": "tests/multiempresa/fixture.cjs",
+    "tipo": "dependência de testes",
     "sha256": "0386cbdbd1b5237d6b0713772245e92d0a853f83a90db8402c746534d03c5ca3"
   },
   {
     "arquivo": "tests/multiempresa/sqlite.cjs",
+    "tipo": "dependência de testes",
     "sha256": "6900da46cc3e57d02eb1f29a45aa05b3c24544d730fff176e63a00fba6825b50"
+  },
+  {
+    "arquivo": "tests/pdf-logo-empresa.test.js",
+    "tipo": "alterado",
+    "sha256": "bec9614e1c2f80766580f7e24f0c7132b9cc869af4aa8e8bbad38fe5e7a9777c"
+  },
+  {
+    "arquivo": "tests/planos-pacotes/fila.test.cjs",
+    "tipo": "novo",
+    "sha256": "6dbc6c312f8ce6421d338e7eee8d0006ad2d4d94a29bd9a7bd445feddbe4bb4f"
+  },
+  {
+    "arquivo": "tests/planos-pacotes/fixture.cjs",
+    "tipo": "novo",
+    "sha256": "2f769509440fac93ac29638198b83cec9e4b0fb1b08fe0470e537039d221ebe8"
+  },
+  {
+    "arquivo": "tests/planos-pacotes/frontend.test.cjs",
+    "tipo": "novo",
+    "sha256": "cbbc414a30b188766585216c9edb39672d0a48ad5d1636a6d403b48e1e5adb03"
+  },
+  {
+    "arquivo": "tests/planos-pacotes/http.test.cjs",
+    "tipo": "novo",
+    "sha256": "a51cca9863ec24aa4285520b589b0641a26e87584c0248e421f33183c66e6e65"
+  },
+  {
+    "arquivo": "tests/planos-pacotes/invariantes.test.cjs",
+    "tipo": "novo",
+    "sha256": "dbb9a2229c651ab08af4043f6676605eaace085f0de43f23e98a8c764c1eca19"
+  },
+  {
+    "arquivo": "tests/planos-pacotes/pdf-mensagens.test.cjs",
+    "tipo": "novo",
+    "sha256": "cd65b898d462b72332f0aa86b8030f3097ad664eeae8b09e9f60d1cb3ae2a33b"
   }
 ]

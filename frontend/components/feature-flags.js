@@ -130,3 +130,6 @@
   aplicar();
   document.addEventListener("DOMContentLoaded", () => aplicar());
 })();
+
+// Integração complementar: navegação e histórico dos planos, somente nas páginas do ERP.
+(function(){function iniciar(){if(!document.querySelector('.sidebar')||location.pathname.includes('/painel-admin/'))return;const s=document.createElement('script');s.src='/components/planos-pacotes/integracoes.js?v=1';document.head.append(s);}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',iniciar,{once:true});else iniciar();})();

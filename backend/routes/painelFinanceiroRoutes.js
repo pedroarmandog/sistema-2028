@@ -136,7 +136,7 @@ async function somaEntradas(inicio, fim, empresaId) {
       },
     }),
   ]);
-  return toNum(vendas) + toNum(agendamentos) + toNum(movimentos);
+  return toNum(vendas) + toNum(agendamentos) + toNum(movimentos) + await require('../planosPacotes/financeiro').ajustarEntradas(empresaId,inicio,fim);
 }
 
 /**
@@ -241,7 +241,7 @@ router.get("/resumo", async (req, res) => {
     const [recHoje, recSemana, recProxSem, recMes, recProxMes, recAtrasado] =
       await Promise.all([
         // Hoje - usa range com offset -03:00
-        Venda.findAll({
+        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
           where: {
             ...eW,
             data: { [Op.gte]: hojeStartStr, [Op.lt]: hojeNextStr },
@@ -250,7 +250,7 @@ router.get("/resumo", async (req, res) => {
           attributes: ["totais", "totalPago"],
         }),
         // Esta semana
-        Venda.findAll({
+        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
           where: {
             ...eW,
             data: { [Op.between]: [semana.inicio, semana.fim] },
@@ -259,7 +259,7 @@ router.get("/resumo", async (req, res) => {
           attributes: ["totais", "totalPago"],
         }),
         // Próxima semana
-        Venda.findAll({
+        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
           where: {
             ...eW,
             data: { [Op.between]: [proxSemIni, proxSemFim] },
@@ -268,7 +268,7 @@ router.get("/resumo", async (req, res) => {
           attributes: ["totais", "totalPago"],
         }),
         // Este mês
-        Venda.findAll({
+        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
           where: {
             ...eW,
             data: { [Op.between]: [mesMesIni, mesMesFim] },
@@ -277,7 +277,7 @@ router.get("/resumo", async (req, res) => {
           attributes: ["totais", "totalPago"],
         }),
         // Próximo mês
-        Venda.findAll({
+        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
           where: {
             ...eW,
             data: { [Op.between]: [proxMesIni, proxMesFim] },
@@ -286,7 +286,7 @@ router.get("/resumo", async (req, res) => {
           attributes: ["totais", "totalPago"],
         }),
         // Atrasadas (anteriores a hoje)
-        Venda.findAll({
+        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
           where: {
             ...eW,
             data: { [Op.lt]: hojeStartStr },
@@ -360,7 +360,7 @@ router.get("/resumo", async (req, res) => {
       const [crHoje, crSem, crProxSem, crMes, crProxMes, crAtr] =
         await Promise.all([
           // Hoje - usa data pura (DATEONLY)
-          ContaReceber.findAll({
+          require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
             where: {
               ...empresaWhere,
               status: statusPend,
@@ -369,7 +369,7 @@ router.get("/resumo", async (req, res) => {
             attributes: ["valor", "valorPago"],
           }),
           // Esta semana
-          ContaReceber.findAll({
+          require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
             where: {
               ...empresaWhere,
               status: statusPend,
@@ -383,7 +383,7 @@ router.get("/resumo", async (req, res) => {
             attributes: ["valor", "valorPago"],
           }),
           // Próxima semana
-          ContaReceber.findAll({
+          require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
             where: {
               ...empresaWhere,
               status: statusPend,
@@ -397,7 +397,7 @@ router.get("/resumo", async (req, res) => {
             attributes: ["valor", "valorPago"],
           }),
           // Este mês
-          ContaReceber.findAll({
+          require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
             where: {
               ...empresaWhere,
               status: statusPend,
@@ -411,7 +411,7 @@ router.get("/resumo", async (req, res) => {
             attributes: ["valor", "valorPago"],
           }),
           // Próximo mês
-          ContaReceber.findAll({
+          require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
             where: {
               ...empresaWhere,
               status: statusPend,
@@ -425,7 +425,7 @@ router.get("/resumo", async (req, res) => {
             attributes: ["valor", "valorPago"],
           }),
           // Atrasadas
-          ContaReceber.findAll({
+          require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
             where: {
               ...empresaWhere,
               status: statusPend,
@@ -514,7 +514,7 @@ router.get("/calendario", async (req, res) => {
     const [vendasDia, agendDia, movEntDia, comprasDia, movSaiDia] =
       await Promise.all([
         // Vendas pagas por dia
-        Venda.findAll({
+        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
           attributes: [
             [fn("DATE", col("data")), "dia"],
             [fn("SUM", col("totalPago")), "total"],
@@ -587,7 +587,7 @@ router.get("/calendario", async (req, res) => {
         return m;
       }, {});
 
-    const idxVendas = idx(vendasDia);
+    const idxVendas = idx(await require('../planosPacotes/financeiro').ajustarSerie(empresaId,vendasDia));
     const idxAgend = idx(agendDia);
     const idxMovEnt = idx(movEntDia);
     const idxCompras = idx(comprasDia);
@@ -671,7 +671,7 @@ router.get("/grafico", async (req, res) => {
       crPagoDia,
       crPendVenc,
     ] = await Promise.all([
-      Venda.findAll({
+      require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
         attributes: [
           [fn("DATE", col("data")), "dia"],
           [fn("SUM", col("totalPago")), "total"],
@@ -731,7 +731,7 @@ router.get("/grafico", async (req, res) => {
         raw: true,
       }),
       // A receber (vendas pendentes/parciais) por dia
-      Venda.findAll({
+      require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
         attributes: [
           [fn("DATE", col("data")), "dia"],
           [fn("SUM", col("totalPago")), "total"],
@@ -753,7 +753,7 @@ router.get("/grafico", async (req, res) => {
           tipo: "pendentes",
         }),
       // ContaReceber pagas por dataPagamento (saldo real)
-      ContaReceber.findAll({
+      require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
         attributes: [
           [fn("DATE", col("dataPagamento")), "dia"],
           [fn("SUM", col("valorPago")), "total"],
@@ -767,7 +767,7 @@ router.get("/grafico", async (req, res) => {
         raw: true,
       }),
       // ContaReceber pendentes/parciais por dataVencimento (a receber)
-      ContaReceber.findAll({
+      require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
         attributes: [
           [fn("DATE", col("dataVencimento")), "dia"],
           [fn("SUM", col("valor")), "total"],
@@ -789,7 +789,7 @@ router.get("/grafico", async (req, res) => {
         return m;
       }, {});
 
-    const iV = idx(vendasDia),
+    const iV = idx(await require('../planosPacotes/financeiro').ajustarSerie(empresaId,vendasDia)),
       iA = idx(agendDia),
       iME = idx(movEntDia);
     const iC = idx(comprasDia),
@@ -940,7 +940,7 @@ router.get("/fluxo-caixa", async (req, res) => {
     const [vendasDia, agendDia, movEntDia, comprasDia, movSaiDia] =
       await Promise.all([
         // Receitas Operacionais: vendas pagas
-        Venda.findAll({
+        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
           attributes: [
             [fn("DATE", col("data")), "dia"],
             [fn("SUM", col("totalPago")), "total"],
@@ -1027,7 +1027,7 @@ router.get("/fluxo-caixa", async (req, res) => {
         return m;
       }, {});
 
-    const iV = idx(vendasDia),
+    const iV = idx(await require('../planosPacotes/financeiro').ajustarSerie(empresaId,vendasDia)),
       iA = idx(agendDia),
       iME = idx(movEntDia);
     const iC = idx(comprasDia),
@@ -1194,7 +1194,7 @@ router.get("/pagamentos-recebimentos", async (req, res) => {
       movSaiDia,
     ] = await Promise.all([
       // Recebimentos – vendas pagas/parciais
-      Venda.findAll({
+      require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
         attributes: [
           [fn("DATE", col("data")), "dia"],
           [fn("SUM", col("totalPago")), "total"],
@@ -1236,7 +1236,7 @@ router.get("/pagamentos-recebimentos", async (req, res) => {
         raw: true,
       }),
       // Recebimentos – contas_receber PENDENTES/PARCIAIS por dataVencimento
-      ContaReceber.findAll({
+      require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
         attributes: [
           [fn("DATE", col("dataVencimento")), "dia"],
           [fn("SUM", col("valor")), "total"],
@@ -1250,7 +1250,7 @@ router.get("/pagamentos-recebimentos", async (req, res) => {
         raw: true,
       }),
       // Recebimentos – contas_receber PAGAS por dataPagamento
-      ContaReceber.findAll({
+      require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
         attributes: [
           [fn("DATE", col("dataPagamento")), "dia"],
           [fn("SUM", col("valorPago")), "total"],
@@ -1302,7 +1302,7 @@ router.get("/pagamentos-recebimentos", async (req, res) => {
         return m;
       }, {});
 
-    const iV = idx(vendasDia);
+    const iV = idx(await require('../planosPacotes/financeiro').ajustarSerie(empresaId,vendasDia));
     const iA = idx(agendDia);
     const iME = idx(movEntDia);
     const iCRp = idx(crPendVenc);

@@ -9,6 +9,7 @@ const { authUser } = require("../middleware/authUser");
 
 // Aplicar auth em todas as rotas de venda
 router.use(authUser);
+router.use(require('../planosPacotes/financeiro').interceptar('venda'));
 router.use('/preferencias/layout-caixa', require('../services/layoutCaixa').criarRouter({
   db: require('../models/Cliente').sequelize,
   autorizar: require('../middleware/exigePermissao').exigePermissao('atendimento.vendas'),
@@ -23,7 +24,8 @@ router.get("/:id/comprovante", async (req, res) => {
     const identidade = await carregarIdentidade(req, { empresaId: venda.empresa_id });
     let cliente = null;
     if (venda.clienteId) cliente = await Cliente.findOne({ where: { id: venda.clienteId, empresa_id: req.user.empresaId } }).catch(() => null);
-    const bytes = await require('../services/comprovanteVendaPDF').gerarComprovanteVenda({ venda, empresa: identidade.empresa, logoBuffer: identidade.logoBuffer, cliente });
+    const vendaDocumento = await require('../services/codigosComerciais/servico').paraModel(Venda).documento(req.user.empresaId, venda);
+    const bytes = await require('../services/comprovanteVendaPDF').gerarComprovanteVenda({ venda: vendaDocumento, empresa: identidade.empresa, logoBuffer: identidade.logoBuffer, cliente });
     res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename=comprovante-venda-${id}.pdf`, 'Cache-Control': 'no-store' });
     res.send(bytes);
   } catch (error) {

@@ -202,6 +202,7 @@ test("rotas reais de comprovante e faturamento incorporam logo da empresa e reje
             return r;
           },
         };
+      if (p.startsWith('../planosPacotes/')) return require(require('node:path').resolve(__dirname,'../backend',p.slice(3)));
       if (p === "../models") return models;
       if (p === "../models/Venda") return { Venda };
       if (p === "../models/Produto") return models.Produto;
@@ -209,6 +210,7 @@ test("rotas reais de comprovante e faturamento incorporam logo da empresa e reje
         return { Cliente: models.Cliente, sequelize: {} };
       if (p === "../models/Agendamento") return { Agendamento: {} };
       if (p === "../models/Pet") return {};
+      if (p === "../services/codigosComerciais/servico") return require("../backend/services/codigosComerciais/servico");
       if (p === "../middleware/authUser") return { authUser };
       if (p === "../middleware/exigePermissao")
         return { exigePermissao: () => (req, res, next) => next() };
