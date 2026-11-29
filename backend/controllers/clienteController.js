@@ -201,9 +201,15 @@ exports.getAllClientes = async (req, res) => {
         "cpf",
         "id",
       ]) || {};
-    whereClause = await require("../services/codigosComerciais/servico")
-      .paraModel(Cliente)
-      .busca(whereClause, "clientes", req.user.empresaId, search);
+    // A consulta básica não depende da instalação/versão do código de exibição.
+    // O filtro da empresa continua obrigatório, também após ampliar a pesquisa.
+    whereClause = await require("../services/buscaItens").ampliarBuscaComercial(
+      Cliente,
+      whereClause,
+      req.user.empresaId,
+      search,
+      "clientes",
+    );
 
     // Filtro obrigatório por empresa
     if (req.user?.empresaId) {

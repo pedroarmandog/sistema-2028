@@ -176,6 +176,10 @@ exports.createPet = async (req, res) => {
 
 exports.getAllPets = async (req, res) => {
   try {
+    if (!req.user?.empresaId)
+      return res
+        .status(403)
+        .json({ success: false, message: "Empresa não identificada" });
     console.log("📋 Buscando todos os pets...");
 
     const { cliente_id, search } = req.query;
@@ -198,14 +202,18 @@ exports.getAllPets = async (req, res) => {
     }
 
     if (search) {
-      const idsComerciais =
-        await require("../services/codigosComerciais/servico")
-          .paraModel(Pet)
-          .ids("pets", req.user?.empresaId, search);
-      if (idsComerciais.length)
-        whereClause[require("sequelize").Op.or].push({
-          id: { [require("sequelize").Op.in]: idsComerciais },
-        });
+      const { Op } = require("sequelize");
+      // Ampliar apenas o predicado textual: preservar cliente_id e empresa_id
+      // fora do OR, inclusive quando o código comercial encontra um registro.
+      const expanded =
+        await require("../services/buscaItens").ampliarBuscaComercial(
+          Pet,
+          { [Op.or]: whereClause[Op.or] },
+          req.user.empresaId,
+          search,
+          "pets",
+        );
+      Object.assign(whereClause, expanded);
     }
 
     // Filtro obrigatório por empresa

@@ -6,7 +6,7 @@ const fs = require("node:fs"),
   express = require("express"),
   jwt = require("jsonwebtoken"),
   { Sequelize, DataTypes: D } = require("sequelize");
-async function fixture(t, { sessoesReais = false } = {}) {
+async function fixture(t, { sessoesReais = false, modulosAusentes = [] } = {}) {
   const root = path.resolve(__dirname, "../.."),
     db = new Sequelize({
       dialect: "sqlite",
@@ -44,6 +44,15 @@ async function fixture(t, { sessoesReais = false } = {}) {
       if (name.startsWith(".") || path.isAbsolute(name)) {
         let target = path.resolve(path.dirname(file), name),
           key = target.replace(/\.js$/, "");
+        if (
+          modulosAusentes.includes(
+            path.relative(root, key).split(path.sep).join("/"),
+          )
+        ) {
+          throw Object.assign(Error("Cannot find module '" + name + "'"), {
+            code: "MODULE_NOT_FOUND",
+          });
+        }
         if (key === path.join(root, "backend/models")) return ERP;
         if (key === path.join(root, "backend/models/Cliente"))
           return { sequelize: db, Cliente: ERP.Cliente };
@@ -109,6 +118,8 @@ async function fixture(t, { sessoesReais = false } = {}) {
         URLSearchParams,
         setTimeout,
         clearTimeout,
+        setImmediate,
+        clearImmediate,
         setInterval: () => 0,
         clearInterval: () => {},
         fetch,
