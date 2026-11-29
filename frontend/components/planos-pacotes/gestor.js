@@ -240,6 +240,7 @@
     return [
       ["nenhuma", "Sem recorrência"],
       ["semanal", "Semanal"],
+      ["diario", "Diário (todos os dias)"],
       ["quinzenal", "Quinzenal"],
       ["mensal", "Mensal"],
       ["dias", "A cada N dias"],
@@ -273,7 +274,25 @@
         },
       };
     const avisoPrevia = E("div", null, { class: "pp-schedule" });
-    let preview = false;
+    let preview = false,
+      baseRecorrencia = b.inicio,
+      revisao = 0;
+    function invalidar() {
+      revisao++;
+      preview = false;
+      avisoPrevia.replaceChildren();
+    }
+    const diasSemana = [
+      "Domingo",
+      "Segunda-feira",
+      "Terça-feira",
+      "Quarta-feira",
+      "Quinta-feira",
+      "Sexta-feira",
+      "Sábado",
+    ];
+    const weekday = () =>
+      new Date((b.recorrencia.inicio || b.inicio) + "T12:00:00Z").getUTCDay();
     function plano() {
       return planos.find((p) => p.id === b.planoId);
     }
@@ -282,8 +301,11 @@
       if (!p) return;
       b.valor = p.valor;
       const dt = new Date(b.inicio + "T12:00:00Z");
+      if (!Number.isFinite(dt.getTime())) return;
       dt.setUTCDate(dt.getUTCDate() + p.validade - 1);
       b.fim = dt.toISOString().slice(0, 10);
+      b.recorrencia.inicio = b.inicio;
+      baseRecorrencia = b.inicio;
       b.recorrencia.servicoId = p.dados.itens[0]?.servicoId || "";
       b.recorrencia.quantidade = p.dados.itens[0]?.quantidade || 1;
     }
@@ -317,7 +339,7 @@
               (p) => {
                 b.petId = p?.id || "";
                 b.petNome = p?.nome || "";
-                preview = false;
+                invalidar();
               },
               () =>
                 b.clienteId ? "&clienteId=" + b.clienteId : "&clienteId=-1",
@@ -332,8 +354,9 @@
               (c) => {
                 b.clienteId = c?.id || "";
                 b.clienteNome = c?.nome || "";
-                preview = false;
+                invalidar();
                 b.petId = "";
+                b.petNome = "";
                 petBox.replaceChildren(
                   busca(
                     "Pesquisar pet deste cliente",
@@ -341,7 +364,7 @@
                     (p) => {
                       b.petId = p?.id || "";
                       b.petNome = p?.nome || "";
-                      preview = false;
+                      invalidar();
                     },
                     () =>
                       b.clienteId
@@ -374,7 +397,7 @@
             (v) => {
               b.planoId = v;
               detalhesPlano();
-              preview = false;
+              invalidar();
               render();
             },
             {
@@ -387,7 +410,7 @@
             (v) => {
               b.inicio = v;
               detalhesPlano();
-              preview = false;
+              invalidar();
               render();
             },
             { tipo: "date" },
@@ -397,7 +420,8 @@
             b.fim,
             (v) => {
               b.fim = v;
-              preview = false;
+              invalidar();
+              render();
             },
             { tipo: "date" },
           ),
@@ -422,7 +446,7 @@
           b.recorrencia.tipo,
           (v) => {
             b.recorrencia.tipo = v;
-            preview = false;
+            invalidar();
             render();
           },
           { opcoes: frequencias() },
@@ -436,7 +460,7 @@
               b.recorrencia.servicoId,
               (v) => {
                 b.recorrencia.servicoId = v;
-                preview = false;
+                invalidar();
               },
               {
                 opcoes: (plano()?.dados.itens || []).map((x) => [
@@ -450,7 +474,7 @@
               b.recorrencia.hora,
               (v) => {
                 b.recorrencia.hora = v;
-                preview = false;
+                invalidar();
               },
               { tipo: "time" },
             ),
@@ -459,14 +483,21 @@
               b.recorrencia.quantidade,
               (v) => {
                 b.recorrencia.quantidade = v;
-                preview = false;
+                invalidar();
               },
               { tipo: "number", min: 1 },
             ),
-            busca("Profissional (opcional)", "profissionais", (p) => {
-              b.recorrencia.profissionalId = p?.id || null;
-              preview = false;
-            }),
+            busca(
+              "Profissional (opcional)",
+              "profissionais",
+              (p) => {
+                b.recorrencia.profissionalId = p?.id || null;
+                b.recorrencia.profissionalNome = p?.nome || "";
+                invalidar();
+              },
+              () => "",
+              b.recorrencia.profissionalNome || "",
+            ),
           ),
         );
         if (b.recorrencia.tipo === "dias")
@@ -476,7 +507,7 @@
               b.recorrencia.intervalo,
               (v) => {
                 b.recorrencia.intervalo = v;
-                preview = false;
+                invalidar();
               },
               { tipo: "number", min: 1 },
             ),
@@ -500,28 +531,201 @@
                   b.recorrencia.dias = v
                     ? [...b.recorrencia.dias, n]
                     : b.recorrencia.dias.filter((x) => x !== n);
-                  preview = false;
+                  invalidar();
                 },
                 { tipo: "checkbox" },
               ),
             );
           form.append(dias);
         }
-        if (b.recorrencia.tipo === "personalizada")
-          form.append(
+        const r = b.recorrencia,
+          custom = r.tipo === "personalizada";
+        const agendaBox = card(
+          custom
+            ? "Escolha as datas no calendário"
+            : "Dias e datas dos atendimentos",
+          custom
+            ? "Clique nas datas desejadas. Cada data utiliza um serviço do saldo contratado."
+            : "Escolha a primeira data possível e a regra. Confira a prévia para validar todas as datas e a disponibilidade.",
+        );
+        const rules = grid();
+        let calendar;
+        const primeira = campo(
+          "Primeira data possível",
+          r.inicio || b.inicio,
+          (v) => {
+            r.inicio = v;
+            baseRecorrencia = v;
+            if (v && ["semanal", "quinzenal"].includes(r.tipo)) {
+              r.diaSemana = weekday();
+              const select = rules.querySelector("select");
+              if (select) select.value = r.diaSemana;
+            }
+            invalidar();
+            if (v) calendar?.atualizarSelecao([v]);
+          },
+          { tipo: "date" },
+        );
+        const dateInput = primeira.querySelector("input");
+        dateInput.min = b.inicio;
+        dateInput.max = b.fim;
+        if (!custom) rules.append(primeira);
+        if (["semanal", "quinzenal"].includes(r.tipo)) {
+          if (r.diaSemana == null) r.diaSemana = weekday();
+          rules.append(
             campo(
-              "Datas (AAAA-MM-DD, uma por linha)",
-              b.recorrencia.datas.join("\n"),
+              "Dia da semana",
+              r.diaSemana,
               (v) => {
-                b.recorrencia.datas = v
-                  .split(/[\n,]/)
-                  .map((x) => x.trim())
-                  .filter(Boolean);
-                preview = false;
+                r.diaSemana = Number(v);
+                const dt = new Date(
+                  (baseRecorrencia || b.inicio) + "T12:00:00Z",
+                );
+                dt.setUTCDate(
+                  dt.getUTCDate() + ((r.diaSemana - dt.getUTCDay() + 7) % 7),
+                );
+                r.inicio = dt.toISOString().slice(0, 10);
+                dateInput.value = r.inicio;
+                calendar?.atualizarSelecao([r.inicio]);
+                invalidar();
               },
-              { tipo: "textarea" },
+              { opcoes: diasSemana.map((name, i) => [i, name]) },
             ),
           );
+        }
+        if (r.tipo === "mensal") {
+          r.modoMensal ||= "dia";
+          rules.append(
+            campo(
+              "Repetir mensalmente por",
+              r.modoMensal,
+              (v) => {
+                r.modoMensal = v;
+                if (v === "semana") {
+                  r.diaSemana ??= weekday();
+                  r.ordemSemana ??= 1;
+                } else r.diaMes ??= Number((r.inicio || b.inicio).slice(8));
+                invalidar();
+                render();
+              },
+              {
+                opcoes: [
+                  ["dia", "Dia do mês"],
+                  ["semana", "Semana e dia da semana"],
+                ],
+              },
+            ),
+          );
+          if (r.modoMensal === "dia") {
+            r.diaMes ??= Number((r.inicio || b.inicio).slice(8));
+            rules.append(
+              campo(
+                "Dia do mês",
+                r.diaMes,
+                (v) => {
+                  r.diaMes = Number(v);
+                  invalidar();
+                },
+                { tipo: "number", min: 1 },
+              ),
+            );
+            agendaBox.append(
+              E(
+                "p",
+                "Se o mês não tiver o dia escolhido (por exemplo, dia 31), será usado o último dia desse mês.",
+                { class: "pp-muted" },
+              ),
+            );
+          } else {
+            r.diaSemana ??= weekday();
+            r.ordemSemana ??= 1;
+            rules.append(
+              campo(
+                "Semana do mês",
+                r.ordemSemana,
+                (v) => {
+                  r.ordemSemana = Number(v);
+                  invalidar();
+                },
+                {
+                  opcoes: [
+                    [1, "Primeira"],
+                    [2, "Segunda"],
+                    [3, "Terceira"],
+                    [4, "Quarta"],
+                    [-1, "Última"],
+                  ],
+                },
+              ),
+              campo(
+                "Dia da semana no mês",
+                r.diaSemana,
+                (v) => {
+                  r.diaSemana = Number(v);
+                  invalidar();
+                },
+                { opcoes: diasSemana.map((name, i) => [i, name]) },
+              ),
+            );
+          }
+        }
+        if (r.tipo === "diario")
+          agendaBox.append(
+            E(
+              "p",
+              "Um atendimento por dia, incluindo sábados e domingos, no horário informado, até completar as ocorrências. A prévia verifica conflitos e saldo.",
+              { class: "pp-muted" },
+            ),
+          );
+        calendar = U.calendario({
+          inicio: b.inicio,
+          fim: b.fim,
+          selecionadas: custom ? r.datas : [r.inicio || b.inicio],
+          multiplo: custom,
+          onchange: (dates) => {
+            if (custom) {
+              r.datas = dates;
+              r.quantidade = dates.length;
+              const q = [...form.querySelectorAll("label")]
+                .find(
+                  (l) => l.querySelector("span")?.textContent === "Ocorrências",
+                )
+                ?.querySelector("input");
+              if (q) q.value = dates.length;
+            } else {
+              r.inicio = dates[0];
+              baseRecorrencia = dates[0];
+              dateInput.value = r.inicio;
+              if (["semanal", "quinzenal"].includes(r.tipo)) {
+                r.diaSemana = weekday();
+                const select = rules.querySelector("select");
+                if (select) select.value = r.diaSemana;
+              }
+            }
+            invalidar();
+          },
+        });
+        if (custom) {
+          const q = [...form.querySelectorAll("label")]
+            .find((l) => l.querySelector("span")?.textContent === "Ocorrências")
+            ?.querySelector("input");
+          if (q) {
+            q.readOnly = true;
+            q.title = "Calculado pelas datas selecionadas no calendário";
+          }
+          r.quantidade = r.datas.length;
+          if (q) q.value = r.quantidade;
+        }
+        agendaBox.append(
+          rules,
+          calendar,
+          E(
+            "p",
+            "As ocorrências devem caber na validade do contrato e no saldo do serviço. O horário informado é aplicado às datas escolhidas.",
+            { class: "pp-muted" },
+          ),
+        );
+        form.append(agendaBox);
       }
       form.append(
         campo("Observações", b.observacoes || "", (v) => (b.observacoes = v), {
@@ -532,7 +736,14 @@
             throw Error(
               "Selecione o cliente e o pet nos resultados da pesquisa antes de conferir as datas.",
             );
+          if (
+            b.recorrencia.tipo === "personalizada" &&
+            !b.recorrencia.datas.length
+          )
+            throw Error("Selecione pelo menos uma data no calendário.");
+          const atual = revisao;
           const r = await api("previa", { method: "POST", body: b });
+          if (atual !== revisao || !d.isConnected) return;
           preview = true;
           avisoPrevia.textContent = r.datas.length
             ? r.datas.map((x) => data(x.data) + " às " + x.hora).join(" · ")
@@ -1467,7 +1678,7 @@
       const head = E("div", null, { class: "pp-page-head" }),
         title = E("div");
       title.append(
-        E("h1", ""),
+        E("h1", "Planos e Pacotes"),
         E("p", "Gerencie cuidados recorrentes e acompanhe seus resultados.", {
           class: "pp-muted",
         }),

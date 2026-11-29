@@ -420,7 +420,135 @@
     return wrap;
   }
 
+  function calendario({
+    inicio,
+    fim,
+    selecionadas = [],
+    multiplo = true,
+    onchange,
+  }) {
+    const box = E("section", null, {
+      class: "pp-calendar",
+      "aria-label": multiplo
+        ? "Selecionar datas dos atendimentos"
+        : "Selecionar primeira data",
+    });
+    let values = new Set(selecionadas),
+      month = String(selecionadas[0] || inicio).slice(0, 7);
+    const dateOf = (month, n) => month + "-" + String(n).padStart(2, "0");
+    function move(delta) {
+      const d = new Date(month + "-01T12:00:00Z");
+      d.setUTCMonth(d.getUTCMonth() + delta);
+      month = d.toISOString().slice(0, 7);
+      render();
+    }
+    function render(focus) {
+      const d = new Date(month + "-01T12:00:00Z");
+      if (!Number.isFinite(d.getTime())) return;
+      box.replaceChildren();
+      const head = E("div", null, { class: "pp-calendar-head" }),
+        prev = acao(
+          "Mês anterior",
+          () => move(-1),
+          "arrow",
+          "pp-calendar-prev",
+        ),
+        next = acao("Próximo mês", () => move(1), "arrow"),
+        jump = E("input", null, {
+          type: "month",
+          "aria-label": "Mês do calendário",
+          min: inicio.slice(0, 7),
+          max: fim.slice(0, 7),
+        });
+      jump.value = month;
+      jump.onchange = () => {
+        if (/^\d{4}-\d{2}$/.test(jump.value)) {
+          month =
+            jump.value < inicio.slice(0, 7)
+              ? inicio.slice(0, 7)
+              : jump.value > fim.slice(0, 7)
+                ? fim.slice(0, 7)
+                : jump.value;
+          render();
+        }
+      };
+      prev.disabled = month <= inicio.slice(0, 7);
+      next.disabled = month >= fim.slice(0, 7);
+      head.append(prev, jump, next);
+      const days = E("div", null, { class: "pp-calendar-days" });
+      for (const name of ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"])
+        days.append(E("span", name, { class: "pp-calendar-weekday" }));
+      for (let i = 0; i < d.getUTCDay(); i++) days.append(E("span"));
+      const last = new Date(
+        Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0),
+      ).getUTCDate();
+      for (let n = 1; n <= last; n++) {
+        const date = dateOf(month, n),
+          b = botao(
+            String(n),
+            () => {
+              if (multiplo) {
+                if (values.has(date)) values.delete(date);
+                else values.add(date);
+              } else values = new Set([date]);
+              onchange([...values].sort());
+              render(date);
+            },
+            "pp-calendar-day",
+          );
+        b.dataset.date = date;
+        b.setAttribute(
+          "aria-label",
+          new Date(date + "T12:00:00Z").toLocaleDateString("pt-BR", {
+            dateStyle: "full",
+            timeZone: "UTC",
+          }),
+        );
+        b.setAttribute("aria-pressed", String(values.has(date)));
+        b.disabled = date < inicio || date > fim;
+        if (values.has(date)) b.classList.add("selected");
+        days.append(b);
+      }
+      const summary = E("div", null, {
+        class: "pp-calendar-summary",
+        "aria-live": "polite",
+      });
+      summary.append(
+        E(
+          "small",
+          multiplo
+            ? values.size + " data(s) selecionada(s)"
+            : "Primeira data: " + data([...values][0]),
+        ),
+      );
+      if (multiplo) {
+        const tags = E("div", null, { class: "pp-calendar-tags" });
+        for (const date of [...values].sort())
+          tags.append(
+            botao(data(date) + " ×", () => {
+              values.delete(date);
+              onchange([...values].sort());
+              render();
+            }),
+          );
+        summary.append(tags);
+      }
+      box.append(head, days, summary);
+      if (focus)
+        box
+          .querySelector('[data-date="' + focus + '"]')
+          ?.focus({ preventScroll: true });
+    }
+    box.atualizarSelecao = (dates) => {
+      values = new Set(dates);
+      if (dates[0]) month = dates[0].slice(0, 7);
+      render();
+    };
+    render();
+    return box;
+  }
   window.PacotesUI = {
+    calendario,
     icone,
     acao,
     badge,

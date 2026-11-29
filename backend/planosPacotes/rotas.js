@@ -211,7 +211,13 @@ function criar(s, { authUser, authAdmin }) {
       if (!tabela) throw V.falha("Busca inválida.");
       const where = { empresa_id: id };
       if (req.query.q)
-        where.nome = { [Op.like]: "%" + V.texto(req.query.q, 100) + "%" };
+        Object.assign(
+          where,
+          require("../services/buscaItens").condicaoBuscaCampos(
+            V.texto(req.query.q, 100),
+            ["nome"],
+          ) || {},
+        );
       if (req.params.tipo === "pets" && req.query.clienteId)
         where.cliente_id = V.inteiro(req.query.clienteId);
       if (req.params.tipo === "servicos")

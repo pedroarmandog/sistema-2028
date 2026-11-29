@@ -1284,3 +1284,92 @@
     transition: none !important;
   }
 }
+/* Calendário exclusivo da contratação de planos. */
+.pp-calendar {
+  border: 1px solid var(--pp-border);
+  border-radius: 12px;
+  background: var(--pp-surface);
+  padding: 16px;
+  max-width: 520px;
+  margin: 16px auto 0;
+  width: 100%;
+}
+.pp-calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.pp-calendar-head input {
+  font: inherit;
+  color: var(--pp-ink);
+  background: var(--pp-surface);
+  border: 1px solid var(--pp-border);
+  border-radius: 7px;
+  padding: 7px;
+  min-width: 0;
+  max-width: 180px;
+}
+.pp-calendar-head .pp-btn {
+  font-size: 0;
+  width: 34px;
+  padding: 7px;
+}
+.pp-calendar-prev svg {
+  transform: rotate(180deg);
+}
+.pp-calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+.pp-calendar-weekday {
+  text-align: center;
+  font-size: 11px;
+  color: var(--pp-muted);
+  padding-bottom: 6px;
+}
+.pp-btn.pp-calendar-day {
+  min-width: 0;
+  min-height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12px;
+  padding: 5px;
+}
+.pp-btn.pp-calendar-day:hover {
+  background: var(--pp-soft);
+}
+.pp-btn.pp-calendar-day.selected {
+  background: var(--pp-primary);
+  color: #fff;
+  font-weight: 700;
+}
+.pp-btn.pp-calendar-day:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+.pp-calendar-summary {
+  border-top: 1px solid var(--pp-border);
+  margin-top: 12px;
+  padding-top: 12px;
+  font-size: 12px;
+  color: var(--pp-muted);
+}
+.pp-calendar-tags {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  max-height: 110px;
+  overflow: auto;
+}
+.pp-calendar-tags .pp-btn {
+  font-size: 10px;
+  min-height: 28px;
+  padding: 4px 7px;
+  background: var(--pp-soft);
+  color: var(--pp-primary);
+}

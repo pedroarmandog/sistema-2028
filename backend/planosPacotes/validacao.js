@@ -62,26 +62,72 @@ function recorrencia(b, inicio, fim) {
   if (!b || b.tipo === "nenhuma") return [];
   const qtd = inteiro(b.quantidade, 1, 100),
     h = hora(b.hora),
-    primeira = dia(b.inicio || inicio),
+    ancora = dia(b.inicio || inicio),
     tipos = [
       "semanal",
       "quinzenal",
+      "diario",
       "mensal",
       "dias",
       "semana",
       "personalizada",
     ];
   if (!tipos.includes(b.tipo)) throw falha("Frequência inválida.");
+  if (
+    b.tipo === "mensal" &&
+    b.modoMensal != null &&
+    !["dia", "semana"].includes(b.modoMensal)
+  )
+    throw falha("Regra mensal inválida.");
+  let primeira = ancora;
+  if (["semanal", "quinzenal"].includes(b.tipo) && b.diaSemana != null) {
+    const semana = inteiro(b.diaSemana, 0, 6);
+    primeira = somar(
+      ancora,
+      (semana - new Date(ancora + "T12:00:00Z").getUTCDay() + 7) % 7,
+    );
+  }
   let datas = [];
   if (b.tipo === "personalizada") {
     if (!Array.isArray(b.datas))
       throw falha("Informe as datas personalizadas.");
-    datas = b.datas.map(dia);
+    datas = b.datas.map(dia).sort();
   } else if (b.tipo === "semana") {
+    if (!Array.isArray(b.dias)) throw falha("Selecione dias da semana.");
     const dias = [...new Set((b.dias || []).map((x) => inteiro(x, 0, 6)))];
     if (!dias.length) throw falha("Selecione dias da semana.");
     for (let d = primeira; d <= fim && datas.length < qtd; d = somar(d, 1))
       if (dias.includes(new Date(d + "T12:00:00Z").getUTCDay())) datas.push(d);
+  } else if (
+    b.tipo === "mensal" &&
+    (b.diaMes != null || b.modoMensal === "semana")
+  ) {
+    const porSemana = b.modoMensal === "semana";
+    if (porSemana && (b.diaSemana == null || b.ordemSemana == null))
+      throw falha("Escolha a semana e o dia da semana no mês.");
+    const semana = porSemana ? inteiro(b.diaSemana, 0, 6) : null;
+    const ordem = porSemana ? inteiro(b.ordemSemana, -1, 4) : null;
+    if (porSemana && ordem === 0) throw falha("Escolha a semana do mês.");
+    const numeroDia = porSemana ? null : inteiro(b.diaMes, 1, 31);
+    for (let i = 0; datas.length < qtd && i <= 120; i++) {
+      const d = new Date(ancora + "T12:00:00Z");
+      d.setUTCDate(1);
+      d.setUTCMonth(d.getUTCMonth() + i);
+      const ultimo = new Date(
+        Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0, 12),
+      );
+      if (!porSemana) d.setUTCDate(Math.min(numeroDia, ultimo.getUTCDate()));
+      else if (ordem === -1) {
+        ultimo.setUTCDate(
+          ultimo.getUTCDate() - ((ultimo.getUTCDay() - semana + 7) % 7),
+        );
+        d.setTime(ultimo.getTime());
+      } else
+        d.setUTCDate(1 + ((semana - d.getUTCDay() + 7) % 7) + 7 * (ordem - 1));
+      const data = d.toISOString().slice(0, 10);
+      if (data > fim) break;
+      if (data >= ancora) datas.push(data);
+    }
   } else {
     for (let i = 0; i < qtd; i++) {
       if (b.tipo === "mensal") {
@@ -104,7 +150,9 @@ function recorrencia(b, inicio, fim) {
                 ? 7
                 : b.tipo === "quinzenal"
                   ? 14
-                  : inteiro(b.intervalo, 1, 365)),
+                  : b.tipo === "diario"
+                    ? 1
+                    : inteiro(b.intervalo, 1, 365)),
           ),
         );
     }

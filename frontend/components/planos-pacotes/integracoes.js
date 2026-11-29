@@ -11,7 +11,7 @@
     document.head.append(
       asset("link", {
         rel: "stylesheet",
-        href: "/components/planos-pacotes/estilos.css?v=20261129-visual2",
+        href: "/components/planos-pacotes/estilos.css?v=20261129-agenda3",
         "data-pp-css": "1",
       }),
     );
@@ -24,7 +24,7 @@
         continue;
       await new Promise((resolve, reject) => {
         const n = asset("script", {
-          src: "/components/planos-pacotes/" + file + ".js?v=20261129-visual2",
+          src: "/components/planos-pacotes/" + file + ".js?v=20261129-agenda3",
         });
         n.onload = resolve;
         n.onerror = reject;
