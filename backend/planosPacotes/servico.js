@@ -67,6 +67,40 @@ function criar({
       );
     return { registro: c, ...padrao, ...V.json(c?.dados) };
   }
+  // Planos representam serviços: não movimentam produtos no estoque.
+  // Bases anteriores ao granel podem não ter a marca auxiliar nas vendas.
+  let esquemaVenda;
+  async function camposVendaContrato(t) {
+    if (!esquemaVenda || esquemaVenda.ate <= Date.now()) {
+      const colunas = await db
+        .getQueryInterface()
+        .describeTable(ERP.Venda.getTableName(), opts(t));
+      const campo =
+        ERP.Venda.rawAttributes.estoqueProcessado?.field || "estoqueProcessado";
+      esquemaVenda = {
+        ate: Date.now() + 30000,
+        estoque: Object.keys(colunas).some(
+          (k) => k.toLowerCase() === campo.toLowerCase(),
+        ),
+      };
+    }
+    return [
+      "id",
+      "empresa_id",
+      "clienteId",
+      "cliente",
+      "data",
+      "itens",
+      "totais",
+      "totalPago",
+      "pagamentos",
+      "status",
+      "observacoes",
+      "createdAt",
+      "updatedAt",
+      ...(esquemaVenda.estoque ? ["estoqueProcessado"] : []),
+    ];
+  }
   async function proprio(M, emp, id, t) {
     // A validação de um serviço só precisa destes campos. SELECT * também
     // consultava colunas opcionais de imagens/metadados ausentes em bases legadas.
@@ -75,7 +109,17 @@ function criar({
       ...opts(t),
       ...(M === ERP.Produto
         ? { attributes: ["id", "nome", "tipo", "preco"] }
-        : {}),
+        : M === ERP.Venda
+          ? {
+              attributes: [
+                "id",
+                "empresa_id",
+                "totalPago",
+                "pagamentos",
+                "status",
+              ],
+            }
+          : {}),
     });
     if (!r) throw V.falha("Registro não encontrado nesta empresa.", 404);
     return r;
@@ -395,7 +439,7 @@ function criar({
           observacoes: "Plano e pacote: " + c.id,
           estoqueProcessado: true,
         },
-        opts(t),
+        { ...opts(t), fields: await camposVendaContrato(t) },
       );
       let primeiro = null;
       for (let i = 0; i < parcelas; i++) {
