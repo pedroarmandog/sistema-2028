@@ -84,12 +84,14 @@ router.get("/", async (req, res) => {
     // Construir condições dinamicamente para suportar combinações
     const andConditions = [];
 
-    const buscaOriginal = require("../services/buscaItens").condicaoBuscaItens(
+    const pesquisa = require("../services/buscaItens");
+    const buscaOriginal = pesquisa.condicaoBuscaItens(q);
+    const busca = await pesquisa.ampliarBuscaComercial(
+      Produto,
+      buscaOriginal,
+      req.user.empresaId,
       q,
     );
-    const busca = await require("../services/codigosComerciais/servico")
-      .paraModel(Produto)
-      .busca(buscaOriginal, "itens", req.user.empresaId, q);
     if (busca) andConditions.push(busca);
 
     if (agrupamento) {
@@ -181,11 +183,9 @@ router.get("/", async (req, res) => {
     res.json(itens);
   } catch (error) {
     console.error("Erro ao listar produtos (DB):", error);
-    res
-      .status(error.status || 500)
-      .json({
-        error: error.status ? error.message : "Erro interno do servidor",
-      });
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno do servidor",
+    });
   }
 });
 
@@ -356,11 +356,9 @@ router.get("/:id", async (req, res) => {
     res.json(produto);
   } catch (error) {
     console.error("Erro ao obter produto:", error);
-    res
-      .status(error.status || 500)
-      .json({
-        error: error.status ? error.message : "Erro interno do servidor",
-      });
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno do servidor",
+    });
   }
 });
 
@@ -736,13 +734,9 @@ router.put("/:id", async (req, res) => {
     res.json(produto);
   } catch (error) {
     console.error("Erro ao atualizar produto:", error);
-    res
-      .status(error.status || 500)
-      .json({
-        error: error.status
-          ? error.message
-          : "Erro interno ao atualizar produto",
-      });
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno ao atualizar produto",
+    });
   }
 });
 
@@ -812,11 +806,9 @@ router.get("/:id/historico-estoque", async (req, res) => {
     res.json(historico);
   } catch (error) {
     console.error("Erro ao buscar histórico:", error);
-    res
-      .status(error.status || 500)
-      .json({
-        error: error.status ? error.message : "Erro interno do servidor",
-      });
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno do servidor",
+    });
   }
 });
 
@@ -833,11 +825,9 @@ router.delete("/:id", async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error("Erro ao deletar produto:", error);
-    res
-      .status(error.status || 500)
-      .json({
-        error: error.status ? error.message : "Erro interno do servidor",
-      });
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno do servidor",
+    });
   }
 });
 
@@ -990,11 +980,9 @@ router.get("/validade-status", (req, res) => {
     res.json(resultados);
   } catch (error) {
     console.error("Erro ao calcular status de validade:", error);
-    res
-      .status(error.status || 500)
-      .json({
-        error: error.status ? error.message : "Erro interno do servidor",
-      });
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno do servidor",
+    });
   }
 });
 
@@ -1007,11 +995,9 @@ router.post("/validade-status", (req, res) => {
     res.json(resultados);
   } catch (error) {
     console.error("Erro ao calcular status de validade (POST):", error);
-    res
-      .status(error.status || 500)
-      .json({
-        error: error.status ? error.message : "Erro interno do servidor",
-      });
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno do servidor",
+    });
   }
 });
 

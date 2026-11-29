@@ -44,7 +44,11 @@ function condicaoBuscaItens(termo) {
 }
 function ordemBuscaItens(termo, db) {
   const p = padrao(String(termo ?? "").slice(0, 300));
-  if (!p) return [["nome", "ASC"]];
+  if (!p)
+    return [
+      ["nome", "ASC"],
+      ["id", "ASC"],
+    ];
   return [
     [
       literal(
@@ -60,7 +64,29 @@ function ordemBuscaItens(termo, db) {
     ["id", "ASC"],
   ];
 }
+// Códigos comerciais ampliam a busca, mas não são pré-requisito da lista do ERP.
+// O filtro da empresa continua obrigatório e é aplicado pela rota, fora deste helper.
+async function ampliarBuscaComercial(Model, where, empresa, termo) {
+  if (!pesquisa.palavras(termo).length) return where;
+  try {
+    const api = require("./codigosComerciais/servico");
+    if (typeof api.paraModel !== "function") return where;
+    const service = api.paraModel(Model);
+    if (typeof service?.busca !== "function") return where;
+    return await service.busca(where, "itens", empresa, termo);
+  } catch (e) {
+    // Pacotes anteriores podem não ter o módulo ou sua tabela auxiliar preparada.
+    // A busca por nome/código de cadastro/código de barras permanece disponível.
+    console.warn(
+      "[Itens/busca comercial] Consulta auxiliar indisponível:",
+      e.original?.code || e.code || e.name,
+    );
+    return where;
+  }
+}
+
 module.exports = {
+  ampliarBuscaComercial,
   condicaoBuscaCampos,
   condicaoBuscaItens,
   ordemBuscaItens,
