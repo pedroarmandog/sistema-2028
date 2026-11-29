@@ -1,28 +1,30 @@
-# Arquivos completos
+# Arquivos completos do pacote v2
 
-Copie os caminhos mantendo as pastas. Não exclua diretórios.
-
-| Arquivo | Ação |
-|---|---|
-| `backend/controllers/acessosController.js` | substituir |
-| `backend/controllers/usuarioController.js` | substituir |
-| `backend/ecommerce/index.js` | substituir |
-| `backend/middleware/authUser.js` | substituir |
-| `backend/routes/usuarioRoutes.js` | substituir |
-| `backend/services/autenticacao/cookie.js` | adicionar |
-| `frontend/api/api-client.js` | substituir |
-| `frontend/components/fetch-ratelimiter.js` | substituir |
-| `frontend/dashboard.js` | substituir |
-| `frontend/mobile/app.js` | substituir |
-| `frontend/mobile/service-worker.js` | substituir |
-| `frontend/mobile/services/api.js` | substituir |
-| `frontend/mobile/services/auth.js` | substituir |
-| `tests/autenticacao/cookie.test.cjs` | adicionar |
-| `tests/autenticacao/frontend.test.cjs` | adicionar |
-| `tests/autenticacao/http.test.cjs` | adicionar |
-| `tests/multiempresa/ampliado.test.cjs` | substituir |
-| `tests/multiempresa/fixture.cjs` | substituir |
-| `backend/services/multiempresa/usuarios.js` | dependência preservada |
-| `backend/services/multiempresa/contexto.js` | dependência preservada |
-| `tests/multiempresa/sqlite.cjs` | dependência preservada |
-| `tests/helpers/sqlite-caixa.js` | dependência preservada |
+- `backend/controllers/acessosController.js`
+- `backend/controllers/dashboardController.js`
+- `backend/controllers/usuarioController.js`
+- `backend/ecommerce/index.js`
+- `backend/middleware/authUser.js`
+- `backend/routes/usuarioRoutes.js`
+- `backend/scripts/diagnosticar-periodicos.js`
+- `backend/services/autenticacao/cookie.js`
+- `backend/services/multiempresa/contexto.js`
+- `backend/services/multiempresa/usuarios.js`
+- `backend/services/preferenciasEventos.js`
+- `frontend/api/api-client.js`
+- `frontend/components/fetch-ratelimiter.js`
+- `frontend/dashboard.js`
+- `frontend/mobile/app.js`
+- `frontend/mobile/service-worker.js`
+- `frontend/mobile/services/api.js`
+- `frontend/mobile/services/auth.js`
+- `tests/autenticacao/cookie.test.cjs`
+- `tests/autenticacao/frontend.test.cjs`
+- `tests/autenticacao/http.test.cjs`
+- `tests/helpers/sqlite-caixa.js`
+- `tests/multiempresa/ampliado.test.cjs`
+- `tests/multiempresa/fixture.cjs`
+- `tests/multiempresa/sqlite.cjs`
+- `tests/perfil-dashboard/cabecalho.test.cjs`
+- `tests/perfil-dashboard/http.test.cjs`
+- `tests/perfil-dashboard/periodicos.test.cjs`

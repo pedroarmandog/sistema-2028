@@ -645,21 +645,27 @@ exports.periodicos = async (req, res) => {
     ]);
 
     const periodicidadesMap = new Map(
-      periodicidades.map((p) => [p.descricao.trim().toLowerCase(), p]),
+      periodicidades
+        .filter((p) => typeof p.descricao === "string" && p.descricao.trim())
+        .map((p) => [p.descricao.trim().toLowerCase(), p]),
     );
 
     function parseServicos(raw) {
-      if (!raw) return [];
-      if (Array.isArray(raw)) return raw;
-      try {
-        return JSON.parse(raw);
-      } catch (_) {
-        return [];
+      if (typeof raw === "string") {
+        try {
+          raw = JSON.parse(raw);
+        } catch {
+          return [];
+        }
       }
+      return (
+        Array.isArray(raw) ? raw : raw && typeof raw === "object" ? [raw] : []
+      ).filter((s) => s && typeof s === "object" && !Array.isArray(s));
     }
 
     function calcDataRenovacao(dataAplic, renovacaoLabel) {
       if (!renovacaoLabel) return null;
+      if (typeof renovacaoLabel !== "string") return null;
       const label = renovacaoLabel.trim();
 
       if (/^\d{2}\/\d{2}\/\d{4}$/.test(label)) {
@@ -675,10 +681,12 @@ exports.periodicos = async (req, res) => {
       if (!dataAplic) return null;
       const p = periodicidadesMap.get(label.toLowerCase());
       if (!p || !p.dias) return null;
+      const aplica = new Date(dataAplic);
+      if (!Number.isFinite(aplica.getTime())) return null;
       const dateStr =
         typeof dataAplic === "string"
           ? dataAplic.slice(0, 10)
-          : new Date(dataAplic).toISOString().slice(0, 10);
+          : aplica.toISOString().slice(0, 10);
       const [y, m, d] = dateStr.split("-").map(Number);
       const dt = new Date(y, m - 1, d);
       dt.setDate(dt.getDate() + Number(p.dias));
@@ -690,7 +698,15 @@ exports.periodicos = async (req, res) => {
     agendamentos.forEach((ag) => {
       if (!ag.pet) return;
       parseServicos(ag.servicos).forEach((s) => {
-        const meta = s.meta || {};
+        let meta = s.meta;
+        if (typeof meta === "string") {
+          try {
+            meta = JSON.parse(meta);
+          } catch {
+            meta = {};
+          }
+        }
+        if (!meta || typeof meta !== "object" || Array.isArray(meta)) meta = {};
         if (
           !["vacina", "vermifugo", "antiparasitario"].includes(
             meta.tipoEspecial,
@@ -701,7 +717,7 @@ exports.periodicos = async (req, res) => {
         const dataAplic = meta.dataAplic || ag.dataAgendamento;
         const renovacaoLabel = meta.renovacao || meta.proximaDose || "";
         const dataRenovacao = calcDataRenovacao(dataAplic, renovacaoLabel);
-        if (!dataRenovacao) return;
+        if (!dataRenovacao || !Number.isFinite(dataRenovacao.getTime())) return;
 
         if (dataRenovacao < hoje || dataRenovacao > em7Dias) return;
 
@@ -731,6 +747,22 @@ exports.periodicos = async (req, res) => {
 
     res.json(resultado);
   } catch (error) {
+    const detalhe = String(
+      error.original?.sqlMessage ||
+        error.original?.message ||
+        error.message ||
+        "",
+    );
+    if (
+      /(unknown column|no such column)/i.test(detalhe) &&
+      /empresa_id/i.test(detalhe)
+    )
+      return res
+        .status(503)
+        .json({
+          erro: "Preparação multiempresa pendente no banco. Execute a migração de segurança já entregue antes de publicar.",
+          code: "MULTIEMPRESA_SCHEMA_PENDING",
+        });
     return handleError(res, "Erro ao buscar periódicos", error);
   }
 };

@@ -2057,116 +2057,31 @@ function escapeHtml(text) {
 
   // Carregar dados do usuário logado
   async function carregarUsuarioLogado() {
-    const usuarioId = getCookie("usuarioLogadoId");
-    if (!usuarioId)
-      return { nome: "Usuário", nomeEmpresa: "Nenhuma empresa cadastrada" };
-
     try {
-      // Por padrão usar caminhos relativos (mesma origem) para evitar problemas
-      // de mixed-content / SSL ao servir o frontend via HTTPS.
-      const API_BASE =
-        (window.__API_BASE__ && window.__API_BASE__.toString()) || "";
-
-      // Buscar dados do usuário
-      const responseUsuario = await fetch(
-        API_BASE + "/api/usuarios/" + usuarioId,
-      );
-      if (!responseUsuario.ok) throw new Error("Usuário não encontrado");
-
-      const usuario = await responseUsuario.json();
-
-      // Buscar dados da empresa (primeira empresa do usuário)
-      let nomeEmpresa = "Nenhuma empresa cadastrada";
-      if (usuario.empresas && usuario.empresas.length > 0) {
-        const empresaObj = usuario.empresas[0];
-        let empresaId = null;
-        // aceitar formatos: number, string id, ou objeto com id/ID/companyId
-        if (typeof empresaObj === "number") {
-          empresaId = empresaObj;
-        } else if (typeof empresaObj === "string") {
-          empresaId = parseInt(empresaObj, 10) || null;
-        } else if (typeof empresaObj === "object" && empresaObj !== null) {
-          empresaId =
-            empresaObj.id || empresaObj.ID || empresaObj.companyId || null;
-        }
-
-        if (!empresaId) {
-          console.warn(
-            "carregarUsuarioLogado: empresaId indefinido em usuario.empresas[0]",
-            empresaObj,
-          );
-          // Fallback: tentar obter empresa via endpoint protegido /api/empresas/whoami
-          try {
-            const respWho = await fetch(API_BASE + "/api/empresas/whoami", {
-              credentials: "include",
-            });
-            if (respWho.ok) {
-              const who = await respWho.json().catch(() => null);
-              const empresaIdFromReq = who?.reqUser?.empresaId || null;
-              const empresaFromUsuarioDb = who?.usuarioDb?.empresas
-                ? who.usuarioDb.empresas[0]
-                : null;
-              let fallbackId = null;
-              if (empresaIdFromReq) fallbackId = empresaIdFromReq;
-              else if (empresaFromUsuarioDb) {
-                if (typeof empresaFromUsuarioDb === "number")
-                  fallbackId = empresaFromUsuarioDb;
-                else if (typeof empresaFromUsuarioDb === "string")
-                  fallbackId = parseInt(empresaFromUsuarioDb, 10) || null;
-                else if (
-                  typeof empresaFromUsuarioDb === "object" &&
-                  empresaFromUsuarioDb !== null
-                ) {
-                  fallbackId =
-                    empresaFromUsuarioDb.id ||
-                    empresaFromUsuarioDb.ID ||
-                    empresaFromUsuarioDb.companyId ||
-                    null;
-                }
-              }
-              if (fallbackId) {
-                const respEmp = await fetch(
-                  API_BASE + "/api/empresas/" + fallbackId,
-                  {
-                    credentials: "include",
-                  },
-                );
-                if (respEmp.ok) {
-                  const empresa = await respEmp.json();
-                  nomeEmpresa =
-                    empresa.nomeFantasia || empresa.razaoSocial || nomeEmpresa;
-                }
-              }
-            }
-          } catch (e) {
-            // silencioso
-          }
-        } else {
-          const responseEmpresa = await fetch(
-            API_BASE + "/api/empresas/" + empresaId,
-          );
-          if (responseEmpresa.ok) {
-            const empresa = await responseEmpresa.json();
-            nomeEmpresa =
-              empresa.nomeFantasia ||
-              empresa.razaoSocial ||
-              "Nenhuma empresa cadastrada";
-          } else {
-            console.warn(
-              "carregarUsuarioLogado: empresa fetch falhou",
-              responseEmpresa.status,
-            );
-          }
-        }
-      }
-
+      let base = String(
+        window.__API_BASE__ || window.VPS_URL || "/api",
+      ).replace(/\/$/, "");
+      if (!/\/api$/.test(base)) base += "/api";
+      const response = await fetch(base + "/usuarios/me", {
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (!response.ok)
+        throw Object.assign(
+          Error("Não foi possível carregar o perfil autenticado."),
+          { status: response.status },
+        );
+      const usuario = await response.json();
       return {
-        nome: usuario.nome,
-        nomeEmpresa: nomeEmpresa,
+        nome: usuario.nome || "Usuário",
+        nomeEmpresa: usuario.empresaNome || "Nenhuma empresa cadastrada",
       };
     } catch (error) {
       console.error("Erro ao carregar usuário logado:", error);
-      return { nome: "Usuário", nomeEmpresa: "Nenhuma empresa cadastrada" };
+      return {
+        nome: "Usuário",
+        nomeEmpresa: "Não foi possível carregar a empresa",
+      };
     }
   }
 

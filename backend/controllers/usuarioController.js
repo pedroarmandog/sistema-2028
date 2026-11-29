@@ -324,7 +324,10 @@ exports.listarUsuarios = wrapUsuario(async (req, res) => {
   );
 });
 exports.buscarUsuario = wrapUsuario(async (req, res) => {
-  await UEmpresa.gerenciar(req, Usuario);
+  // Ler o próprio perfil não concede permissão de gerenciar outros usuários.
+  if (Number(req.params.id) !== Number(req.user.id))
+    await UEmpresa.gerenciar(req, Usuario);
+  res.set("Cache-Control", "private, no-store");
   res.json(UEmpresa.dto(await UEmpresa.alvo(req, Usuario), Seg.empresa(req)));
 });
 function dadosUsuario(body, emp) {

@@ -103,6 +103,15 @@ router.post("/logout", async (req, res) => {
 // Rota de validação de senha
 router.post("/validar-senha", authUser, usuarioController.validarSenha);
 
+router.get("/preferencias/eventos", authUser, async (req, res, next) => {
+  try {
+    await require("../services/preferenciasEventos").abrir(req, res);
+  } catch (e) {
+    if (res.headersSent) return res.end();
+    next(e);
+  }
+});
+
 // Rotas de preferências do usuário autenticado
 router.get("/preferencias", authUser, async (req, res) => {
   try {
@@ -123,6 +132,11 @@ router.put("/preferencias", authUser, async (req, res) => {
     await Usuario.update(
       { preferencias: req.body },
       { where: { id: req.user.id } },
+    );
+    require("../services/preferenciasEventos").notificar(
+      req.user.id,
+      req.user.empresaId,
+      req.body,
     );
     return res.json({ ok: true });
   } catch (err) {
