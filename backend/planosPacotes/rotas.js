@@ -357,6 +357,14 @@ function criar(s, { authUser, authAdmin }) {
       res.json(
         consumos.map((r) => ({
           ...r.toJSON(),
+          clienteNome: V.json(
+            contratos.find((c) => c.id === r.contrato_id)?.dados,
+          ).cliente,
+          petNome: V.json(contratos.find((c) => c.id === r.contrato_id)?.dados)
+            .pet,
+          planoNome: V.json(
+            contratos.find((c) => c.id === r.contrato_id)?.dados,
+          ).nome,
           servicoNome:
             V.json(
               contratos.find((c) => c.id === r.contrato_id)?.dados,
@@ -365,6 +373,12 @@ function criar(s, { authUser, authAdmin }) {
         })),
       );
     }),
+  );
+  gestor.get(
+    "/analise",
+    wrap(async (req, res) =>
+      res.json(await require("./analise")(s, emp(req), req.query)),
+    ),
   );
   gestor.get(
     "/visao-geral",

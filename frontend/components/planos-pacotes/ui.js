@@ -11,8 +11,15 @@
     let n = document.getElementById("pp-feedback");
     if (!n) {
       n = E("div", null, { id: "pp-feedback", role: "status" });
-      document.body.append(n);
+      (
+        document.querySelector("dialog.pp-modal[open]:last-of-type") ||
+        document.body
+      ).append(n);
     }
+    (
+      document.querySelector("dialog.pp-modal[open]:last-of-type") ||
+      document.body
+    ).append(n);
     n.className = "pp-feedback" + (erro ? " erro" : "");
     n.textContent = s;
     clearTimeout(n.timer);
@@ -49,20 +56,27 @@
       }
     } else input = E(tipo === "textarea" ? "textarea" : "input");
     if (tipo !== "textarea" && !opcoes) input.type = tipo;
-    if (tipo === "checkbox") input.checked = !!valor;
-    else input.value = valor ?? "";
+    if (tipo === "checkbox") {
+      input.checked = !!valor;
+      input.setAttribute("role", "switch");
+      wrap.classList.add("pp-switch");
+    } else input.value = valor ?? "";
     if (min != null) input.min = min;
     if (step) input.step = step;
     input.onchange = () =>
       onchange(tipo === "checkbox" ? input.checked : input.value);
+    if (!opcoes && !["checkbox", "date", "time", "color"].includes(tipo))
+      input.oninput = input.onchange;
     wrap.append(input);
     return wrap;
   }
   function modal(titulo) {
     const d = E("dialog", null, { class: "pp-modal pp" }),
-      head = E("div", null, { class: "pp-actions" });
+      head = E("div", null, { class: "pp-modal-head" });
+    const titleId = "pp-title-" + crypto.randomUUID();
+    d.setAttribute("aria-labelledby", titleId);
     head.append(
-      E("h2", titulo),
+      E("h2", titulo, { id: titleId }),
       botao("Fechar", () => d.close()),
     );
     d.append(head);
@@ -222,7 +236,199 @@
     return n;
   }
   const chave = () => crypto.randomUUID();
+
+  const paths = {
+    chart: "M4 19V9m6 10V4m6 15v-7m4 7H2",
+    layers: "m12 3 10 6-10 6L2 9 12 3Zm-10 12 10 6 10-6M2 12l10 6 10-6",
+    file: "M14 2H5v20h14V7l-5-5Zm0 0v6h5M8 13h8m-8 4h6",
+    refresh:
+      "M20 7a9 9 0 0 0-15-2L2 8m0-6v6h6m-4 9a9 9 0 0 0 15 2l3-3m0 6v-6h-6",
+    bars: "M4 21V12m6 9V6m6 15V3m6 18H1",
+    settings:
+      "m9 3 6 0 1 3 3 1 2 3-2 3v3l-3 2-1 3H9l-1-3-3-2v-3l-2-3 2-3 3-1 1-3Zm6 9a3 3 0 1 0-6 0 3 3 0 0 0 6 0",
+    plus: "M12 5v14M5 12h14",
+    cart: "m3 3 2 2 2 11h12l2-9H6m3 13h.01M18 20h.01",
+    dollar: "M12 2v20m5-16H9a4 4 0 0 0 0 8h6a4 4 0 0 1 0 8H6",
+    calendar: "M5 5h14v16H5V5Zm3-3v6m8-6v6M5 10h14",
+    card: "M3 5h18v14H3V5Zm0 5h18M6 15h4",
+    warning: "m12 3 10 18H2L12 3Zm0 6v5m0 3h.01",
+    check: "M22 11v1a10 10 0 1 1-6-9M8 11l4 4L22 5",
+    target: "M22 12a10 10 0 1 1-10-10m5 10a5 5 0 1 1-5-5m0 5 9-9m-5 0h5v5",
+    home: "m3 10 9-8 9 8M5 9v12h5v-7h4v7h5V9",
+    arrow: "M5 12h14m-5-5 5 5-5 5",
+    filter: "M3 4h18l-7 8v8l-4-2v-6L3 4",
+    grid: "M3 3h7v7H3V3Zm11 0h7v7h-7V3ZM3 14h7v7H3v-7Zm11 0h7v7h-7v-7",
+    list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
+    paw: "M8 12c-2 2-5 5-3 7 2 2 4 0 7 0s5 2 7 0c2-2-1-5-3-7-2-2-6-2-8 0ZM4 9V6m5 0V3m6 3V3m5 6V6",
+    clock: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6v6l4 2",
+    trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7",
+    message: "M21 11a9 9 0 0 1-9 9H3l1-5a9 9 0 1 1 17-4ZM8 9h8m-8 4h5",
+    user: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 22v-3a9 9 0 0 1 18 0v3",
+    edit: "m15 4 5 5M4 15 15 4a3 3 0 0 1 5 5L9 20l-6 1 1-6",
+    save: "M3 3h15l3 3v15H3V3Zm4 0v7h10V3M7 21v-7h10v7",
+  };
+  function icone(name) {
+    const n = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    for (const [k, v] of Object.entries({
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "1.7",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "aria-hidden": "true",
+      class: "pp-icon",
+    }))
+      n.setAttribute(k, v);
+    const p = document.createElementNS(n.namespaceURI, "path");
+    p.setAttribute("d", paths[name] || paths.layers);
+    n.append(p);
+    return n;
+  }
+  function acao(text, fn, icon, tipo = "") {
+    const b = botao(text, fn, tipo);
+    b.prepend(icone(icon));
+    return b;
+  }
+  function badge(text, tone = "neutral") {
+    return E("span", text, { class: "pp-badge " + tone });
+  }
+  function vazio(title, text, action) {
+    const n = E("div", null, { class: "pp-empty" });
+    n.append(
+      icone("layers"),
+      E("h3", title),
+      E("p", text, { class: "pp-muted" }),
+    );
+    if (action) n.append(action);
+    return n;
+  }
+  function identidade(pet, cliente, foto) {
+    const n = E("div", null, { class: "pp-identity" }),
+      a = E("span", null, { class: "pp-avatar" }),
+      words = E("div");
+    // Existing photo URLs are rendered only as images; never as HTML.
+    if (
+      foto &&
+      /^(https:\/\/|data:image\/(png|jpeg|webp);base64,|\/(?!\/))/.test(foto)
+    ) {
+      const i = E("img", null, {
+        src: foto,
+        alt: "",
+        loading: "lazy",
+        referrerpolicy: "no-referrer",
+      });
+      i.onerror = () => a.replaceChildren(icone("paw"));
+      a.append(i);
+    } else a.append(icone("paw"));
+    words.append(E("strong", pet || "Pet"), E("small", cliente || "—"));
+    n.append(a, words);
+    return n;
+  }
+  function metrica(label, value, icon, tone = "brand", delta = null) {
+    const n = card();
+    n.classList.add("pp-stat", tone);
+    const symbol = E("span", null, { class: "pp-stat-icon" }),
+      text = E("div");
+    symbol.append(icone(icon));
+    text.append(E("h2", label), E("strong", value, { class: "pp-stat-value" }));
+    n.append(symbol, text);
+    if (delta != null) {
+      const change = E("div", null, { class: "pp-change" });
+      change.append(
+        badge(
+          (delta >= 0 ? "+" : "") + delta + "%",
+          delta >= 0 ? "success" : "danger",
+        ),
+        E("small", "vs. mês anterior"),
+      );
+      n.append(change);
+    }
+    return n;
+  }
+  function skeleton() {
+    const n = E("div", null, {
+      class: "pp-skeleton",
+      role: "status",
+      "aria-label": "Carregando Planos e Pacotes",
+    });
+    for (let i = 0; i < 8; i++) n.append(E("div"));
+    return n;
+  }
+  function grafico(series) {
+    const wrap = E("div", null, { class: "pp-chart" }),
+      tip = E("div", null, { class: "pp-tooltip", role: "status" }),
+      ns = "http://www.w3.org/2000/svg",
+      svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 640 255");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Contratações de planos por mês");
+    const add = (tag, attrs, text) => {
+      const el = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      if (text != null) el.textContent = text;
+      svg.append(el);
+      return el;
+    };
+    const max = Math.max(4, ...series.map((x) => x.total)),
+      x = (i) => 48 + (i * 565) / Math.max(1, series.length - 1),
+      y = (v) => 210 - (v * 170) / max;
+    for (let i = 0; i < 5; i++) {
+      const val = (max * i) / 4;
+      add("line", {
+        x1: 48,
+        y1: y(val),
+        x2: 613,
+        y2: y(val),
+        class: "pp-chart-grid",
+      });
+      add(
+        "text",
+        { x: 36, y: y(val) + 4, "text-anchor": "end" },
+        Math.round(val),
+      );
+    }
+    if (series.length) {
+      const pts = series.map((r, i) => `${x(i)},${y(r.total)}`).join(" ");
+      add("polygon", {
+        points: `48,210 ${pts} ${x(series.length - 1)},210`,
+        class: "pp-chart-area",
+      });
+      add("polyline", { points: pts, class: "pp-chart-line" });
+      series.forEach((r, i) => {
+        if (series.length <= 12 || i % Math.ceil(series.length / 10) === 0)
+          add("text", { x: x(i), y: 237, "text-anchor": "middle" }, r.label);
+        const point = add("circle", {
+          cx: x(i),
+          cy: y(r.total),
+          r: 4,
+          tabindex: 0,
+          role: "img",
+          "aria-label": r.label + ": " + r.total + " contratações",
+          class: "pp-chart-point",
+        });
+        const show = () => {
+          tip.textContent = r.label + " · " + r.total + " contratações";
+          tip.hidden = false;
+        };
+        point.onmouseenter = point.onfocus = show;
+        point.onmouseleave = point.onblur = () => (tip.hidden = true);
+      });
+    }
+    tip.hidden = true;
+    wrap.append(svg, tip);
+    return wrap;
+  }
+
   window.PacotesUI = {
+    icone,
+    acao,
+    badge,
+    vazio,
+    identidade,
+    metrica,
+    skeleton,
+    grafico,
     E,
     aviso,
     botao,

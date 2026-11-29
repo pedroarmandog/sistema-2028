@@ -40,11 +40,67 @@
         frequencia: p?.dados?.frequencia || "semanal",
         itens: structuredClone(p?.dados?.itens || []),
       };
-    d.append(
+    d.classList.add("pp-plan-editor");
+    const info = card(
+        "Informações do plano",
+        "Defina os cuidados e a proposta do seu pacote.",
+      ),
+      servicos = card(
+        "Serviços inclusos",
+        "Selecione serviços já cadastrados na empresa.",
+      ),
+      disponibilidade = card("Disponibilidade"),
+      resumo = card("Resumo financeiro"),
+      footer = E("div", null, { class: "pp-modal-footer" });
+    const numero = (v) =>
+      Number(
+        String(v || 0)
+          .replace(/\.(?=\d{3}(?:\D|$))/g, "")
+          .replace(",", "."),
+      ) || 0;
+    function totais() {
+      const normal = b.itens.reduce(
+          (n, i) => n + Number(i.preco || 0) * Number(i.quantidade || 0),
+          0,
+        ),
+        final = numero(b.valor),
+        economia = Math.max(0, normal - final),
+        qtd = b.itens.reduce((n, i) => n + Number(i.quantidade || 0), 0);
+      resumo.replaceChildren(E("h2", "Resumo financeiro"));
+      const g = grid();
+      for (const [l, v] of [
+        ["Valor normal dos serviços", dinheiro(normal)],
+        ["Valor final do plano", dinheiro(final)],
+        ["Economia", dinheiro(economia)],
+        [
+          "Desconto",
+          normal > 0 && economia > 0
+            ? ((economia / normal) * 100).toLocaleString("pt-BR", {
+                maximumFractionDigits: 1,
+              }) + "%"
+            : "—",
+        ],
+        ["Serviços inclusos", qtd],
+      ]) {
+        const n = E("div", null, { class: "pp-summary-item" });
+        n.append(E("span", l), E("strong", v));
+        g.append(n);
+      }
+      resumo.append(g);
+      for (const row of servicos.querySelectorAll("[data-service-index]")) {
+        const i = b.itens[Number(row.dataset.serviceIndex)];
+        row.querySelector("[data-unit]").textContent = dinheiro(i.preco);
+        row.querySelector("[data-subtotal]").textContent = dinheiro(
+          numero(i.preco) * numero(i.quantidade),
+        );
+      }
+    }
+    info.append(
       grid(
         campo("Nome do plano", b.nome, (v) => (b.nome = v)),
-        campo("Valor final (R$)", b.valor, (v) => (b.valor = v), {
-          tipo: "text",
+        campo("Valor final (R$)", b.valor, (v) => {
+          b.valor = v;
+          totais();
         }),
         campo("Validade em dias", b.validade, (v) => (b.validade = v), {
           tipo: "number",
@@ -63,6 +119,91 @@
         (v) => (b.instrucoes = v),
         { tipo: "textarea" },
       ),
+    );
+    function render() {
+      servicos.replaceChildren(E("h2", "Serviços inclusos"));
+      b.itens.forEach((it, index) => {
+        const row = E("div", null, {
+          class: "pp-service-row",
+          "data-service-index": index,
+        });
+        const money = (label, attr) => {
+          const n = E("div", null, { class: "pp-field" });
+          n.append(E("span", label), E("strong", "", { [attr]: "" }));
+          return n;
+        };
+        const remove = U.acao(
+          "Remover",
+          () => {
+            b.itens.splice(index, 1);
+            render();
+          },
+          "trash",
+          "danger pp-icon-only",
+        );
+        remove.setAttribute(
+          "aria-label",
+          "Remover serviço " + (it.nome || index + 1),
+        );
+        remove.title = "Remover serviço";
+        row.append(
+          busca(
+            "Pesquisar serviço",
+            "servicos",
+            (p) => {
+              it.servicoId = p?.id || "";
+              it.nome = p?.nome || "";
+              it.preco = p?.preco || 0;
+              totais();
+            },
+            () => "",
+            it.nome,
+          ),
+          campo(
+            "Quantidade",
+            it.quantidade,
+            (v) => {
+              it.quantidade = v;
+              totais();
+            },
+            { tipo: "number", min: 1 },
+          ),
+          campo(
+            "Duração (minutos)",
+            it.duracao || 60,
+            (v) => (it.duracao = v),
+            { tipo: "number", min: 5 },
+          ),
+          money("Valor individual", "data-unit"),
+          money("Subtotal", "data-subtotal"),
+          remove,
+        );
+        servicos.append(row);
+      });
+      if (!b.itens.length)
+        servicos.append(
+          E("p", "Adicione o primeiro serviço para compor o plano.", {
+            class: "pp-muted",
+          }),
+        );
+      servicos.append(
+        U.acao(
+          "Adicionar serviço",
+          () => {
+            b.itens.push({
+              servicoId: "",
+              nome: "",
+              quantidade: 1,
+              duracao: 60,
+            });
+            render();
+          },
+          "plus",
+        ),
+      );
+      totais();
+    }
+    disponibilidade.append(
       grid(
         campo("Disponível para contratação", b.ativo, (v) => (b.ativo = v), {
           tipo: "checkbox",
@@ -72,104 +213,28 @@
         }),
       ),
     );
-    const itens = card(
-      "Serviços inclusos",
-      "Selecione os serviços já cadastrados em Itens.",
-    );
-    d.append(itens);
-    function resumoNormal() {
-      const n = itens.querySelector("[data-pp-normal]");
-      if (n)
-        n.textContent =
-          "Valor normal dos serviços: " +
-          dinheiro(
-            b.itens.reduce(
-              (a, x) => a + Number(x.preco || 0) * Number(x.quantidade || 0),
-              0,
-            ),
-          );
-    }
-    function render() {
-      itens.replaceChildren(E("h2", "Serviços inclusos"));
-      for (const it of b.itens) {
-        itens.append(
-          grid(
-            busca(
-              "Pesquisar serviço",
-              "servicos",
-              (p) => {
-                it.servicoId = p?.id || "";
-                it.nome = p?.nome || "";
-                it.preco = p?.preco || 0;
-                resumoNormal();
-              },
-              () => "",
-              it.nome,
-            ),
-            campo(
-              "Quantidade",
-              it.quantidade,
-              (v) => {
-                it.quantidade = v;
-                resumoNormal();
-              },
-              {
-                tipo: "number",
-                min: 1,
-              },
-            ),
-            campo(
-              "Duração (minutos)",
-              it.duracao || 60,
-              (v) => (it.duracao = v),
-              { tipo: "number", min: 5 },
-            ),
-            botao(
-              "Remover",
-              () => {
-                b.itens = b.itens.filter((x) => x !== it);
-                render();
-              },
-              "danger",
-            ),
-          ),
-        );
-      }
-      itens.append(
-        botao("Adicionar serviço", () => {
-          b.itens.push({ servicoId: "", nome: "", quantidade: 1, duracao: 60 });
-          render();
-        }),
-      );
-      itens.append(
-        E(
-          "p",
-          "Valor normal dos serviços: " +
-            dinheiro(
-              b.itens.reduce(
-                (n, x) => n + Number(x.preco || 0) * Number(x.quantidade || 0),
-                0,
-              ),
-            ),
-          { class: "pp-muted", "data-pp-normal": "1" },
-        ),
-      );
-    }
-    render();
-    d.append(
-      botao(
+    footer.append(
+      botao("Cancelar", () => d.close()),
+      U.acao(
         "Salvar plano",
         async () => {
+          if (!b.nome.trim()) throw Error("Informe o nome do plano.");
+          if (!b.itens.length || b.itens.some((i) => !i.servicoId))
+            throw Error("Selecione os serviços na lista de pesquisa.");
           await api("planos" + (p ? "/" + p.id : ""), {
             method: p ? "PUT" : "POST",
             body: b,
           });
           d.close();
+          aviso("Plano salvo com sucesso.");
           await atualizar();
         },
+        "save",
         "primary",
       ),
     );
+    d.append(info, servicos, disponibilidade, resumo, footer);
+    render();
   }
   function frequencias() {
     return [
@@ -463,6 +528,10 @@
           tipo: "textarea",
         }),
         botao("Conferir datas e disponibilidade", async () => {
+          if (!b.clienteId || !b.petId)
+            throw Error(
+              "Selecione o cliente e o pet nos resultados da pesquisa antes de conferir as datas.",
+            );
           const r = await api("previa", { method: "POST", body: b });
           preview = true;
           avisoPrevia.textContent = r.datas.length
@@ -473,6 +542,10 @@
         botao(
           anterior ? "Confirmar renovação" : "Confirmar contratação",
           async () => {
+            if (!b.clienteId || !b.petId)
+              throw Error(
+                "Selecione o cliente e o pet nos resultados da pesquisa.",
+              );
             if (!b.formaPagamento.trim())
               throw Error("Informe a forma de pagamento.");
             if (b.recorrencia.tipo !== "nenhuma" && !preview)
@@ -669,38 +742,227 @@
     disponiveis: "Serviços disponíveis",
     taxaRenovacao: "Taxa de renovação",
   };
-  async function conteudo(dest) {
-    const query = new URLSearchParams(
-      Object.entries(filtros).filter(([, v]) => v),
-    ).toString();
-    if (aba === "Visão geral") {
-      const r = await api("visao-geral?" + query),
-        g = grid();
-      for (const [k, label] of Object.entries(nomes)) {
-        const c = card(label);
-        c.classList.add("pp-metric");
-        c.append(
-          E(
-            "strong",
-            ["recebidoMes", "previstoRenovacoes"].includes(k)
-              ? dinheiro(r[k])
-              : r[k] + (k === "taxaRenovacao" ? "%" : ""),
-          ),
+  let modoPlanos = "cards",
+    mesesGrafico = 6,
+    graficoInicio = "",
+    graficoFim = "";
+  const statusTone = (s) =>
+    ["vencido", "cancelado"].includes(s)
+      ? "danger"
+      : ["proximo_vencimento", "aguardando_pagamento", "esgotado"].includes(s)
+        ? "warning"
+        : s === "renovado"
+          ? "brand"
+          : "success";
+  const tituloStatus = (s) =>
+    String(s || "")
+      .replaceAll("_", " ")
+      .replace(/^./, (c) => c.toUpperCase());
+  const go = (s) => {
+    aba = s;
+    return atualizar();
+  };
+  function cabecalho(titulo, texto, action) {
+    const n = E("div", null, { class: "pp-section-head" }),
+      t = E("div");
+    t.append(E("h2", titulo));
+    if (texto) t.append(E("p", texto, { class: "pp-muted" }));
+    n.append(t);
+    if (action) n.append(action);
+    return n;
+  }
+  function consumo(c) {
+    const n = E("div", null, { class: "pp-usage" }),
+      items = c.dados.itens || [],
+      usado = items.reduce((a, x) => a + Number(x.consumida || 0), 0),
+      total = items.reduce((a, x) => a + Number(x.quantidade || 0), 0);
+    n.append(
+      E(
+        "small",
+        usado + " utilizados · " + Math.max(0, total - usado) + " restantes",
+      ),
+      E("progress", null, {
+        max: Math.max(total, 1),
+        value: usado,
+        "aria-label": "Serviços consumidos de " + c.dados.pet,
+      }),
+    );
+    return n;
+  }
+  async function visao(dest, query) {
+    const [r, a] = await Promise.all([
+        api("visao-geral?" + query),
+        api("analise?" + query),
+      ]),
+      keys = Object.keys(nomes),
+      icons = [
+        "layers",
+        "cart",
+        "dollar",
+        "refresh",
+        "calendar",
+        "card",
+        "warning",
+        "check",
+        "layers",
+        "target",
+      ],
+      tones = [
+        "brand",
+        "orange",
+        "success",
+        "orange",
+        "brand",
+        "orange",
+        "danger",
+        "brand",
+        "brand",
+        "orange",
+      ];
+    const main = E("div", null, { class: "pp-main-stats" }),
+      secondary = E("div", null, { class: "pp-secondary-stats" });
+    keys.forEach((k, i) => {
+      const val = ["recebidoMes", "previstoRenovacoes"].includes(k)
+        ? dinheiro(r[k])
+        : r[k] + (k === "taxaRenovacao" ? "%" : "");
+      (i < 4 ? main : secondary).append(
+        U.metrica(nomes[k], val, icons[i], tones[i], a.comparacoes[k]),
+      );
+    });
+    dest.append(main, secondary);
+    const panels = E("div", null, { class: "pp-dashboard-panels" }),
+      chart = card(),
+      renew = card(),
+      controls = E("div", null, { class: "pp-segmented" }),
+      chartBody = E("div");
+    async function reload() {
+      chartBody.replaceChildren(U.skeleton());
+      try {
+        const params = new URLSearchParams(query);
+        if (mesesGrafico === "custom") {
+          params.set("graficoInicio", graficoInicio);
+          params.set("graficoFim", graficoFim);
+        } else params.set("meses", mesesGrafico);
+        const a = await api("analise?" + params);
+        chartBody.replaceChildren(U.grafico(a.serie));
+      } catch (e) {
+        chartBody.replaceChildren(
+          E("p", e.message, { class: "pp-error", role: "alert" }),
         );
-        g.append(c);
       }
-      dest.append(
-        g,
-        E(
-          "p",
-          "Valores recebidos e previsões são apresentados separadamente. Renovar não confirma pagamento.",
-          { class: "pp-muted" },
+    }
+    const custom = E("div", null, { class: "pp-chart-dates" });
+    custom.hidden = mesesGrafico !== "custom";
+    for (const [value, label] of [
+      [6, "Últimos 6 meses"],
+      [12, "Últimos 12 meses"],
+      ["custom", "Personalizado"],
+    ]) {
+      const b = botao(label, async () => {
+        mesesGrafico = value;
+        for (const x of controls.children)
+          x.classList.toggle("selected", x === b);
+        custom.hidden = value !== "custom";
+        if (value !== "custom") await reload();
+      });
+      b.classList.toggle("selected", mesesGrafico === value);
+      controls.append(b);
+    }
+    custom.append(
+      campo("Início do gráfico", graficoInicio, (v) => (graficoInicio = v), {
+        tipo: "date",
+      }),
+      campo("Fim do gráfico", graficoFim, (v) => (graficoFim = v), {
+        tipo: "date",
+      }),
+      botao("Atualizar gráfico", reload),
+    );
+    chart.append(
+      cabecalho("Evolução dos planos", "Contratações por mês", controls),
+      custom,
+      chartBody,
+    );
+    chartBody.append(U.grafico(a.serie));
+    renew.append(
+      cabecalho(
+        "Próximas renovações",
+        null,
+        U.acao("Ver todas", () => go("Renovações"), "arrow", "pp-link"),
+      ),
+    );
+    if (a.renovacoes.length)
+      renew.append(
+        tabela(
+          ["Pet / tutor", "Plano", "Renovação", "Valor", "Prazo"],
+          a.renovacoes.map((c) => [
+            U.identidade(c.dados.pet, c.dados.cliente, c.foto),
+            U.badge(c.dados.nome, "brand"),
+            data(c.fim),
+            dinheiro(c.valor),
+            U.badge(
+              c.dias === 0 ? "Hoje" : "Em " + c.dias + " dias",
+              c.dias <= 7 ? "warning" : "brand",
+            ),
+          ]),
         ),
       );
-    }
-    if (aba === "Meus planos") {
+    else
+      renew.append(
+        U.vazio(
+          "Nenhuma renovação prevista",
+          "As próximas renovações aparecerão aqui.",
+        ),
+      );
+    panels.append(chart, renew);
+    dest.append(
+      panels,
+      E(
+        "p",
+        "Recebimentos e previsões são apresentados separadamente. Renovar não confirma pagamento.",
+        { class: "pp-muted pp-footnote" },
+      ),
+    );
+    if (mesesGrafico !== 6) await reload();
+  }
+  function meusPlanos(dest) {
+    const toggle = E("div", null, { class: "pp-segmented" });
+    for (const [v, i, l] of [
+      ["cards", "grid", "Cards"],
+      ["table", "list", "Tabela"],
+    ])
+      toggle.append(
+        U.acao(
+          l,
+          () => {
+            modoPlanos = v;
+            dest.replaceChildren();
+            meusPlanos(dest);
+          },
+          i,
+          v === modoPlanos ? "selected" : "",
+        ),
+      );
+    dest.append(
+      cabecalho("Meus planos", planos.length + " planos cadastrados", toggle),
+    );
+    if (!planos.length) {
       dest.append(
-        botao("Novo plano", () => planoForm(), "primary"),
+        U.vazio(
+          "Seu primeiro plano começa aqui",
+          "Reúna serviços em um pacote e acompanhe cada atendimento.",
+          U.acao(
+            "Cadastrar primeiro plano",
+            () => planoForm(),
+            "plus",
+            "primary",
+          ),
+        ),
+      );
+      return;
+    }
+    if (modoPlanos === "table") {
+      const box = card();
+      box.append(
         tabela(
           ["Plano", "Serviços", "Preço", "Validade", "Situação", "Ação"],
           planos.map((p) => [
@@ -708,47 +970,195 @@
             p.dados.itens.map((x) => x.quantidade + " × " + x.nome).join(", "),
             dinheiro(p.valor),
             p.validade + " dias",
-            p.ativo ? "Ativo" : "Inativo",
-            botao("Editar", () => planoForm(p)),
+            U.badge(
+              p.ativo ? "Ativo" : "Inativo",
+              p.ativo ? "success" : "neutral",
+            ),
+            U.acao("Editar", () => planoForm(p), "edit"),
           ]),
         ),
       );
+      dest.append(box);
+      return;
     }
-    if (["Planos contratados", "Renovações"].includes(aba)) {
-      const rows = await api("contratos?" + query);
-      dest.append(
-        botao("Nova contratação", () => contratoForm(), "primary"),
-        tabela(
-          [
-            "Cliente / pet",
-            "Plano",
-            "Validade",
-            "Financeiro",
-            "Situação",
-            "Ação",
-          ],
-          rows
-            .filter(
-              (c) =>
-                aba !== "Renovações" ||
-                [
-                  "proximo_vencimento",
-                  "vencido",
-                  "esgotado",
-                  "renovado",
-                ].includes(c.situacao),
-            )
-            .map((c) => [
-              c.dados.cliente + " / " + c.dados.pet,
-              c.dados.nome,
-              data(c.inicio) + " — " + data(c.fim),
-              dinheiro(c.pago) + " / " + dinheiro(c.valor),
-              c.situacao.replaceAll("_", " "),
-              botao("Gerenciar", () => detalhe(c)),
-            ]),
+    const cards = E("div", null, { class: "pp-plan-grid" });
+    for (const p of planos) {
+      const n = card(),
+        top = E("div", null, { class: "pp-section-head" }),
+        symbol = E("span", null, { class: "pp-plan-symbol" });
+      symbol.append(U.icone("layers"));
+      top.append(
+        symbol,
+        U.badge(
+          p.ativo ? "Disponível" : "Inativo",
+          p.ativo ? "success" : "neutral",
         ),
       );
+      n.append(
+        top,
+        E("h2", p.nome),
+        E("p", p.descricao || "Cuidados recorrentes para o pet.", {
+          class: "pp-muted pp-plan-description",
+        }),
+        E("strong", dinheiro(p.valor), { class: "pp-plan-price" }),
+        E(
+          "p",
+          p.validade +
+            " dias · " +
+            (frequencias().find((x) => x[0] === p.dados.frequencia)?.[1] ||
+              "Sem recorrência"),
+          { class: "pp-muted" },
+        ),
+      );
+      const list = E("ul", null, { class: "pp-services" });
+      for (const it of p.dados.itens) {
+        const li = E("li");
+        li.append(U.icone("check"), E("span", it.quantidade + " × " + it.nome));
+        list.append(li);
+      }
+      n.append(list);
+      const normal = p.dados.itens.reduce(
+          (s, i) => s + Number(i.preco) * Number(i.quantidade),
+          0,
+        ),
+        economia = normal - Number(p.valor),
+        q = p.dados.itens.reduce((s, i) => s + Number(i.quantidade), 0);
+      n.append(E("p", q + " serviços inclusos", { class: "pp-muted" }));
+      if (economia > 0)
+        n.append(U.badge("Economia de " + dinheiro(economia), "success"));
+      n.append(
+        U.acao("Editar plano", () => planoForm(p), "edit", "pp-plan-edit"),
+      );
+      cards.append(n);
     }
+    dest.append(cards);
+  }
+  async function contratosView(dest, query) {
+    const [rows, a] = await Promise.all([
+        api("contratos?" + query),
+        api("analise?" + query),
+      ]),
+      renewal = aba === "Renovações";
+    if (renewal) {
+      const g = E("div", null, { class: "pp-main-stats" });
+      const hoje = a.hoje;
+      g.append(
+        U.metrica(
+          "Próximos do vencimento",
+          rows.filter(
+            (c) =>
+              c.estado === "ativo" &&
+              c.fim >= hoje &&
+              c.fim <=
+                new Date(Date.parse(hoje) + 7 * 86400000)
+                  .toISOString()
+                  .slice(0, 10),
+          ).length,
+          "calendar",
+          "orange",
+        ),
+        U.metrica(
+          "Vencidos",
+          rows.filter((c) => c.situacao === "vencido").length,
+          "warning",
+          "danger",
+        ),
+        U.metrica(
+          "Renovações concluídas",
+          rows.filter((c) => c.estado === "renovado").length,
+          "check",
+          "success",
+        ),
+        U.metrica(
+          "Previsão nos próximos 7 dias",
+          dinheiro(
+            rows
+              .filter(
+                (c) =>
+                  c.estado === "ativo" &&
+                  c.dados.renovavel &&
+                  c.fim >= hoje &&
+                  c.fim <=
+                    new Date(Date.parse(hoje) + 7 * 86400000)
+                      .toISOString()
+                      .slice(0, 10),
+              )
+              .reduce((s, c) => s + Number(c.valor), 0),
+          ),
+          "dollar",
+          "brand",
+        ),
+      );
+      dest.append(g);
+    }
+    const box = card();
+    box.append(
+      cabecalho(
+        renewal ? "Acompanhamento das renovações" : "Planos contratados",
+        renewal
+          ? "Acompanhe vencimentos, pagamentos pendentes e ciclos renovados."
+          : rows.length + " contratos no período",
+        U.acao("Nova contratação", () => contratoForm(), "plus", "primary"),
+      ),
+    );
+    const eligible = rows.filter(
+      (c) => !renewal || c.dados.renovavel || c.estado === "renovado",
+    );
+    box.append(
+      tabela(
+        [
+          "Pet / tutor",
+          "Plano",
+          "Contratação / vencimento",
+          "Pagamento",
+          "Situação",
+          "Consumo",
+          "Ação",
+        ],
+        eligible.map((c) => {
+          const dates = E("div", null, { class: "pp-cell-stack" });
+          dates.append(
+            E("span", data(c.inicio)),
+            E("small", "Vence " + data(c.fim)),
+          );
+          const pay = E("div", null, { class: "pp-cell-stack" });
+          pay.append(
+            U.badge(
+              Number(c.pago) >= Number(c.valor)
+                ? "Pago"
+                : Number(c.pago) > 0
+                  ? "Parcial"
+                  : "Pendente",
+              Number(c.pago) >= Number(c.valor) ? "success" : "warning",
+            ),
+            E("small", dinheiro(c.pago) + " / " + dinheiro(c.valor)),
+          );
+          return [
+            U.identidade(
+              c.dados.pet,
+              c.dados.cliente,
+              a.identidades[c.pet_id]?.foto,
+            ),
+            c.dados.nome,
+            dates,
+            pay,
+            U.badge(tituloStatus(c.situacao), statusTone(c.situacao)),
+            consumo(c),
+            botao("Gerenciar", () => detalhe(c)),
+          ];
+        }),
+      ),
+    );
+    dest.append(box);
+  }
+  async function conteudo(dest) {
+    const query = new URLSearchParams(
+      Object.entries(filtros).filter(([, v]) => v),
+    ).toString();
+    if (aba === "Visão geral") await visao(dest, query);
+    if (aba === "Meus planos") meusPlanos(dest);
+    if (["Planos contratados", "Renovações"].includes(aba))
+      await contratosView(dest, query);
     if (aba === "Histórico de consumo") {
       const [rows, relatorios] = await Promise.all([
         api("consumos?" + query + "&offset=" + consumoOffset),
@@ -758,6 +1168,8 @@
         E("h2", "Consumos"),
         tabela(
           [
+            "Pet / tutor",
+            "Plano",
             "Data",
             "Agendamento",
             "Serviço",
@@ -768,6 +1180,8 @@
             "Situação",
           ],
           rows.map((x) => [
+            U.identidade(x.petNome, x.clienteNome),
+            x.planoNome || "—",
             new Date(x.createdAt).toLocaleString("pt-BR", {
               timeZone: "America/Sao_Paulo",
             }),
@@ -855,37 +1269,28 @@
     }
     if (aba === "Configurações") {
       const b = structuredClone(cfg.dados),
-        box = card(
-          "Personalização por empresa",
-          "Os lembretes utilizam o horário de Brasília e a conexão de WhatsApp já existente.",
-        );
-      box.append(
+        g = E("div", null, { class: "pp-settings-grid" });
+      const section = (title, text, icon, ...fields) => {
+        const n = card();
+        n.append(cabecalho(title, text));
+        n.querySelector("h2").prepend(U.icone(icon));
+        n.append(...fields);
+        g.append(n);
+        return n;
+      };
+      section(
+        "Configurações gerais",
+        "Controle a disponibilidade para a equipe.",
+        "settings",
+        campo("Módulo ativo", cfg.ativo, (v) => (b.ativo = v), {
+          tipo: "checkbox",
+        }),
+      );
+      section(
+        "Capacidade e duração dos atendimentos",
+        "Parâmetros usados na validação de disponibilidade da agenda.",
+        "clock",
         grid(
-          campo("Módulo ativo", cfg.ativo, (v) => (b.ativo = v), {
-            tipo: "checkbox",
-          }),
-          campo(
-            "Enviar relatório automaticamente",
-            b.autoRelatorio,
-            (v) => (b.autoRelatorio = v),
-            { tipo: "checkbox" },
-          ),
-          campo("Incluir fotos no PDF", b.fotos, (v) => (b.fotos = v), {
-            tipo: "checkbox",
-          }),
-          campo(
-            "Cor de destaque do relatório",
-            b.corRelatorio ||
-              getComputedStyle(document.documentElement)
-                .getPropertyValue("--color-primary")
-                .trim() ||
-              "#ffaa33",
-            (v) => (b.corRelatorio = v),
-            { tipo: "color" },
-          ),
-          campo("Horário de envio", b.hora, (v) => (b.hora = v), {
-            tipo: "time",
-          }),
           campo(
             "Capacidade simultânea",
             b.capacidade,
@@ -897,22 +1302,37 @@
             min: 5,
           }),
         ),
+      );
+      section(
+        "Automação e notificações",
+        "Os envios usam o horário de Brasília e a conexão atual.",
+        "refresh",
         campo(
-          "Mensagem do relatório",
-          b.mensagemRelatorio,
-          (v) => (b.mensagemRelatorio = v),
-          { tipo: "textarea" },
+          "Enviar relatório automaticamente",
+          b.autoRelatorio,
+          (v) => (b.autoRelatorio = v),
+          { tipo: "checkbox" },
         ),
+        campo("Horário de envio", b.hora, (v) => (b.hora = v), {
+          tipo: "time",
+        }),
+      );
+      section(
+        "Personalização dos relatórios",
+        "Aplique a identidade da empresa aos relatórios de atendimento.",
+        "file",
+        campo("Incluir fotos no PDF", b.fotos, (v) => (b.fotos = v), {
+          tipo: "checkbox",
+        }),
         campo(
-          "Mensagem da renovação",
-          b.mensagemRenovacao,
-          (v) => (b.mensagemRenovacao = v),
-          { tipo: "textarea" },
-        ),
-        E(
-          "p",
-          "Variáveis: {cliente}, {pet}, {plano}, {valor}, {vencimento}, {contratados}, {consumidos}, {restantes}, {empresa}.",
-          { class: "pp-muted" },
+          "Cor de destaque do relatório",
+          b.corRelatorio ||
+            getComputedStyle(document.documentElement)
+              .getPropertyValue("--color-primary")
+              .trim() ||
+            "#ffaa33",
+          (v) => (b.corRelatorio = v),
+          { tipo: "color" },
         ),
         campo(
           "Agradecimento do relatório",
@@ -920,20 +1340,47 @@
           (v) => (b.agradecimento = v),
           { tipo: "textarea" },
         ),
-        campo(
-          "Checklist de check-in (um item por linha)",
-          b.checkin.join("\n"),
-          (v) => (b.checkin = v.split("\n").filter(Boolean)),
-          { tipo: "textarea" },
-        ),
-        campo(
-          "Checklist de check-out (um item por linha)",
-          b.checkout.join("\n"),
-          (v) => (b.checkout = v.split("\n").filter(Boolean)),
-          { tipo: "textarea" },
-        ),
       );
-      const regras = E("div", null, { class: "pp-checks" });
+      const messages = section(
+          "Mensagens de WhatsApp",
+          "Personalize o texto sem alterar a conexão do WhatsApp.",
+          "message",
+          campo(
+            "Mensagem do relatório",
+            b.mensagemRelatorio,
+            (v) => (b.mensagemRelatorio = v),
+            { tipo: "textarea" },
+          ),
+          campo(
+            "Mensagem da renovação",
+            b.mensagemRenovacao,
+            (v) => (b.mensagemRenovacao = v),
+            { tipo: "textarea" },
+          ),
+        ),
+        vars = E("div", null, { class: "pp-variables" });
+      for (const name of [
+        "cliente",
+        "pet",
+        "plano",
+        "valor",
+        "vencimento",
+        "contratados",
+        "consumidos",
+        "restantes",
+        "empresa",
+      ])
+        vars.append(U.badge("{" + name + "}", "brand"));
+      messages.append(
+        E("p", "Variáveis disponíveis", { class: "pp-muted" }),
+        vars,
+      );
+      const renew = section(
+          "Configurações de renovação",
+          "Lembrete de renovação de plano: escolha os momentos de envio.",
+          "calendar",
+        ),
+        regras = E("div", null, { class: "pp-checks" });
       for (const [v, l] of [
         ["7", "7 dias antes"],
         ["5", "5 dias antes"],
@@ -953,46 +1400,82 @@
             b.lembretes.includes(v),
             (on) =>
               (b.lembretes = on
-                ? [...b.lembretes, v]
+                ? [...new Set([...b.lembretes, v])]
                 : b.lembretes.filter((x) => x !== v)),
             { tipo: "checkbox" },
           ),
         );
-      box.append(
-        E("h3", "Lembrete de renovação de plano"),
-        regras,
+      renew.append(regras);
+      section(
+        "Checklist de check-in",
+        "Registre as condições de chegada, um item por linha.",
+        "check",
+        campo(
+          "Checklist de check-in (um item por linha)",
+          b.checkin.join("\n"),
+          (v) => (b.checkin = v.split("\n").filter(Boolean)),
+          { tipo: "textarea" },
+        ),
+      );
+      section(
+        "Checklist de check-out",
+        "Registre os cuidados realizados, um item por linha.",
+        "check",
+        campo(
+          "Checklist de check-out (um item por linha)",
+          b.checkout.join("\n"),
+          (v) => (b.checkout = v.split("\n").filter(Boolean)),
+          { tipo: "textarea" },
+        ),
+      );
+      dest.append(g);
+      const footer = E("div", null, { class: "pp-savebar" });
+      footer.append(
         E(
           "p",
-          "Cancelamentos não devolvem automaticamente pagamentos. O estorno de consumo exige autorização e justificativa; faltas e cancelamentos não consomem serviços.",
+          "Cancelamentos não devolvem pagamentos automaticamente. Estornos exigem autorização e justificativa.",
           { class: "pp-muted" },
         ),
-        botao(
+        U.acao(
           "Salvar configurações",
           async () => {
             await api("config", { method: "PUT", body: b });
             aviso("Configurações salvas.");
             await atualizar();
           },
+          "save",
           "primary",
         ),
       );
-      dest.append(box);
+      dest.append(footer);
     }
   }
   async function atualizar() {
     const n = ++seq;
-    root.replaceChildren(
-      E("p", "Carregando Planos e Pacotes…", { role: "status" }),
-    );
+    root.replaceChildren(U.skeleton());
     try {
       cfg = await api("config");
       if (n !== seq) return;
-      root.replaceChildren(
+      const breadcrumb = E("div", null, { class: "pp-breadcrumb" }),
+        link = E("a", "Atendimento", { href: "/atendimento/atendimento.html" });
+      breadcrumb.append(
+        U.icone("home"),
+        link,
+        E("span", "/"),
+        E("span", "Planos e Pacotes"),
+      );
+      const head = E("div", null, { class: "pp-page-head" }),
+        title = E("div");
+      title.append(
         E("h1", "Planos e Pacotes"),
-        E("p", "Cuidados recorrentes, consumo e histórico em um só lugar.", {
+        E("p", "Gerencie cuidados recorrentes e acompanhe seus resultados.", {
           class: "pp-muted",
         }),
       );
+      head.append(title);
+      if (cfg.liberado && cfg.ativo)
+        head.append(U.acao("Novo plano", () => planoForm(), "plus", "primary"));
+      root.replaceChildren(breadcrumb, head);
       if (!cfg.liberado) {
         root.append(
           card(
@@ -1003,29 +1486,26 @@
         return;
       }
       planos = await api("planos");
+      if (n !== seq) return;
       if (!cfg.ativo) aba = "Configurações";
       const tabs = E("nav", null, {
         class: "pp-tabs",
         "aria-label": "Planos e Pacotes",
       });
-      for (const s of [
-        "Visão geral",
-        "Meus planos",
-        "Planos contratados",
-        "Renovações",
-        "Histórico de consumo",
-        "Configurações",
-      ])
-        tabs.append(
-          botao(
-            s,
-            () => {
-              aba = s;
-              return atualizar();
-            },
-            aba === s ? "ativo" : "",
-          ),
-        );
+      const labels = [
+          "Visão geral",
+          "Meus planos",
+          "Planos contratados",
+          "Renovações",
+          "Histórico de consumo",
+          "Configurações",
+        ],
+        icons = ["chart", "layers", "file", "refresh", "bars", "settings"];
+      labels.forEach((s, i) => {
+        const b = U.acao(s, () => go(s), icons[i], aba === s ? "ativo" : "");
+        b.setAttribute("aria-current", aba === s ? "page" : "false");
+        tabs.append(b);
+      });
       root.append(tabs);
       if (!cfg.ativo && aba !== "Configurações") {
         root.append(
@@ -1037,7 +1517,8 @@
         return;
       }
       if (aba !== "Configurações" && aba !== "Meus planos") {
-        const fs = card("Filtros");
+        const fs = card();
+        fs.classList.add("pp-filters");
         fs.append(
           grid(
             campo(
@@ -1052,9 +1533,26 @@
             busca(
               "Cliente",
               "clientes",
-              (p) => (filtros.clienteId = p?.id || ""),
+              (p) => {
+                filtros.clienteId = p?.id || "";
+                filtros.clienteNome = p?.nome || "";
+              },
+              () => "",
+              filtros.clienteNome || "",
             ),
-            busca("Pet", "pets", (p) => (filtros.petId = p?.id || "")),
+            busca(
+              "Pet",
+              "pets",
+              (p) => {
+                filtros.petId = p?.id || "";
+                filtros.petNome = p?.nome || "";
+              },
+              () =>
+                filtros.clienteId
+                  ? "&clienteId=" + encodeURIComponent(filtros.clienteId)
+                  : "",
+              filtros.petNome || "",
+            ),
             campo(
               "Tipo de plano",
               filtros.planoId || "",
@@ -1095,10 +1593,12 @@
         );
         root.append(fs);
       }
-      const content = card();
+      if (n !== seq) return;
+      const content = E("div", null, { class: "pp-content" });
       root.append(content);
       await conteudo(content);
     } catch (e) {
+      if (n !== seq) return;
       root.replaceChildren(
         card("Não foi possível carregar", e.message),
         botao("Tentar novamente", atualizar),
