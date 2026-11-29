@@ -1,142 +1,26 @@
 [
   {
-    "arquivo": "backend/controllers/acessosController.js",
-    "sha256": "4e76a924df35d3e7afa58b5c5336651a7efa9d1ed666cdedd7e3351ffd74e3da",
-    "sintaxe": "OK"
+    "arquivo": "backend/services/multiempresa/migracao.js",
+    "sha256": "99f2fb065417f462419613310482e212b5263e7e4301a0e6d78eb4bcc82dfc86"
   },
   {
-    "arquivo": "backend/controllers/dashboardController.js",
-    "sha256": "5463a365cc00122adc07a0dd634d80482b834abc175799b63f7350750dd48340",
-    "sintaxe": "OK"
+    "arquivo": "backend/scripts/preparar-seguranca-multiempresa.js",
+    "sha256": "b295f8cbbc7b92dfb46f38db47344509077b9f21b479601897be487db333d7f1"
   },
   {
-    "arquivo": "backend/controllers/usuarioController.js",
-    "sha256": "13578477116a889e609af04cd030bf7722d7b5344fb390473b87af5f93a1bef4",
-    "sintaxe": "OK"
+    "arquivo": "backend/models/CategoriaFinanceira.js",
+    "sha256": "dfd13c222ad00176a100c1c63182fe2dd932a6b5c9e1ea294dc208d75a47d785"
   },
   {
-    "arquivo": "backend/ecommerce/index.js",
-    "sha256": "24c62a08e0f676042c094b8396b27b3db7dd16a6c736459d3d4ca50708e1abbf",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "backend/middleware/authUser.js",
-    "sha256": "6a8b220f246663570506157c2df3935667d667ede95a9051470952526fc28d38",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "backend/routes/usuarioRoutes.js",
-    "sha256": "5dcfac59d466b3a32accb76f1a2df3397113b93bac8829b22cd624b133362597",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "backend/scripts/diagnosticar-periodicos.js",
-    "sha256": "081cfd954da1ae94358cfc01310661c4461bbfd91791c5caa4e59ae0d685692f",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "backend/services/autenticacao/cookie.js",
-    "sha256": "4ccaea16a732c39ce6e02e4551129b4333a68dc76b3599cee15cf2edc786af68",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "backend/services/multiempresa/contexto.js",
-    "sha256": "91a8c1c735328f3359bdcbb3c8eedbbb315b810415a4f7ffe7a9dd482d67873e",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "backend/services/multiempresa/usuarios.js",
-    "sha256": "9fe6eec6ced628d108ac2417bd9bb48c64e580efef7b4953595f60c6588e60fb",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "backend/services/preferenciasEventos.js",
-    "sha256": "4a131f452478032bdbec7dda66d1c16bdcb174b5f77252cb7c514bbba42afad1",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "frontend/api/api-client.js",
-    "sha256": "9123b18364324c40c6b7dcb2d8cb175055399270f72e7573d59626e5581b9aec",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "frontend/components/fetch-ratelimiter.js",
-    "sha256": "e731c0df2df0b49e27ece4e0b6bf804093804dc43b284dc6925a4242c18fae6e",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "frontend/dashboard.js",
-    "sha256": "8014d73120b08e5e536427183514241ee404616803c6d03aaecf3f4272d5a1b1",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "frontend/mobile/app.js",
-    "sha256": "1fcd8370e2ebca675db57064fff0207fe56d88d281525237f595a9ebe3a28dd2",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "frontend/mobile/service-worker.js",
-    "sha256": "9ee167e5a3e95a65c5cbbdac4c0dca0248b17fde0f8a80f0f1012fce706629e9",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "frontend/mobile/services/api.js",
-    "sha256": "c2d129e18e7624de5cffa290a57bf38555fbe4a0921966d86e1022900c968b64",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "frontend/mobile/services/auth.js",
-    "sha256": "92aa7b5d5825402c6a5d72ec8d2dfc01d953d7c0c67f22904cae72753056a6eb",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "tests/autenticacao/cookie.test.cjs",
-    "sha256": "754c18bd917e965cc310586a235dbed722deedf74cf86bd4823ad70656a76074",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "tests/autenticacao/frontend.test.cjs",
-    "sha256": "3b45967c2371a75351e10cb1fa99c84587100655464502fd8cc1d521d656da6d",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "tests/autenticacao/http.test.cjs",
-    "sha256": "72f52afa4870f9408a9f6457f76b1012eff638c57b15e96f7e7e069cf1a72736",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "tests/helpers/sqlite-caixa.js",
-    "sha256": "df32b867e2655d5877b0e01ac065431e9d60319c08875d592c403d35948ad983",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "tests/multiempresa/ampliado.test.cjs",
-    "sha256": "4bf6983952b353c2415d23dc00ddb3a6d78ad254f5f3612abf064a09edd1503d",
-    "sintaxe": "OK"
+    "arquivo": "tests/multiempresa/migracao-exportacoes.test.cjs",
+    "sha256": "083719bce0fb6f6f9af17429cd1ab4e8b7ac841a4ce0a1d12625c9fdb1dd1e64"
   },
   {
     "arquivo": "tests/multiempresa/fixture.cjs",
-    "sha256": "0386cbdbd1b5237d6b0713772245e92d0a853f83a90db8402c746534d03c5ca3",
-    "sintaxe": "OK"
+    "sha256": "0386cbdbd1b5237d6b0713772245e92d0a853f83a90db8402c746534d03c5ca3"
   },
   {
     "arquivo": "tests/multiempresa/sqlite.cjs",
-    "sha256": "6900da46cc3e57d02eb1f29a45aa05b3c24544d730fff176e63a00fba6825b50",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "tests/perfil-dashboard/cabecalho.test.cjs",
-    "sha256": "2e5b6498bfd20a995dd8440b82e6db01876a1f76741d52adebacd4be78159b7f",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "tests/perfil-dashboard/http.test.cjs",
-    "sha256": "68e716a997b37767a03fa628700ed80bc10fe0cdcadb184da4bea40a8cb09607",
-    "sintaxe": "OK"
-  },
-  {
-    "arquivo": "tests/perfil-dashboard/periodicos.test.cjs",
-    "sha256": "bf2468bb03ca720c206412b545c6e6e89be4546b590c16e5e933308c29d05de7",
-    "sintaxe": "OK"
+    "sha256": "6900da46cc3e57d02eb1f29a45aa05b3c24544d730fff176e63a00fba6825b50"
   }
 ]

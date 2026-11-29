@@ -2,7 +2,15 @@
 // Diagnóstico por padrão. Aplicação exige --aplicar e backup prévio pelo operador.
 require("dotenv").config();
 (async () => {
-  const ERP = require("../models");
+  const carregados = require("../models");
+  // Este model legado não é exportado pelo índice central. Importá-lo só define
+  // o model na mesma conexão; a criação de tabelas continua exigindo --aplicar.
+  const ERP = {
+    ...carregados,
+    CategoriaFinanceira:
+      carregados.CategoriaFinanceira ||
+      require("../models/CategoriaFinanceira"),
+  };
   try {
     await ERP.sequelize.authenticate();
     let mapa = [];

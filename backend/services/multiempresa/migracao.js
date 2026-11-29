@@ -50,6 +50,21 @@ async function* lotes(M, where) {
   }
 }
 async function executar(ERP, { aplicar = false, mapa = [] } = {}) {
+  // O índice legado mistura models diretos e módulos { NomeDoModel, sequelize }.
+  // Resolva e valide todos antes de executar qualquer DDL ou atualizar registros.
+  const banco = ERP.sequelize,
+    modelos = { ...ERP };
+  for (const name of nomes) {
+    const valor = ERP[name];
+    const M =
+      typeof valor?.getTableName === "function"
+        ? valor
+        : valor?.[name] || banco.models[name];
+    if (typeof M?.getTableName !== "function" || M.sequelize !== banco)
+      throw Error("Modelo Sequelize obrigatório inválido ou ausente: " + name);
+    modelos[name] = M;
+  }
+  ERP = modelos;
   const db = ERP.sequelize,
     q = db.getQueryInterface(),
     legado = legadoModelo(db),
