@@ -68,7 +68,15 @@ function criar({
     return { registro: c, ...padrao, ...V.json(c?.dados) };
   }
   async function proprio(M, emp, id, t) {
-    const r = await M.findOne({ where: { id, empresa_id: emp }, ...opts(t) });
+    // A validação de um serviço só precisa destes campos. SELECT * também
+    // consultava colunas opcionais de imagens/metadados ausentes em bases legadas.
+    const r = await M.findOne({
+      where: { id, empresa_id: emp },
+      ...opts(t),
+      ...(M === ERP.Produto
+        ? { attributes: ["id", "nome", "tipo", "preco"] }
+        : {}),
+    });
     if (!r) throw V.falha("Registro não encontrado nesta empresa.", 404);
     return r;
   }
