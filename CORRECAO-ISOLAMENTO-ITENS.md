@@ -45,3 +45,5 @@ Revise os registros sem empresa antes de decidir sua associação. Preserve back
 - CORRECAO-ISOLAMENTO-ITENS.md
 
 O teste automatizado cobre as rotas de itens. A validação final da aplicação completa no Render e do banco TiDB deverá ser realizada após o deploy. Os testes não constituem uma auditoria de todos os módulos do ERP.
+
+teste 123
