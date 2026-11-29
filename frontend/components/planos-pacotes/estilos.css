@@ -120,7 +120,12 @@
   font-weight: 700;
   margin-top: 14px;
 }
+/* O reset global do Dashboard remove a margem automática nativa do dialog. */
 .pp-modal {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
   border: 1px solid #d8e3eb;
   border-radius: 18px;
   max-width: 1050px;
