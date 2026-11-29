@@ -1467,7 +1467,7 @@
       const head = E("div", null, { class: "pp-page-head" }),
         title = E("div");
       title.append(
-        E("h1", "Planos e Pacotes"),
+        E("h1", ""),
         E("p", "Gerencie cuidados recorrentes e acompanhe seus resultados.", {
           class: "pp-muted",
         }),
