@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>PetHub Connect</title>
+    <link rel="stylesheet" href="/integracoes/estilos.css?v=1" />
+    <script defer src="/integracoes/ui.js?v=1"></script>
+  </head>
+  <body class="pc-connect" data-page="consent">
+    <main class="consent card">
+      <img src="/integracoes/connect.svg" alt="PetHub Connect" />
+      <h1>Autorizar acesso ao PetHub</h1>
+      <div id="feedback" role="alert" hidden></div>
+      <form id="login" hidden>
+        <p>
+          Entre na sua conta PetHub para revisar a empresa e as permissões. Sua
+          senha será enviada somente ao login do PetHub.
+        </p>
+        <label
+          >Usuário<input
+            name="usuario"
+            autocomplete="username"
+            required /></label
+        ><label
+          >Senha<input
+            name="senha"
+            type="password"
+            autocomplete="current-password"
+            required /></label
+        ><button type="submit" class="primary">Entrar no PetHub</button>
+      </form>
+      <section id="authorization"></section>
+    </main>
+  </body>
+</html>

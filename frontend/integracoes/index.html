@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>PetHub Connect</title>
+    <link rel="stylesheet" href="/integracoes/estilos.css?v=1" />
+    <script defer src="/integracoes/ui.js?v=1"></script>
+    <link rel="stylesheet" href="/dashboard.css" />
+    <script src="/frontend/inject-sidebar.js"></script>
+    <script defer src="/integracoes/menu.js?v=1"></script>
+  </head>
+  <body class="pc-connect gestor" data-page="gestor">
+    <main>
+      <div id="feedback" role="alert" hidden></div>
+      <small>PetHub / Integrações</small>
+      <h1>Central de Integrações</h1>
+      <p>
+        Conecte o PetHub às suas ferramentas favoritas e transforme os dados da
+        sua empresa em decisões inteligentes.
+      </p>
+      <section class="hero">
+        <img src="/integracoes/connect.svg" alt="Conexões PetHub" />
+        <div>
+          <span class="badge">PET HUB CONNECT</span>
+          <h2>Sua empresa conectada à inteligência artificial</h2>
+          <p>
+            Consulte dados reais, cruze informações e crie relatórios
+            personalizados na sua própria conta de IA.
+          </p>
+          <strong id="module-status">Verificando disponibilidade…</strong>
+        </div>
+      </section>
+      <div class="cards" id="platforms"></div>
+      <section class="card">
+        <h2>Minhas conexões</h2>
+        <div class="actions">
+          <button id="refresh">Atualizar conexões</button
+          ><button id="history">Histórico</button>
+        </div>
+        <div id="connections"></div>
+      </section>
+      <section class="card" id="permissions"></section>
+      <section class="card">
+        <h2>Comece uma conversa</h2>
+        <p id="example">
+          Consulte os dados do PetHub e gere um relatório dos meus planos de
+          banho ativos, com clientes, pets, banhos restantes e datas de
+          vencimento. Informe os períodos e limitações dos dados.
+        </p>
+        <button id="copy-example">Copiar exemplo</button>
+        <p>
+          A plataforma de IA gera os arquivos, tabelas e gráficos conforme os
+          recursos da sua conta. O PetHub fornece somente os dados autorizados.
+          Nenhuma chave de API paga é necessária.
+        </p>
+      </section>
+      <a href="/dashboard.html">Voltar ao Dashboard</a>
+    </main>
+  </body>
+</html>

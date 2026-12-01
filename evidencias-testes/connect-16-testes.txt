@@ -1,0 +1,36 @@
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:39:08 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ Admin global controla add-on; usuário ERP não consegue habilitar empresas nem obter dados globais (987.350054ms)
+✔ usuário legado sem permissão e administrador com restrições explícitas não ganham módulos extras (451.645619ms)
+✔ bootstrap é inerte no ERP e sem CONNECT_ORIGIN falha só no novo módulo; consentimento não pode ser enquadrado (28.075131ms)
+✔ projeções MySQL/TiDB usam limite de execução local e quoting seguro, sem SET na conexão compartilhada (94.414172ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:39:09 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ OAuth PKCE real por HTTP: três empresas e cliente MCP oficial consultam somente dados próprios (1082.490843ms)
+✔ descoberta, PKCE inválido, redirect, audiência e replay de código são bloqueados (458.513606ms)
+✔ refresh rotaciona, reutilização revoga família e desconexão não afeta outra autorização (432.293533ms)
+✔ permissões atuais, empresa desativada, vínculo perdido e expiração são verificadas sem cache de autorização (415.04014ms)
+✔ IDOR nas conexões, escrita, SQL livre, campos secretos e origens estranhas são bloqueados (478.968805ms)
+✔ schema legado sem empresa falha fechado e migração preserva registros e é idempotente (401.720259ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:39:13 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ dados reais de pets, itens, vendas, financeiro, marketing, agenda e planos; comparações com o ERP (698.197887ms)
+✔ paginação não mistura empresas, busca usa valores escapados e limites são impostos (448.461337ms)
+✔ permissões reduzidas, revogação individual e manutenção retêm dados de negócio (401.113958ms)
+✔ as 30 projeções consultam definições reais do ERP, Planos, Portal, Fiscal e E-commerce por API do serviço (631.340913ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:39:15 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ Central real: cards, instruções sem conexão fictícia, teste e revogação por API (715.640595ms)
+✔ menu global é idempotente e fica depois de Configuração (10.37753ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9136.777373

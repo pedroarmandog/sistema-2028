@@ -1,0 +1,595 @@
+✔ reproduz domínio automático rejeitado no Render e comprova cookie host-only aceito (6.816721ms)
+✔ localhost conserva HTTP; domínio inválido não é aceito como solução de login (0.387755ms)
+✔ mobile conserva token e sinaliza reconexão em HTTP 429 (61.715005ms)
+✔ mobile conserva token e sinaliza reconexão em HTTP 500 (11.759675ms)
+✔ mobile conserva token e sinaliza reconexão em HTTP 502 (11.511487ms)
+✔ mobile conserva token e sinaliza reconexão em HTTP 503 (6.933673ms)
+✔ mobile timeout cancela chamada sem apagar token (14.107233ms)
+✔ mobile envia logout com Authorization no cabeçalho e não dentro do JSON (14.695184ms)
+✔ mobile expiração confirmada encerra verificação; 401 genérico não limpa token (9.74522ms)
+✔ desktop 503/502/429 e falha de rede não provocam redirect ou repetição sem filtros (11.554421ms)
+✔ limitador libera fila após erro síncrono e cancela itens ainda em espera (11.403997ms)
+✔ reconexão do mobile agenda nova validação após 503 mesmo sem evento online (18.799887ms)
+✔ resposta HTML 200 inesperada é falha da API e não logout no mobile (6.651146ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:24:55 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+Tue, 01 Dec 2026 23:24:55 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+✔ login Render: cookie host-only Secure, JWT de empresa, recarga e três empresas com sessões independentes (981.077043ms)
+✔ falha do banco não vira 401, não autoriza dados e recupera com o mesmo JWT (416.961532ms)
+✔ cache de usuário não pula revogação; indisponibilidade da sessão retorna 503 sem invalidar token (406.522004ms)
+✔ token expirado, assinatura falsa e vínculo trocado permanecem bloqueados (350.713906ms)
+✔ logout rejeita JWT forjado e não aceita device_id como autoridade (351.90454ms)
+✔ JWT novo é único por login mesmo dentro do mesmo segundo (352.03247ms)
+✔ mesmo usuário e IP não mesclam sessões: limite da empresa, revogação só das mais antigas (348.831156ms)
+✔ requisições concorrentes compartilham validação de usuário e preservam escopo (409.370905ms)
+✔ sessão mantida por semanas usa atividade real; sessão rastreada removida não vira sessão legada (340.263466ms)
+✔ empresa homônima não herda bloqueio de outro CNPJ; bloqueio próprio segue obrigatório (361.077262ms)
+✔ E-commerce indisponível não intercepta login ou verificação de identidade no host ERP (562.996191ms)
+✔ header e cookie de sessões independentes não se confundem no heartbeat ou logout (330.64282ms)
+✔ login com empresas em JSON legado valida vínculo; senha errada não limpa sessão atual (503.192558ms)
+✔ falha ao persistir novo login não encerra sessões que já estavam funcionando (444.638822ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:24:55 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ API clientes permanece disponível sem API opcional paraModel, inclusive ao abrir cadastro de pet (604.692641ms)
+Tue, 01 Dec 2026 23:24:55 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+✔ busca opcional de clientes e pets não impede consulta quando suas tabelas auxiliares falham (463.790121ms)
+✔ cadastro completo: lista tutores, grava e relê pet em três sessões, bloqueando vínculo com outro tenant (466.991444ms)
+✔ códigos comerciais disponíveis continuam pesquisáveis, sem remover filtros de empresa ou tutor (364.599961ms)
+✔ falha real no banco continua sendo erro; a lista não responde sucesso vazio (352.000153ms)
+✔ MODULE_NOT_FOUND do log publicado: clientes e pesquisa de pets funcionam sem o arquivo de códigos (390.566727ms)
+✔ HTTP: login distinto, cookie/CSRF obrigatórios, respostas sem cache e CRUD protegido contra IDs de outro tutor (238.971423ms)
+✔ HTTP: somente gestor autorizado ativa contas e altera regras; escopo da empresa obrigatório no backend (86.778152ms)
+✔ HTTP: solicitar/aprovar somente cria o agendamento oficial após aprovação, com notificação no tutor correto (123.529689ms)
+✔ HTTP: portal desativado bloqueia sessão e pedidos; logout encerra sessão no servidor (70.076946ms)
+✔ HTTP: SSE informa apenas revisão e encerra sem expor tokens ou dados de outro tutor (66.179721ms)
+✔ middleware ERP real rejeita token de tutor mesmo com chave administrativa por engano (3.006355ms)
+✔ push rejeita URLs arbitrárias/SSRF e só aceita endpoints conhecidos com chaves válidas (0.775229ms)
+✔ cache do PWA gestor também exclui rotas privadas do novo portal e mantém seu escopo (0.591276ms)
+✔ migração aditiva idempotente preserva Clientes, pets e vínculos; configuração começa desativada (96.52896ms)
+✔ convite é hash, expira, uso único, senha com bcrypt, cookie exclusivo e CSRF por sessão (69.591346ms)
+✔ redefinição e bloqueio revogam sessão e push; segredos do tutor separados do ERP (71.983791ms)
+✔ login não enumera; tentativas excessivas persistem entre instâncias; e-mail pode repetir entre empresas (95.346268ms)
+✔ tutor só vê seus pets, sem dados clínicos internos; edição compartilha cadastro e bloqueia versão antiga (54.691859ms)
+✔ perfil ignora nenhum campo proibido e preserva CPF, crédito e cadastro antigo (41.649764ms)
+✔ pedido não cria agenda; idempotência impede duplicidade e rejeita reutilização com dados diferentes (50.558914ms)
+✔ aceitação usa agenda real, vínculos, valores e um único replanejamento de lembrete; repetição é idempotente (48.893107ms)
+✔ propostas exigem aceite do tutor, expiram e versões antigas não são aceitas; recusa/cancelamento não criam agenda (65.377397ms)
+✔ aceitar proposta cria agenda uma vez; disponibilidade é reavaliada quando horário foi ocupado no ERP (63.73606ms)
+✔ regras respeitam feriados, dias, bloqueios, duração, profissional, capacidade e horários legados (35.165647ms)
+✔ falha ao criar agenda reverte confirmação e notificações; expiração é persistente e não cria atendimento (53.888088ms)
+✔ vacinas profissionais são reutilizadas sem observação privada; registros tutor e comprovantes têm origem e escopo (49.884054ms)
+✔ galeria privada valida dono; tutor não remove fotos do estabelecimento; foto principal usa mesmo Pet (61.561908ms)
+✔ PWA tem escopo, manifest e cache próprios; nenhum dado autenticado é cacheado ou token salvo no browser (2.380507ms)
+✔ gravação oficial do ERP compartilha trava e não ocupa reserva confirmada pelo app; ajustes sem conflito funcionam (68.470173ms)
+✔ configuração não publica produto/serviço de outra empresa e grava regras versionadas sem alterar o ERP (30.831394ms)
+✔ status oficiais checkin/pronto/concluído/cancelado geram avisos persistentes sem prontuário privado (146.510993ms)
+✔ push usa outbox persistente, mensagem genérica, sem duplicar ciclo; logout remove vínculo do aparelho (42.639099ms)
+✔ lembretes de vacina reutilizam datas explícitas de atendimentos concluídos no ERP sem inventar periodicidade (43.430352ms)
+✔ aprovações simultâneas na aplicação geram um único atendimento e respostas idempotentes (52.153007ms)
+✔ pedidos distintos concorrendo pelo mesmo horário: apenas um é confirmado (58.765575ms)
+(sequelize) Warning: SQLite does not support 'BIGINT' with UNSIGNED or ZEROFILL. Plain 'BIGINT' will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ Antes da preparação, cadastros e consultas continuam no modo legado, sem erro de tabela inexistente (43.475098ms)
+✔ Migração ordena por data e ID sem alterar IDs, vínculos, SKU, código original ou valores (64.431405ms)
+✔ Manuais, exclusão, reinício e atualização preservam sequência por empresa e categoria (31.022677ms)
+✔ Importação de 100 linhas segue ordem, compartilha sequência de produtos/serviços e mantém atualização (187.157857ms)
+✔ Cadastros concorrentes: restrição única, contador persistente e nenhuma reutilização (58.822238ms)
+✔ Falha ou rollback do cadastro não deixa código ou documento parcial (15.74512ms)
+✔ Bulk create mantém ordem de entrada e não recebe código da planilha ou do cliente (13.896851ms)
+✔ Pesquisa comercial respeita a empresa e tombstones não ressuscitam excluídos (16.396816ms)
+✔ Projeção de atributos mantém código e cliente incluído, sem trocar IDs usados por links (20.713992ms)
+✔ Agregações não recebem atributos extras que quebrariam GROUP BY (13.161042ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ Migração idempotente, backup validado e registros sem proprietário não recebem empresa inventada (22.74407ms)
+✔ Importação real do PetHub: 100 linhas sequenciais, reimportação por código e rejeição de código de outra empresa (396.968818ms)
+[Códigos comerciais/leitura] Error Índice comercial temporariamente indisponível
+✔ Falha somente no índice comercial não interrompe leituras existentes (13.809081ms)
+✔ Interface de pets exibe códigos comerciais e mantém IDs internos nos links e atributos de ações (271.693906ms)
+✔ Catálogo completo: modelos reais do ERP recebem código sem incluir colunas novas nas tabelas de negócio (205.671718ms)
+✔ Registro antigo sem empresa no pet usa vínculo verificável do tutor, sem modificar o registro de origem (23.811733ms)
+✔ Comprovante antigo recebe código do item sem regravar JSON histórico e conserva o mapa de item excluído (14.4227ms)
+✔ Reinício real do processo conserva o contador e o próximo código em arquivo SQLite temporário (434.007073ms)
+✔ Verificação não modifica schema e backup corrompido impede a ativação (10.605134ms)
+✔ Ação de reativar pet usa o ID interno mesmo quando o cabeçalho mostra o código comercial (9.946038ms)
+✔ Código zero não provoca erro e ordenação no banco é numérica, inclusive 2 e 10 (15.903024ms)
+✔ sem desconto, quantidade >1, frações e centavos seguem a regra compartilhada (14.248944ms)
+✔ desconto de item, geral percentual e em reais são discriminados sem duplicar (0.585858ms)
+✔ legado combinado ou geral isolado é distinguido pelos valores persistidos (0.581912ms)
+✔ total líquido não vira total pago: parcial, desconto integral e JSON histórico (0.512809ms)
+✔ formas mistas, parcelas, recebido e troco são lidos sem virar receita extra (0.982576ms)
+✔ reimpressão usa snapshot: preço, código, nome e unidade do produto não vêm do cadastro atual (1.520713ms)
+✔ Brasília explícita independe de TZ do servidor e respeita virada de data (1.187099ms)
+✔ PDF real contém valores/descontos corretos e pagina descrições longas sem corte horizontal (260.950296ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ Reproduz SELECT completo quebrado pelo campo de estoque ausente; fluxo financeiro funciona sem migration (96.943163ms)
+✔ Endpoint HTTP 200 vazio; vencimentos hoje, futuros, pagos, cancelados e isolamento inclusive empresa NULL (100.582165ms)
+[Movimentação estoque] Documento com pagamento não pode ser excluído. Confira o estorno financeiro antes de continuar.
+✔ CRUD financeiro via rotas existentes não exige itens e preserva estoque; edição e persistência após pagamento parcial (52.698164ms)
+✔ Documento de compra finalizado pode receber baixa/edição financeira sem alterar itens, estoque ou marcador (28.452289ms)
+✔ Pagamentos parciais, quitação, excesso, edição abaixo do pago e repetição da requisição (28.083562ms)
+[Movimentação estoque] Documento não encontrado nesta empresa.
+[Movimentação estoque] Documento não encontrado nesta empresa.
+[Movimentação estoque] Documento não encontrado nesta empresa.
+✔ Bloqueia alteração e leitura de conta de outra empresa em todas as operações (27.264779ms)
+✔ Exclusão financeira é lógica e idempotente; nunca destrói o documento ou seus itens (20.035407ms)
+✔ Parcelamento mensal conserva centavos e dia original após fevereiro; não altera outras empresas (15.693934ms)
+✔ Resumo financeiro usa vencimento DATEONLY e saldo parcial, inclui pendente junto com concluído (17.822358ms)
+✔ Pagamentos previstos numa compra não são baixas; histórico pago antigo continua compatível (18.050315ms)
+✔ Brasília antes/depois da meia-noite, datas e valores inválidos (10.444546ms)
+✔ Rateio de vários documentos e formas mantém exatamente o valor uma única vez (0.458309ms)
+✔ Frontend não trata HTTP de erro ou HTML como sucesso (0.251162ms)
+✔ Valores e datas nulos não apagam a dívida; pago não pode aumentar sem estorno; lote não pode mudar de valor (15.716447ms)
+✔ Tela real renderiza saldo parcial, escapa fornecedor e recarrega dados persistidos por HTTP (368.399016ms)
+✔ Pagamento na interface envia rateio correto e não mostra sucesso quando servidor rejeita; retry não duplica baixa (153.555587ms)
+Tue, 01 Dec 2026 23:25:02 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+[painel-financeiro/resumo DEBUG] receber: {"hoje":0,"essaSemana":0,"proximaSemana":0,"esseMes":0,"proximoMes":0,"atrasado":0}
+[painel-financeiro/resumo DEBUG] recHoje count: 0 recMes count: 0
+[painel-financeiro/resumo DEBUG] empresaId: 1 eW: {"empresa_id":1}
+[painel-financeiro/resumo DEBUG] hojeStartStr: 2026-11-26 03:00:00 hojeNextStr: 2026-11-27 03:00:00
+[painel-financeiro/resumo DEBUG] ContaReceber counts: { hoje: 0, semana: 0, proxSem: 0, mes: 0, proxMes: 0, atrasado: 0 }
+✔ Integração HTTP do painel financeiro: resumo, calendário, gráfico, fluxo e pagamentos usam saldos e baixas reais (31.160461ms)
+✔ Duas baixas concorrentes não excedem a dívida; transação com saldo desatualizado é rejeitada (12.846285ms)
+[Contas a pagar/dashboard] {
+  empresaId: 1,
+  codigo: 'CONTAS_PAGAR_SCHEMA',
+  mensagem: 'Estrutura de contas a pagar incompleta: dataEntrada. Execute o diagnóstico do módulo.'
+}
+✔ Schema financeiro realmente incompleto retorna diagnóstico 503 em vez de exibir lista vazia (13.352835ms)
+✔ Card mantém estrutura visual e mostra descrição, vencimento e saldo; ausência gera mensagem informativa (10.006557ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ pedido KG: preço autoritativo, reserva sem baixa, confirmação idempotente, recebimento parcial e integral (168.936618ms)
+✔ cancelamento estorna uma vez e não transfere dados entre empresas (77.253127ms)
+✔ estoque reservado bloqueia PDV, reserva expira e UN não admite fração (74.415623ms)
+✔ concorrência lógica não vende acima do saldo; falha desfaz reserva e documentos (57.718212ms)
+✔ cupom: elegibilidade, limite, primeira compra e total de entrega no servidor (46.609923ms)
+✔ contratos e rascunhos: modelo só no Admin, nome/preço ERP dinâmicos, publicação explícita (49.959135ms)
+✔ domínio: exige propriedade TXT e TLS real, não aceita endereços privados ou protocolo (83.822051ms)
+✔ contas da loja: tenant, login, favoritos, recuperação e revogação de sessão (48.259106ms)
+✔ devolução exige confirmação, mantém razão financeira e devolve estoque uma vez (55.963502ms)
+✔ demonstração não altera estoque nem cria recebíveis e vendas (38.937934ms)
+✔ relatórios, conclusão e pesquisa refletem somente o período e a empresa corretos (63.106635ms)
+✔ atualização fiscal continua permitida e alterações diretas da venda online são bloqueadas (47.834076ms)
+✔ catálogo tem consultas limitadas por página, ordenação global e busca atualizada pelo ERP (108.541886ms)
+✔ cotação alterada exige nova revisão, sem persistir pedido ou reserva (37.508978ms)
+✔ datas de promoção e períodos usam Brasília, e CEP formatado é aceito sem truncar (1.027422ms)
+✔ publicação de imagens usa o armazenamento existente, conserva referências e rejeita outra empresa (311.059167ms)
+✔ preflight verifica a estrutura fracionada existente antes da migração (41.712556ms)
+✔ reserva expirada libera quota de cupom sem depender de abrir o painel (67.887333ms)
+✔ item desativado não é vendido e exclusão não deixa pedido em andamento órfão (62.775054ms)
+✔ limite por IP não mistura todos os visitantes do proxy e ignora cabeçalhos sem confiança configurada (2.251656ms)
+✔ troca de domínio principal é atômica e vínculo removido exige nova prova (80.338077ms)
+✔ carga local: catálogos de 10, 250 e 1.000 itens mantêm página e consultas limitadas (192.329774ms)
+ℹ 10 itens: 4.11 ms; 3 consultas; página 12
+ℹ 250 itens: 3.92 ms; 3 consultas; página 24
+ℹ 1000 itens: 5.90 ms; 3 consultas; página 24
+ℹ 20 leituras simultâneas em SQLite local: 53.40 ms; sem erro. Não representa TiDB/Render.
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+[E-commerce] 404 Pedido não encontrado.
+[E-commerce] 404 Pedido não encontrado.
+✔ HTTP: SSR, catálogo público sem custo, permissões, CSRF, token de pedido e isolamento (282.070229ms)
+[E-commerce] 403 Sem permissão para gerenciar o E-commerce.
+✔ HTTP: sessão HttpOnly por loja, perfil, pedido autenticado e API bloqueada sem permissão (386.343384ms)
+[E-commerce] 404 Loja indisponível.
+[E-commerce] 404 Loja indisponível.
+✔ HTTP: rascunho não público, suspensão interrompe pedidos, modelo protegido do gestor, XSS escapado (92.159192ms)
+✔ HTTP real de integração: domínio verificado não dá acesso ao ERP e contrato E-commerce não acessa API do ERP (73.909211ms)
+[E-commerce] 404 Produto não encontrado.
+[E-commerce] 404 Imagem não publicada.
+[E-commerce] 404 Produto não encontrado.
+✔ HTTP: fotos do ERP são reutilizadas somente na publicação e empresa autorizadas (61.288351ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Preparação necessária: {"estoque":[{"acao":"decimal","tabela":"itens","coluna":"estoqueAtual","atual":"DECIMAL(10,2)","destino":"DECIMAL(15,3)"},{"acao":"decimal","tabela":"historico_estoque","coluna":"estoque_anterior","atual":"DECIMAL(10,2)","destino":"DECIMAL(15,3)"},{"acao":"decimal","tabela":"historico_estoque","coluna":"quantidade","atual":"DECIMAL(10,2)","destino":"DECIMAL(15,3)"},{"acao":"decimal","tabela":"historico_estoque","coluna":"novo_estoque","atual":"DECIMAL(10,2)","destino":"DECIMAL(15,3)"},{"acao":"marcador","tabela":"vendas","coluna":"estoqueProcessado","destino":null},{"acao":"marcador","tabela":"entradas_mercadoria","coluna":"estoqueProcessado","destino":null},{"acao":"marcador","tabela":"saidas_mercadoria","coluna":"estoqueProcessado","destino":null}],"campos":[{"tabela":"vendas","coluna":"status_fiscal"},{"tabela":"vendas","coluna":"modo_emissao"},{"tabela":"vendas","coluna":"indicador_presenca"}]}
+✔ precisão de estoque aceita decimal mais amplo e nunca propõe reduzir escala/faixa (1.748521ms)
+✔ preflight conserva bloqueio de inteiros, mas aceita DECIMAL compatível mais amplo (110.652293ms)
+Backup conferido: /tmp/pethub-ecom-preparacao-bwFvLO/preparacao-2026-12-01T23-25-03-841Z-ca0fa6be-27c5-4701-8a5f-1fbfb3c4c3e7.ndjson.gz
+Manifesto: /tmp/pethub-ecom-preparacao-bwFvLO/preparacao-2026-12-01T23-25-03-841Z-ca0fa6be-27c5-4701-8a5f-1fbfb3c4c3e7.ndjson.gz.json
+Precisão preservada: itens.estoqueAtual → DECIMAL(15,3)
+Precisão preservada: historico_estoque.estoque_anterior → DECIMAL(15,3)
+Precisão preservada: historico_estoque.quantidade → DECIMAL(15,3)
+Precisão preservada: historico_estoque.novo_estoque → DECIMAL(15,3)
+Controle transacional: vendas.estoqueProcessado
+Controle transacional: entradas_mercadoria.estoqueProcessado
+Controle transacional: saidas_mercadoria.estoqueProcessado
+Preparação granel concluída. Registros anteriores não foram remarcados nem tiveram saldo recalculado.
+Campo ausente preparado: vendas.status_fiscal
+Campo ausente preparado: vendas.modo_emissao
+Campo ausente preparado: vendas.indicador_presenca
+E-commerce: 12 tabelas preparadas. Nenhum saldo foi recalculado.
+Preparação necessária: {"estoque":[],"campos":[]}
+E-commerce: 12 tabelas preparadas. Nenhum saldo foi recalculado.
+Preparação necessária: {"estoque":[{"acao":"decimal","tabela":"itens","coluna":"estoqueAtual","atual":"DECIMAL(10,2)","destino":"DECIMAL(15,3)"},{"acao":"decimal","tabela":"historico_estoque","coluna":"estoque_anterior","atual":"DECIMAL(10,2)","destino":"DECIMAL(15,3)"},{"acao":"decimal","tabela":"historico_estoque","coluna":"quantidade","atual":"DECIMAL(10,2)","destino":"DECIMAL(15,3)"},{"acao":"decimal","tabela":"historico_estoque","coluna":"novo_estoque","atual":"DECIMAL(10,2)","destino":"DECIMAL(15,3)"},{"acao":"marcador","tabela":"vendas","coluna":"estoqueProcessado","destino":null},{"acao":"marcador","tabela":"entradas_mercadoria","coluna":"estoqueProcessado","destino":null},{"acao":"marcador","tabela":"saidas_mercadoria","coluna":"estoqueProcessado","destino":null}],"campos":[{"tabela":"vendas","coluna":"status_fiscal"},{"tabela":"vendas","coluna":"modo_emissao"},{"tabela":"vendas","coluna":"indicador_presenca"}]}
+✔ preparação completa: backup verificado antes da ampliação, saldos/histórico/vendas/lojas preservados e repetível (290.351343ms)
+✔ falha ao criar backup impede qualquer DDL e deixa estrutura/dados intactos (62.424885ms)
+✔ auditoria bloqueia fração que seria arredondada antes de alterar qualquer coluna (0.505869ms)
+✔ UI: peso com vírgula recalcula no input e envia a quantidade revisada ao servidor (127.529871ms)
+✔ UI: modelo institucional não apresenta carrinho nem botão de compra (20.059312ms)
+✔ HTML do painel reaproveita o shell oficial e não duplica IDs (46.32564ms)
+✔ prévia conserva o modo de rascunho na navegação e não cadastra consumidores (25.177215ms)
+✔ editor controlado: cores, favicon, imagens mobile, seções e banners ativos renderizam sem HTML arbitrário (1.292065ms)
+✔ busca SQL não depende de collation e mantém produtos zerados da empresa (37.879877ms)
+✔ autocomplete mostra todos os resultados e preserva estoque zero em entradas (554.420374ms)
+✔ autocomplete mostra todos os resultados e preserva estoque zero em saidas (468.57348ms)
+✔ entrada permite produto zerado; saída bloqueia zerado e quantidade acumulada acima do saldo (1558.362813ms)
+✔ saída revalida estoque antes da finalização de um rascunho (486.614446ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ Preço por KG: 0.1 → 1.99 (1.238325ms)
+✔ Preço por KG: 0.25 → 4.98 (0.135361ms)
+✔ Preço por KG: 0.5 → 9.95 (0.154008ms)
+✔ Preço por KG: 1 → 19.9 (0.171574ms)
+✔ Preço por KG: 1.5 → 29.85 (0.099568ms)
+✔ Preço por KG: 2 → 39.8 (0.082352ms)
+✔ Preço por KG: 2.75 → 54.73 (0.071005ms)
+✔ Quantidade: vírgula, ponto, três casas e unidade cadastral (11.966921ms)
+✔ Embalagem: 3 sacos × 15 kg e custo por kg (1.082874ms)
+✔ Venda, persistência, edição, cancelamento e serviço sem estoque (112.503656ms)
+✔ Rascunho não baixa; finalizar e pagar novamente não duplicam a baixa (35.517507ms)
+✔ Estoque insuficiente reverte documento e histórico; isolamento por empresa (23.936336ms)
+✔ Concorrência: duas vendas disputando o mesmo saldo não deixam estoque negativo (27.782995ms)
+✔ Histórico conserva peso; produto UN conserva fluxo e quantidade inteira (34.180756ms)
+✔ Entrada por embalagem, repetição, custo KG e estorno atômico (75.812751ms)
+[Movimentação estoque] Movimentação não encontrada.
+[Movimentação estoque] Movimentação não encontrada.
+[Movimentação estoque] Estoque insuficiente para Ração.
+[Movimentação estoque] Somente produtos físicos movimentam estoque.
+✔ Saída fracionada, reversão, validação e isolamento HTTP (43.68634ms)
+✔ Importação Excel real: 18 linhas, preços idênticos, sem inventar custo ou estoque (163.751921ms)
+Precisão preservada: itens.estoqueAtual → DECIMAL(15,3)
+Precisão preservada: itens.estoqueMinimo → DECIMAL(15,3)
+Precisão preservada: itens.estoqueIdeal → DECIMAL(15,3)
+Precisão preservada: historico_estoque.estoque_anterior → DECIMAL(15,3)
+Precisão preservada: historico_estoque.quantidade → DECIMAL(15,3)
+Precisão preservada: historico_estoque.novo_estoque → DECIMAL(15,3)
+Controle transacional: vendas.estoqueProcessado
+Controle transacional: entradas_mercadoria.estoqueProcessado
+Controle transacional: saidas_mercadoria.estoqueProcessado
+Preparação granel concluída. Registros anteriores não foram remarcados nem tiveram saldo recalculado.
+Preparação granel concluída. Registros anteriores não foram remarcados nem tiveram saldo recalculado.
+✔ CSV KG e UN com estoque fracionado e custo ausente aceito (28.708978ms)
+✔ PDF real e orçamento preservam unidade e centavos no peso de 0,250 kg (90.964623ms)
+✔ Migração: colunas DECIMAL e controle de execução aditivo, sem apagar registros (2.574475ms)
+✔ Exportação CSV canônica volta pelo leitor e importador; custo e estoque não viram zero (185.447437ms)
+✔ PDF de venda e orçamento gerados contêm 0,250 KG, preço por KG e total R$ 4,98 (63.920681ms)
+✔ Migração recusa valor fora da faixa em vez de truncar; modelos mantêm DECIMAL (0.557637ms)
+✔ Relatório financeiro: KG, centavos por linha, custo histórico e margem ausente quando custo é desconhecido (31.675894ms)
+Tue, 01 Dec 2026 23:25:05 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ Rota de ajuste e histórico: fração, atomicidade e empresa proprietária (38.809555ms)
+✔ Validação monetária identifica a coluna e o conteúdo quando o mapeamento está errado (34.213584ms)
+✔ Importação só com nome cria registro sem preço/custo/estoque e não bloqueia por colunas inexistentes (44.08443ms)
+✔ Atualização via importação preserva custo, venda, estoque, unidade e centro que não vieram na planilha (33.051903ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ restauração registra importação antes dos IDs e é idempotente sem alterar os outros handlers (1.642484ms)
+Tue, 01 Dec 2026 23:25:06 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:06 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ banco sem imagemVersoes: abre campos/modelo, analisa XLSX, confirma e isola empresas (567.13997ms)
+✔ frontend apresenta diagnóstico do 404 HTML em vez de Unexpected token (64.552507ms)
+✔ Produtos consulta somente seus campos e confirma em /api/itens/importacao/confirmar (80.228004ms)
+✔ Clientes conserva consulta de operações em lotes e confirma em /api/clientes/importacao/operacoes (40.248797ms)
+✔ HTML com status 200 e erros JSON mantêm o contexto e não expõem SyntaxError (20.506334ms)
+✔ alteração publicada preserva todo o código fora de request e versiona os dois HTMLs (125.708172ms)
+✔ real service accepts dispatcher keys and isolates QR/connection from the main WhatsApp (7.271034ms)
+✔ text and attachment sends use the dispatcher socket and real company for consent/media (2.252768ms)
+✔ connect is idempotent and explicit dispatcher disconnect preserves main connection (1.394386ms)
+✔ default repository preserves separate encrypted auth keys for company and dispatcher (48.872444ms)
+✔ default database summary targets only its instance and main updates exclude named/config rows (1.190885ms)
+✔ controller reset works with the real Baileys service that has no limparSessaoDoDisco (2.538506ms)
+✔ SSE sends cached dispatcher QR and rejects another company before streaming headers (3.756256ms)
+✔ iniciarCampanha worker sends through selected dispatcher while DB queue stays scoped to company (7.415197ms)
+✔ continuarCampanha worker sends through selected dispatcher while DB queue stays scoped to company (2.089707ms)
+✔ connected main WhatsApp never substitutes a disconnected selected dispatcher (1.510829ms)
+✔ legacy marketing SSE delegates dispatcher keys to ownership validation (2.118159ms)
+✔ ten internal sessions do not consume the dispatcher quota; no records are deleted (24.653239ms)
+✔ the same normalized SQL filter lists/counts instances and preserves the real quota of ten (2.306006ms)
+✔ another company neither consumes the quota nor appears in the list (2.140301ms)
+✔ authorized explicit deletion frees one real slot without deleting internal sessions (2.494817ms)
+✔ internal and foreign sessions cannot be reset, connected, disconnected or deleted through instance actions (3.362382ms)
+✔ one failed runtime status does not hide stored instances or leak sessionData (1.510448ms)
+✔ invalid/reserved names and missing company are rejected without creating records (1.236993ms)
+✔ a rejected asynchronous connection retains the visible instance without an unhandled rejection (5.519588ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ listagem padrão não consulta pacote opcional de códigos comerciais (2.525211ms)
+✔ busca básica funciona com módulo ausente, API antiga ou tabelas auxiliares indisponíveis (2.668494ms)
+✔ código comercial instalado continua ampliando a busca (1.339846ms)
+Tue, 01 Dec 2026 23:25:08 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:08 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ API com três JWTs mantém produtos não publicados no E-commerce e não mistura empresas (501.563936ms)
+✔ paginação carrega todos os 1005 itens da empresa sem pular nomes repetidos (603.495781ms)
+✔ E-commerce instalado e publicado não restringe catálogo do ERP aos itens publicados (492.883326ms)
+✔ clientes: contrato pagination restaura offset, páginas e total da própria empresa (43.682795ms)
+✔ clientes: vazio tem paginação; parâmetros inválidos não quebram; busca preserva acentos (11.431438ms)
+✔ produtos antigos aparecem sem coluna de variantes e com agrupamento NULL; empresas continuam isoladas (13.296742ms)
+✔ consulta compatível não mascara erros diferentes da coluna opcional (0.267576ms)
+✔ tela real mantém os cards mesmo sem componentes novos carregados no HTML (84.036026ms)
+✔ tela real distingue falha da API de lista vazia e permite tentar novamente (44.798808ms)
+✔ foto antiga permanece legível sem preparar variantes e sem atualizar o produto (45.162577ms)
+✔ tela publicada de clientes consome a resposta real: primeira/segunda página, busca e vazio (65.042073ms)
+✔ detalhes do produto preservam ID texto da URL até a API e rejeitam outra empresa (20.45579ms)
+✔ editar, clonar e formulário alternativo preservam IDs sem conversão numérica (3.859979ms)
+✔ 404 do produto não é substituído por dados locais antigos ou exemplos (0.980493ms)
+✔ Reproduz a regressão: autenticação global de estoque bloqueia o próprio login (115.636211ms)
+✔ Login público alcança seu controlador com cookie antigo: /api/usuarios/login (12.37805ms)
+✔ Login público alcança seu controlador com cookie antigo: /api/admin/login (4.533718ms)
+✔ Login público alcança seu controlador com cookie antigo: /api/cliente-app/login (4.106975ms)
+✔ Senha inválida continua sendo rejeitada pelo controlador de login (4.25898ms)
+✔ Estoque exige sessão válida: GET /api/entrada/manual (4.138502ms)
+✔ Estoque exige sessão válida: GET /api/saida/manual (3.265668ms)
+✔ Estoque exige sessão válida: POST /api/entrada/manual (3.358346ms)
+✔ Estoque exige sessão válida: POST /api/saida/manual (3.909363ms)
+✔ Estoque exige sessão válida: PUT /api/entrada/manual (3.809845ms)
+✔ Estoque exige sessão válida: PUT /api/saida/manual (3.053333ms)
+✔ Estoque exige sessão válida: DELETE /api/entrada/manual (3.901621ms)
+✔ Estoque exige sessão válida: DELETE /api/saida/manual (2.847489ms)
+✔ Estoque autenticado conserva empresa e demais rotas mantêm sua própria autenticação (4.897407ms)
+✔ Imagem do login aponta para recurso existente e servido como PNG (5.273795ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:25:09 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:09 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ financeiro: CRUD e exportação de movimentos preservam empresa autenticada (589.943502ms)
+✔ admin legítimo mantém acesso global; credencial ERP não vira admin mesmo com segredo conhecido no teste (689.909624ms)
+✔ tutor de outra empresa não vaza por include de um pet historicamente inconsistente (377.467933ms)
+✔ automações rejeitam contexto sem empresa e vínculos de outra empresa (429.566375ms)
+✔ arquivo privado é segregado antes da leitura no adaptador; referência não atravessa empresas (505.251002ms)
+✔ dashboard estoque baixo não mistura itens das três empresas (351.921447ms)
+✔ migração: diagnóstico sem alteração; quarentena preservada; recuperação só com vínculo comprovado; repetição segura (448.843874ms)
+✔ notificações: endpoint ativo não pode migrar de empresa pelo body (377.521257ms)
+✔ impressora e etiqueta: anônimo bloqueado, preferências de A não aparecem em B/C (365.319989ms)
+✔ sessões: UUID de dispositivo não encerra ou transfere sessão de terceiro (368.73564ms)
+✔ exportações de catálogo e faturamento são reais e exclusivas da empresa mesmo com filtro adulterado (389.922462ms)
+✔ migração de schema legado adiciona empresa sem apagar grupo e substitui unicidade global por empresa (421.11636ms)
+✔ migração preserva envio inconsistente na quarentena e mantém envio válido elegível (390.340231ms)
+✔ compras: ID e chave fiscal não atravessam empresas; edição não transfere proprietário (348.081677ms)
+✔ preços alterados: rota antes pública exige JWT e não aceita empresa no filtro (361.144802ms)
+✔ grupos: paginação usa dados reais, escapa texto e não mantém contagem fictícia (209.04774ms)
+✔ centros: seleção recarrega a API ao reabrir, mantém descrição e não mistura unidade no campo (16.391619ms)
+✔ PWA gestor offline não reutiliza resposta privada armazenada por outra sessão (3.861952ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:25:10 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:10 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ 3 empresas e JWTs reais: grupos não vazam, não transferem dono e contagem vem do banco (599.560915ms)
+✔ centros: fonte única da empresa, ativo, renomeação de vínculo e exclusão não destrutiva (449.276896ms)
+✔ IDOR: Acesso Total da empresa não acessa produto, cliente ou pet de outra empresa (378.42794ms)
+✔ autenticação: cookie de ID e JWT com vínculo falso não autenticam; login continua público (356.148289ms)
+✔ filtros, marcas e tags são privados e não aceitam usuário/dono enviado no corpo (362.394243ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ migração aceita exportação legada de DescontoRelacao e CategoriaFinanceira registrada fora do índice (519.702996ms)
+✔ model inválido interrompe migração antes de alterar schema (347.904324ms)
+✔ retomada de migração parcial adiciona coluna posterior sem apagar dados nem atribuir proprietário (393.571779ms)
+✔ estoque real: só produtos físicos em falta, mínimo por item, empresa e flag independente (47.456095ms)
+✔ busca SQL: acentos, caixa, 1 letra, palavras separadas, código e empresa; ordenação antes do limite (20.683637ms)
+✔ reproduz erro de empresa ausente e migração idempotente recupera somente vínculos verificáveis (18.724193ms)
+✔ CRUD grava empresa autenticada, calcula descontos e rejeita outra empresa (18.619658ms)
+✔ PDF GET gera A4 real com dados salvos, logo, vários itens/descontos e reimpressão sem duplicação (195.300103ms)
+✔ autocomplete real: 1 letra, teclado, preço, seleção antiga inválida e nenhum item (1040.813937ms)
+✔ PDF frontend: falha amigável, repetir só GET e download blob sem JSON no iframe (467.968656ms)
+✔ rota real pesquisa entre milhares sem baixar catálogo inteiro, por palavra e acento (73.061795ms)
+✔ cliente de outra empresa não pode ser associado ao orçamento (120.216613ms)
+✔ pesquisa compartilhada de clientes encontra acentos com telefone nulo e respeita empresa (13.598558ms)
+✔ logo persistente é lida com empresa autenticada e payload antigo não substitui cadastro (37.134392ms)
+✔ remover logo usa PetHub imediatamente, sem cache nem imagem antiga de outra empresa (59.701594ms)
+✔ nomes antigos, data URLs, JPEG, WebP e SVG são normalizados sem distorção (124.718418ms)
+✔ PDFKit gera cupom e A4 reais com logo dentro da área reservada (41.73338ms)
+Tue, 01 Dec 2026 23:25:15 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ rotas reais de comprovante e faturamento incorporam logo da empresa e rejeitam documento cruzado (258.987112ms)
+✔ cabeçalho usa /me com cookie de sessão e ignora identificador antigo (3.121775ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:25:16 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ usuário comum lê o próprio perfil, sem senha e sem gerenciar usuários (503.717897ms)
+✔ eventos de preferências existem, exigem autenticação e entregam somente dados do usuário (387.479906ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:25:17 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:17 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ periódicos sem registros retorna JSON vazio e 200 (499.843957ms)
+✔ periódicos mantém registros válidos, tolera conteúdo legado e isola três empresas (376.872049ms)
+✔ schema multiempresa pendente informa 503 sem consultar dados globais (350.999298ms)
+✔ HTML do painel possui coluna nas duas tabelas e importações diretas, sem depender de injeção do backend (107.027375ms)
+✔ renderizadores reais exibem controle nas duas tabelas, inclusive com IA global desligada (87.069513ms)
+✔ desativar pela visão geral persiste apenas a empresa escolhida e atualiza as duas tabelas (66.182774ms)
+✔ ativar contrato existente funciona pela aba Empresas e mantém a outra empresa intacta (54.247299ms)
+✔ primeira ativação abre gerenciamento com status Ativo e só persiste após salvar (63.449825ms)
+✔ falha de publicação da API mantém a coluna visível com erro e tentativa de recarga (37.724066ms)
+✔ refiltrar/recarregar empresas não duplica cabeçalhos, células ou controles (67.171269ms)
+✔ corretor restrito ao frontend é idempotente e preserva outras funções (2.646632ms)
+✔ loader direto inicializa controles mesmo se componente financeiro opcional falhar (49.293089ms)
+✔ falha de arquivo obrigatório mostra diagnóstico de publicação no próprio painel (26.289154ms)
+✔ página utiliza menus do Dashboard com caminhos raiz e sem IDs duplicados (142.248503ms)
+✔ 12 abas carregam dados da API e conteúdo de cliente é exibido como texto (60.892886ms)
+✔ loader não exibe menu IA para empresa sem contratação (10.564754ms)
+✖ instalador preserva dependências existentes, cria backup e é idempotente (7.069084ms)
+✔ central pesquisa no servidor e carrega próximas páginas sem descartar as já exibidas (47.270843ms)
+✔ painel financeiro registra USD como micros e identifica conferência manual (82.940955ms)
+✔ envio legado mantém chamada original de dois argumentos e conexão única (7.181992ms)
+✔ callback opcional da IA bloqueia somente seu próprio envio (2.560464ms)
+✔ envio IA usa o mesmo socket e ID estável após autorização (1.891032ms)
+✔ falha da ponte de recebimento não desconecta nem impede envio de lembrete (3.238809ms)
+✔ chave de desligamento e eventos históricos não chamam a IA (2.860628ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ preparação é aditiva; empresas sem contrato ficam desativadas; IDs do painel não são IDs ERP (179.737689ms)
+✔ contratos são snapshots; suspender uma empresa não altera a outra nem apaga configuração (66.315469ms)
+✔ gestor não consegue alterar plano/status; configuração rejeita recursos não contratados (44.897764ms)
+✔ ferramentas consultam dados atuais e não expõem custos, credenciais ou outra empresa (47.676091ms)
+✔ agendamento exige proposta confirmada e é idempotente; capacidade é revalidada (68.424444ms)
+✔ ambiente de testes não grava cliente, pet ou agendamento real (40.064703ms)
+✔ reservas concorrentes não passam do orçamento e timeout preserva custo conservador (46.022721ms)
+✔ resposta comercial conta uma vez após envio; chamadas internas contam tokens/cache/custo (50.429461ms)
+✔ suspensão invalida fila e impede novas chamadas sem mexer no provedor WhatsApp (44.267391ms)
+✔ entrada deduplica, agrupa mensagens e persiste entre instâncias do serviço (55.946365ms)
+✔ humano assume: novos eventos e envios IA são bloqueados só naquela conversa (41.267155ms)
+✔ HMAC oficial recusa corpo alterado; cifra é isolada por empresa (23.89839ms)
+✔ API autentica, esconde custos do gestor e bloqueia gestor sem contrato/permissão (91.372976ms)
+✔ worker executa SDK e envio pela conexão existente, contando somente uma resposta (72.214399ms)
+✔ fluxo de teste do motor usa SDK injetado mas nunca envia WhatsApp nem cobra resposta comercial (62.81339ms)
+✔ erro de SDK no sandbox preserva conversa e registra custo conservador (55.006903ms)
+✔ suspender libera reserva comercial cancelada sem apagar custo do SDK (48.587671ms)
+✔ reinício durante envio marca incerteza e nunca reenvia automaticamente (44.13261ms)
+✔ memória da resposta não inclui mensagens futuras de outro trabalho (42.180899ms)
+✔ alteração de regras invalida confirmação anterior sem criar agendamento (37.135283ms)
+✔ consulta de situação do pet exige posse e permissão no servidor (47.725425ms)
+✔ crédito é idempotente, isolado e não altera ciclos de outra empresa (45.921021ms)
+✔ falha antes do envio não é registrada como entrega nem resposta comercial (65.02108ms)
+✔ remoção da empresa revoga ações e chamadas novas mesmo com assinatura ativa (43.465462ms)
+✔ virada mensal renova orçamento global mesmo quando mês anterior esgotou (32.69308ms)
+✔ relatório contabiliza operações reais e valor agendado, sem dados de outra empresa (57.465316ms)
+✔ retries usam backoff só quando nenhum provedor foi chamado nem envio iniciado (76.334764ms)
+✔ alterar contrato individual preserva uso e soma créditos já concedidos (37.120901ms)
+✔ chave geral desligada mantém entrada IA inerte e impede sandbox (26.82768ms)
+✔ eco de lembrete existente não assume conversa como humano; resposta manual assume (45.274333ms)
+✔ eco de automação de outra empresa não oculta intervenção humana (35.178183ms)
+✔ busca global lê nome, telefone e conteúdo cifrado exclusivamente da empresa (36.996176ms)
+✔ conversas e histórico possuem paginação estável e cursor vinculado à empresa/consulta (79.157537ms)
+✔ filtros de espera, erro e agendamento são derivados dos registros da própria empresa (29.684132ms)
+✔ mensagens do cliente durante atendimento humano são preservadas sem chamada IA (52.951187ms)
+✔ fatura manual é imutável, idempotente e não altera orçamento/consumo (33.764488ms)
+✔ custos de WhatsApp podem ser registrados por empresa sem atribuir custos globais duas vezes (74.273039ms)
+✔ primeiro pet confirmado pela IA reaproveita boas-vindas existentes uma vez (48.630536ms)
+✔ falha na integração de boas-vindas não desfaz cadastro nem repete envio incerto (56.143016ms)
+✔ métrica fora do expediente usa o horário publicado e Brasília, sem adivinhar histórico (1.03245ms)
+✔ rotas novas exigem autenticação, mantêm paginação e não expõem faturas ao gestor (77.251032ms)
+✔ limpeza de conteúdo preserva valores agendados sem manter nome ou identificadores do tutor (32.831907ms)
+✔ agrupamento de mensagens mantém registro de passagem para fora do expediente (36.52562ms)
+✔ pausar automação mantém histórico recebido, sem enfileirar resposta nem usar OpenAI (29.149891ms)
+✔ fora do horário da IA mantém mensagens para equipe sem ativar resposta automática (39.262093ms)
+✔ retenção limpa saída e identificação de testes em lotes, preservando métricas e reservas abertas (25.382098ms)
+✔ detalhe da conversa mostra tutor e pets próprios, sem preços internos nem outro tutor (28.624883ms)
+✔ central geral não dá acesso a conversas privadas de sandbox por identificador (34.660356ms)
+✔ Admin pode desativar contrato existente de plano arquivado sem alterar a outra empresa (43.977531ms)
+✔ controle nas duas tabelas persiste ativação/desativação pela API real do módulo em laboratório (392.547992ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:25:19 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:19 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ análise usa três empresas reais de teste, respeita filtros e não aceita empresa adulterada (696.157295ms)
+✔ gráfico de 6/12 meses e personalizado valida intervalos e preenche meses sem registros com zero (486.88186ms)
+✔ comparações são calculadas a partir de contratos e pagamentos reais, sem divisão por zero (467.44822ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:25:21 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:21 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ banco legado sem estoqueProcessado: contratar, reler, receber e renovar preservam cobrança e idempotência (619.622985ms)
+✔ contratação paga com agenda e consumo funciona sem a marca de estoque e não altera produtos (481.618376ms)
+✔ banco atualizado mantém estoqueProcessado=true na venda do pacote (421.717082ms)
+✔ fila envia PDF pela conexão existente com ID estável e segunda checagem; demais mensagens mantêm quatro argumentos (4.421ms)
+✔ plano invalidado ou revogado durante preparação não é enviado; WhatsApp desconectado preserva pendência (2.621605ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:25:22 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:22 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ interface real consulta APIs: visão geral, novo plano, contrato, configurações e navegação (904.536196ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:25:22 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:22 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ contratação preserva snapshot, gera quatro agendamentos e uma cobrança sem duplicidade (621.943413ms)
+✔ três empresas: IDs, corpo adulterado, cliente/pet/serviço cruzados e relatórios privados bloqueados (528.474051ms)
+✔ check-in não consome, check-out baixa uma única vez e estorno exige autorização e justificativa (580.592334ms)
+✔ cancelamento e reagendamento não consomem; conflito, validade e excesso são rejeitados (467.382603ms)
+✔ recebimento parcial e renovação preservam ciclos e não presumem pagamento (502.56227ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ calendário respeita meses, dias escolhidos, limites de validade e datas duplicadas (2.364644ms)
+Tue, 01 Dec 2026 23:25:23 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:23 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ checkout concorrente é idempotente; excesso provoca rollback integral (592.943424ms)
+✔ agenda existente finaliza plano em transação, permite reagendar uma ocorrência e preserva convencional (458.103895ms)
+✔ renovação futura mantém atendimentos já contratados; antecipação exige confirmação explícita (544.437105ms)
+✔ recebimento é isolado e alterações financeiras externas de pacote são bloqueadas (491.895088ms)
+✔ configuração pode pausar e reativar; usuário não libera comercialmente a si mesmo (399.090718ms)
+✔ receitas de pacote usam a data do pagamento no caixa, sem duplicar a venda ou alterar convencionais (413.085213ms)
+✔ séries financeiras movem apenas receitas de pacotes para o dia real do recebimento (443.357288ms)
+✔ financeiro não duplica recebível e venda: saldo previsto líquido e recebimento canônico da venda (526.483606ms)
+✔ admin legítimo libera somente empresa mapeada por CNPJ; outro tenant não ganha acesso (809.419132ms)
+✔ migração cria somente tabelas próprias, é repetível e não altera cadastros existentes (341.866306ms)
+✔ módulo sem migração retorna 503 próprio e não interrompe dados convencionais (346.810441ms)
+✔ IDs legados acima de dez mil são aceitos na contratação (418.783876ms)
+✔ ocorrência futura não pode consumir saldo antes da data real do atendimento (455.176137ms)
+✔ check-in pode complementar informações sem trocar horário de chegada e valida profissional da empresa (423.254029ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ PDF real com e sem logo exibe somente campos informados e serviços executados (122.937398ms)
+Tue, 01 Dec 2026 23:25:25 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:25 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ lembretes são idempotentes, usam fila existente e perdem autorização após renovar (620.418171ms)
+✔ falha na preparação do anexo não reabre atendimento nem duplica baixa; novo serviço lê histórico persistido (569.876002ms)
+✔ fotos WebP persistentes são incorporadas no PDF; foto de outra empresa é rejeitada (554.976047ms)
+✔ relatório concluído entra na fila existente com PDF privado, sem enviar no momento da baixa (537.483973ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ recorrência explícita: semanal, quinzenal, diária e vários dias da semana (2.602406ms)
+✔ mensal: dia do mês, primeira/última sexta e compatibilidade com meses curtos (0.402436ms)
+Tue, 01 Dec 2026 23:25:28 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:28 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ busca normalizada por API: caixa, acentos, cedilha, espaços e hífens sem cruzar empresa/tutor (605.609105ms)
+✔ prévia e contratação persistem o mesmo dia escolhido; diária cria datas consecutivas (523.528706ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:25:29 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:29 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ calendário da contratação: semanal explícito, alterar regra invalida prévia e mensal oferece semana/dia (1386.887621ms)
+✔ calendário personalizado permite clicar, remover, navegar meses e concluir com datas/horário persistidos (1148.993381ms)
+✔ resposta atrasada de prévia não autoriza contratação após alterar o horário (1060.112716ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:25:30 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:30 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ redesign: cria e edita plano, calcula resumo ao digitar e mantém alternância cards/tabela (1085.51142ms)
+✔ redesign: seis abas, gráfico personalizado, oito seções e validação de contratação dentro do modal (778.178633ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 01 Dec 2026 23:25:32 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 01 Dec 2026 23:25:32 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ salvar e editar plano funciona sem colunas opcionais do cadastro de produto, com preço em reais e vírgula (559.838427ms)
+✔ normalização não converte texto false em true e rejeita valores inválidos (0.955756ms)
+✔ API + SQL: criar, reler, editar e manter estados diferentes para o mesmo pet (78.049026ms)
+✔ isolamento da empresa, cancelamento e bloqueio após checkout (15.496742ms)
+✔ Dashboard: somente flag salva, dia Brasília e empresa; desligar remove mesmo com observação transporte (26.343954ms)
+✔ modal real: toggle desligado inicialmente, clique e coleta do estado; novo modal volta desligado (207.2073ms)
+✔ botão salvarAgendamento envia taxidog e mantém payload dos serviços (114.493997ms)
+✔ botão salvarEIr envia taxidog e mantém payload dos serviços (103.878826ms)
+✔ new pairing explicitly uses resolved Web version and a Web browser (9.105792ms)
+✔ 405 refreshes protocol once using the SAME stored authentication and then connects (2.534545ms)
+✔ repeated 405 pauses WITHOUT deleting auth or misreporting QR expiry; paired=false (2.153831ms)
+✔ repeated 405 pauses WITHOUT deleting auth or misreporting QR expiry; paired=true (2.799889ms)
+✔ protocol metadata cache is shared; credentials, QR and sockets remain isolated (1.941127ms)
+✔ manual disconnect during version lookup cannot recreate a socket (1.840657ms)
+✔ 515 normal pairing restart retains authentication and rejects old socket events (1.367467ms)
+✔ duplicate connect calls create a single socket (1.01956ms)
+✔ version fallback rejects helper error/default results, accepting confirmed Baileys revision (1.053521ms)
+✔ version lookup timeout is bounded and does not block opening forever (5.94595ms)
+✔ invalid or unavailable revisions use library default without inventing a version (0.897049ms)
+✔ cached valid revision survives temporary lookup failures; forced refresh has cooldown (0.784743ms)
+ℹ tests 421
+ℹ suites 0
+ℹ pass 420
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 39758.667843
+
+✖ failing tests:
+
+test at tests/pethub-ia-ui.test.cjs:20:1
+✖ instalador preserva dependências existentes, cria backup e é idempotente (7.069084ms)
+  Error: whatsappService.js diverge da versão autorizada. Nenhum arquivo foi alterado. Revise os dois pontos da ponte antes de prosseguir.
+      at integrar (/workspace/scratch/981e88c58176/clients-project/backend/scripts/integrar-pethub-ia.js:53:165)
+      at TestContext.<anonymous> (/workspace/scratch/981e88c58176/clients-project/tests/pethub-ia-ui.test.cjs:21:819)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

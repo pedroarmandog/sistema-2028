@@ -1,0 +1,49 @@
+--- anterior/backend/app.js
++++ corrigido/backend/app.js
+@@ -25,6 +25,8 @@
+   authUser,
+   authAdmin: require("./middleware/authAdmin").authAdmin,
+ });
++
++require("./connect").instalar(app, { ERP: models, authUser, authAdmin: require("./middleware/authAdmin").authAdmin });
+ 
+ app.use(
+   cors({
+@@ -173,7 +175,7 @@
+ // ⚠️ NÃO injetar scripts que possam quebrar o Mobile PWA (fetch-ratelimiter).
+ const fs = require("fs");
+ app.use((req, res, next) => {
+-  if (!req.path.endsWith(".html") || req.path.startsWith("/cliente-app/"))
++  if (!req.path.endsWith(".html") || req.path.startsWith("/cliente-app/") || req.path.startsWith("/integracoes/"))
+     return next();
+   const filePath = path.join(__dirname, "../frontend", req.path);
+   fs.readFile(filePath, "utf8", (err, html) => {
+@@ -207,6 +209,8 @@
+       tagsToInject.push(
+         '<script defer src="/components/pethub-ia/loader.js?v=1"></script>',
+       );
++    if (!/^\/(cliente-app|mobile|comunidade|painel-admin|login|ecommerce)\//.test(req.path) && !html.includes('/integracoes/menu.js'))
++      tagsToInject.push('<script defer src="/integracoes/menu.js?v=1"></script>');
+     const guia = onboardingRuntime.guia;
+     if (
+       guia &&
+--- anterior/frontend/sidebar-component/sidebar.html
++++ corrigido/frontend/sidebar-component/sidebar.html
+@@ -502,6 +502,7 @@
+ <a href="/configuracoes/portal-cliente.html" class="submenu-item" id="pc-menu-link"><span>PetHub Cliente</span></a>
+           </div>
+         </div>
++        <a href="/integracoes/index.html" class="nav-item" id="integracoesMenuItem"><i class="fas fa-plug"></i><span>Integrações</span></a>
+       </nav>
+     </div>
+ 
+--- anterior/frontend/painel-admin/admin-dashboard.html
++++ corrigido/frontend/painel-admin/admin-dashboard.html
+@@ -62,6 +62,7 @@
+         <button class="tab-btn" data-tab="acessos">
+           <i class="fas fa-users-cog"></i> Acessos
+         </button>
++        <a class="connect-admin-link" href="/integracoes/admin.html" style="display:inline-flex;align-items:center;padding:12px 18px;color:inherit;text-decoration:none">PetHub Connect — Integração MCP</a>
+       </nav>
+ 
+       <!-- ═══════ TAB DASHBOARD ═══════ -->

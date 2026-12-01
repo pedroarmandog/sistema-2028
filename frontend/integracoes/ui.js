@@ -1,0 +1,506 @@
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s),
+    el = (tag, text, attrs = {}) => {
+      const n = document.createElement(tag);
+      if (text != null) n.textContent = text;
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+      return n;
+    };
+  const feedback = (message) => {
+    const n = $("#feedback");
+    n.textContent = message;
+    n.hidden = !message;
+    n.className = "notice error";
+  };
+  const btn = (text, fn, primary = false) => {
+    const b = el("button", text, {
+      type: "button",
+      ...(primary ? { class: "primary" } : {}),
+    });
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        await fn();
+      } catch (e) {
+        feedback(e.message);
+      } finally {
+        b.disabled = false;
+      }
+    };
+    return b;
+  };
+  async function api(path, body, method = body ? "POST" : "GET") {
+    const headers = { "X-PetHub-Connect": "1" };
+    if (body) headers["Content-Type"] = "application/json";
+    if (document.body.dataset.page === "admin") {
+      const token = document.cookie
+        .split("; ")
+        .find((x) => x.startsWith("admin_token="))
+        ?.slice(12);
+      if (token) headers.Authorization = "Bearer " + decodeURIComponent(token);
+    }
+    const r = await fetch(path, {
+      method,
+      headers,
+      credentials: "include",
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await r
+      .json()
+      .catch(() => ({ erro: "Resposta inválida do servidor." }));
+    if (!r.ok) {
+      const e = Error(data.erro || data.error || "Falha na requisição.");
+      e.status = r.status;
+      throw e;
+    }
+    return data;
+  }
+  function dialog(title) {
+    const d = el("dialog"),
+      h = el("h2", title);
+    d.append(
+      btn("Fechar", () => d.close()),
+      h,
+    );
+    d.onclose = () => d.remove();
+    document.body.append(d);
+    d.showModal();
+    return d;
+  }
+  const labelScope = (s) =>
+    ({
+      clientes: "Clientes",
+      pets: "Pets e vacinas",
+      planos: "Planos e pacotes",
+      agenda: "Agenda e solicitações",
+      estoque: "Produtos e estoque",
+      financeiro: "Financeiro",
+      vendas: "Vendas",
+      caixa: "Caixa",
+      orcamentos: "Orçamentos",
+      compras: "Compras",
+      fornecedores: "Fornecedores",
+      marketing: "Marketing",
+      fiscal: "Documentos fiscais",
+      ecommerce: "E-commerce",
+    })[s] || s;
+  function choices(root, scopes, selected) {
+    const boxes = [];
+    for (const s of scopes) {
+      const l = el("label"),
+        i = el("input", null, { type: "checkbox", value: s });
+      i.checked = selected.includes(s);
+      l.append(i, " " + labelScope(s));
+      root.append(l);
+      boxes.push(i);
+    }
+    return () => boxes.filter((x) => x.checked).map((x) => x.value);
+  }
+  const all = [
+    "clientes",
+    "pets",
+    "planos",
+    "agenda",
+    "estoque",
+    "vendas",
+    "financeiro",
+    "marketing",
+    "compras",
+    "fornecedores",
+    "caixa",
+    "orcamentos",
+    "fiscal",
+    "ecommerce",
+  ];
+  async function instructions(platform, endpoint) {
+    const d = dialog("Conectar ao " + platform);
+    d.append(
+      el(
+        "p",
+        "A conexão é iniciada na sua plataforma de IA. Autorize o acesso somente na página HTTPS do PetHub. Não informe sua senha do PetHub no chat.",
+      ),
+    );
+    d.append(el("code", endpoint));
+    d.append(
+      btn("Copiar endereço MCP", () => navigator.clipboard.writeText(endpoint)),
+    );
+    const steps =
+      platform === "ChatGPT"
+        ? [
+            "No ChatGPT web, abra Plugins → + → Adicionar servidor MCP personalizado. Em interfaces anteriores, procure Apps nas configurações. A disponibilidade depende do plano e das permissões do workspace.",
+            "Informe o endereço acima e escolha OAuth. Confirme o aviso de acesso e siga as regras do workspace. A interface atual documentada não exige ativar o modo de desenvolvedor antes.",
+            "Continue para o PetHub, entre na empresa e revise os módulos antes de autorizar.",
+          ]
+        : [
+            "Abra Configurações → Conectores no Claude e adicione um conector personalizado.",
+            "Informe o endereço MCP e continue com OAuth; não é necessária uma chave da API Anthropic.",
+            "Revise a empresa, o aplicativo e as permissões na página PetHub antes de autorizar.",
+          ];
+    if (platform === "Outras IAs")
+      steps.splice(
+        0,
+        steps.length,
+        "Use um cliente com Streamable HTTP e OAuth Authorization Code com PKCE S256.",
+        "O servidor publica metadados OAuth e registro dinâmico de cliente público. Não suporta clientes que exijam apenas stdio ou senha dentro do chat.",
+        "Cadastre o endereço MCP e siga a autorização individual.",
+      );
+    const ol = el("ol");
+    for (const text of steps) ol.append(el("li", text));
+    d.append(ol);
+    const link = el("a", "Documentação oficial", {
+      href:
+        platform === "ChatGPT"
+          ? "https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt"
+          : platform === "Claude"
+            ? "https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp"
+            : "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization",
+      target: "_blank",
+      rel: "noopener noreferrer",
+    });
+    d.append(
+      link,
+      el(
+        "p",
+        "Depois da autorização, atualize esta página para acompanhar a conexão. O PetHub não controla quais recursos ou planos sua plataforma externa disponibiliza.",
+      ),
+    );
+  }
+  async function gestor() {
+    const data = await api("/api/connect/status");
+    $("#module-status").textContent = data.ativo
+      ? data.scopes.length
+        ? "Módulo habilitado · somente leitura"
+        : "Nenhum módulo autorizado para seu usuário. Solicite a configuração ao administrador."
+      : "Módulo desativado — solicite a ativação ao PetHub";
+    const cards = $("#platforms");
+    cards.replaceChildren();
+    for (const platform of ["ChatGPT", "Claude", "Outras IAs"]) {
+      const c = el("article", null, { class: "card" });
+      c.append(
+        el("div", platform, { class: "brand" }),
+        el(
+          "p",
+          "Converse com os dados da sua empresa e crie análises e relatórios na sua própria plataforma.",
+        ),
+      );
+      c.append(el("span", "OAuth individual · leitura", { class: "badge" }));
+      const b = btn(
+        "Conectar / instruções",
+        () => instructions(platform, data.endpoint),
+        true,
+      );
+      b.disabled = !data.ativo || !data.scopes.length;
+      const actions = el("div", null, { class: "actions" });
+      actions.append(b);
+      c.append(actions);
+      cards.append(c);
+    }
+    const list = $("#connections");
+    list.replaceChildren();
+    if (!data.conexoes.length)
+      list.append(
+        el(
+          "p",
+          "Nenhuma autorização cadastrada. Inicie a conexão no ChatGPT, Claude ou outro cliente MCP.",
+        ),
+      );
+    for (const c of data.conexoes) {
+      const row = el("div", null, { class: "conn" }),
+        info = el("div");
+      info.append(
+        el("strong", c.plataforma),
+        el(
+          "p",
+          c.revogada
+            ? "Revogada"
+            : c.ultima
+              ? "Última consulta: " + new Date(c.ultima).toLocaleString("pt-BR")
+              : "Autorizada — aguardando primeira consulta",
+        ),
+        el(
+          "small",
+          `Usuário ${c.usuario_id} · ${new Date(c.createdAt).toLocaleDateString("pt-BR")} · ${c.consultas} consultas`,
+        ),
+        el(
+          "p",
+          c.scopes
+            .filter((x) => x !== "offline_access")
+            .map(labelScope)
+            .join(", "),
+        ),
+        el("small", "ID: " + c.id),
+      );
+      const actions = el("div", null, { class: "actions" });
+      if (!c.revogada) {
+        actions.append(
+          btn("Testar integração", async () => {
+            const r = await api("/api/connect/testar", { conexao_id: c.id });
+            const d = dialog("Autorização validada");
+            d.append(
+              el(
+                "p",
+                `${r.conjuntos.filter((x) => x.disponivel !== false).length} conjuntos disponíveis. Esta consulta verifica a autorização no PetHub; a conexão na plataforma externa é confirmada por uma consulta feita lá.`,
+              ),
+            );
+          }),
+          btn("Permissões", () => {
+            const d = dialog("Reduzir permissões");
+            d.append(
+              el("p", "Para ampliar, faça uma nova autorização na plataforma."),
+            );
+            const read = choices(
+              d,
+              c.scopes.filter((x) => x !== "offline_access"),
+              c.scopes,
+            );
+            d.append(
+              btn(
+                "Salvar",
+                async () => {
+                  await api(
+                    "/api/connect/conexoes/" + c.id,
+                    { scopes: read() },
+                    "PATCH",
+                  );
+                  d.close();
+                  await gestor();
+                },
+                true,
+              ),
+            );
+          }),
+          btn("Revogar acesso", async () => {
+            const d = dialog("Revogar esta autorização?");
+            d.append(
+              el("p", "Novas consultas desta conexão serão bloqueadas."),
+            );
+            d.append(
+              btn("Confirmar revogação", async () => {
+                await api("/api/connect/conexoes/" + c.id + "/revogar", {});
+                d.close();
+                await gestor();
+              }),
+            );
+          }),
+        );
+      }
+      row.append(info, actions);
+      list.append(row);
+    }
+    const config = $("#permissions");
+    config.replaceChildren();
+    if (data.administrador && data.ativo) {
+      config.append(
+        el("h2", "Módulos permitidos pela empresa"),
+        el(
+          "p",
+          "A autorização individual também precisa respeitar as permissões atuais de cada usuário.",
+        ),
+      );
+      const read = choices(config, all, data.config_scopes);
+      config.append(
+        btn(
+          "Salvar módulos",
+          async () => {
+            await api("/api/connect/config", { scopes: read() }, "PATCH");
+            await gestor();
+          },
+          true,
+        ),
+      );
+    }
+  }
+  async function consent() {
+    const id = new URLSearchParams(location.search).get("pedido");
+    if (!id)
+      throw Error(
+        "Pedido de autorização ausente. Inicie pela plataforma de IA.",
+      );
+    let data;
+    try {
+      data = await api("/api/connect/pedido/" + encodeURIComponent(id));
+    } catch (e) {
+      if (e.status !== 401) throw e;
+      $("#login").hidden = false;
+      $("#login").onsubmit = async (event) => {
+        event.preventDefault();
+        const form = event.target,
+          button = form.querySelector("button");
+        button.disabled = true;
+        try {
+          const r = await fetch("/api/usuarios/login", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              usuario: form.elements.usuario.value,
+              senha: form.elements.senha.value,
+              device_id: crypto.randomUUID(),
+            }),
+          });
+          form.elements.senha.value = "";
+          const b = await r.json();
+          if (!r.ok)
+            throw Error(b.erro || b.error || "Não foi possível entrar.");
+          $("#login").hidden = true;
+          await consent();
+        } catch (err) {
+          feedback(err.message);
+        } finally {
+          button.disabled = false;
+        }
+      };
+      return;
+    }
+    const root = $("#authorization");
+    root.replaceChildren();
+    root.append(
+      el("h2", data.cliente + " solicita acesso"),
+      el("p", `Empresa ${data.empresa} · ${data.usuario}`),
+      el("p", "Retorno para: " + data.callback),
+      el(
+        "div",
+        "Os dados selecionados poderão ser processados pela plataforma de IA deste aplicativo. Autorize somente se reconhecer o aplicativo e a empresa. Nenhuma alteração ou envio de mensagens será permitido.",
+        { class: "notice" },
+      ),
+    );
+    const read = choices(root, data.scopes, []);
+    root.append(
+      el(
+        "p",
+        data.renovacao
+          ? "Inclui renovação de acesso, por até 30 dias por token de renovação. Você pode revogar em Integrações."
+          : "Acesso temporário; a plataforma poderá solicitar uma nova autorização.",
+      ),
+    );
+    const l = el("label"),
+      check = el("input", null, { type: "checkbox" });
+    l.append(
+      check,
+      " Reconheço o aplicativo e autorizo o compartilhamento dos módulos selecionados.",
+    );
+    root.append(l);
+    const actions = el("div", null, { class: "actions" });
+    actions.append(
+      btn(
+        "Autorizar leitura",
+        async () => {
+          if (!check.checked || !read().length)
+            throw Error("Selecione módulos e confirme a autorização.");
+          const r = await api("/api/connect/autorizar", {
+            pedido: id,
+            scopes: read(),
+            permitir: true,
+          });
+          location.assign(r.redirect);
+        },
+        true,
+      ),
+      btn("Negar", async () => {
+        const r = await api("/api/connect/autorizar", {
+          pedido: id,
+          permitir: false,
+        });
+        location.assign(r.redirect);
+      }),
+    );
+    root.append(actions);
+  }
+  let offset = 0;
+  async function admin() {
+    const data = await api("/api/admin/connect/empresas?offset=" + offset),
+      root = $("#companies");
+    root.replaceChildren();
+    for (const c of data.empresas) {
+      const card = el("section", null, { class: "card" });
+      card.append(
+        el("h2", c.nome || "Empresa " + c.id),
+        el(
+          "small",
+          `ID ${c.id} · ${c.conexoes} autorizações · ${c.consultas} consultas · ${c.erros} falhas retidas`,
+        ),
+      );
+      const label = el("label"),
+        active = el("input", null, { type: "checkbox" });
+      active.checked = c.ativo;
+      label.append(active, " Habilitar PetHub Connect");
+      card.append(label);
+      const read = choices(card, all, c.scopes);
+      const limit = el("input", null, {
+        type: "number",
+        min: "1",
+        max: "600",
+        value: c.limite,
+        "aria-label": "Consultas por minuto",
+      });
+      card.append(
+        el("label", "Limite por minuto da empresa"),
+        limit,
+        btn(
+          "Salvar empresa",
+          async () => {
+            await api(
+              "/api/admin/connect/empresas/" + c.id,
+              {
+                ativo: active.checked,
+                scopes: read(),
+                limite: Number(limit.value),
+              },
+              "PATCH",
+            );
+            await admin();
+          },
+          true,
+        ),
+      );
+      root.append(card);
+    }
+    $("#previous").disabled = offset === 0;
+    $("#next").disabled = !data.mais;
+  }
+  document.addEventListener("DOMContentLoaded", async () => {
+    try {
+      const page = document.body.dataset.page;
+      if (page === "gestor") {
+        await gestor();
+        $("#refresh").onclick = () =>
+          gestor().catch((e) => feedback(e.message));
+        $("#history").onclick = async () => {
+          try {
+            const rows = await api("/api/connect/historico");
+            const d = dialog("Histórico de consultas"),
+              list = el("div");
+            if (!rows.length)
+              list.append(el("p", "Nenhuma consulta registrada."));
+            for (const row of rows)
+              list.append(
+                el(
+                  "p",
+                  `${new Date(row.createdAt).toLocaleString("pt-BR")} · ${row.ferramenta} · ${row.resultado} · ${row.registros} registros`,
+                ),
+              );
+            d.append(list);
+          } catch (e) {
+            feedback(e.message);
+          }
+        };
+        $("#copy-example").onclick = () =>
+          navigator.clipboard.writeText($("#example").textContent);
+      } else if (page === "consent") await consent();
+      else if (page === "admin") {
+        await admin();
+        $("#previous").onclick = () => {
+          offset = Math.max(0, offset - 50);
+          admin().catch((e) => feedback(e.message));
+        };
+        $("#next").onclick = () => {
+          offset += 50;
+          admin().catch((e) => feedback(e.message));
+        };
+      }
+    } catch (e) {
+      feedback(e.message);
+    }
+  });
+})();

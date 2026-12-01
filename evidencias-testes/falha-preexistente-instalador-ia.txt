@@ -1,0 +1,21 @@
+✖ instalador preserva dependências existentes, cria backup e é idempotente (10.46028ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 398.46326
+
+✖ failing tests:
+
+test at clients-project/tests/connect-baseline-temporary.cjs:20:1
+✖ instalador preserva dependências existentes, cria backup e é idempotente (10.46028ms)
+  Error: whatsappService.js diverge da versão autorizada. Nenhum arquivo foi alterado. Revise os dois pontos da ponte antes de prosseguir.
+      at integrar (/workspace/scratch/981e88c58176/clients-project/backend/scripts/integrar-pethub-ia.js:53:165)
+      at TestContext.<anonymous> (/workspace/scratch/981e88c58176/clients-project/tests/connect-baseline-temporary.cjs:21:819)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)

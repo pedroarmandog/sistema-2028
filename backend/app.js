@@ -26,6 +26,8 @@ require("./ecommerce").instalar(app, {
   authAdmin: require("./middleware/authAdmin").authAdmin,
 });
 
+require("./connect").instalar(app, { ERP: models, authUser, authAdmin: require("./middleware/authAdmin").authAdmin });
+
 app.use(
   cors({
     origin: function (origin, callback) {
@@ -173,7 +175,7 @@ app.get("/favicon.ico", (req, res) => {
 // ⚠️ NÃO injetar scripts que possam quebrar o Mobile PWA (fetch-ratelimiter).
 const fs = require("fs");
 app.use((req, res, next) => {
-  if (!req.path.endsWith(".html") || req.path.startsWith("/cliente-app/"))
+  if (!req.path.endsWith(".html") || req.path.startsWith("/cliente-app/") || req.path.startsWith("/integracoes/"))
     return next();
   const filePath = path.join(__dirname, "../frontend", req.path);
   fs.readFile(filePath, "utf8", (err, html) => {
@@ -207,6 +209,8 @@ app.use((req, res, next) => {
       tagsToInject.push(
         '<script defer src="/components/pethub-ia/loader.js?v=1"></script>',
       );
+    if (!/^\/(cliente-app|mobile|comunidade|painel-admin|login|ecommerce)\//.test(req.path) && !html.includes('/integracoes/menu.js'))
+      tagsToInject.push('<script defer src="/integracoes/menu.js?v=1"></script>');
     const guia = onboardingRuntime.guia;
     if (
       guia &&
