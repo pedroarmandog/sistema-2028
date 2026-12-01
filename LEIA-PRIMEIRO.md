@@ -1,35 +1,22 @@
-# PetHub — Planos e Pacotes · reformulação visual v2
+# Correção do QR do WhatsApp — PetHub
 
-Pacote de arquivos completos para copiar sobre o projeto existente. Não é um instalador e não requer aplicar correções no Windows.
+## Colocar no projeto
 
-1. Faça uma cópia dos arquivos atuais do seu projeto antes de substituir.
-2. Extraia o ZIP. Copie as pastas `frontend` e `backend` para a pasta principal do projeto, onde está o `package.json`, mesclando as pastas e substituindo os arquivos de mesmo nome. Não apague suas pastas inteiras.
-3. Copie `tests` se quiser manter os testes de regressão novos no repositório.
-4. Publique as alterações do backend no Render e do frontend na hospedagem já utilizada pelo PetHub. É necessário publicar os dois: a interface usa o novo endpoint de análise.
-5. Reabra Atendimento → Planos e Pacotes e atualize a página com Ctrl + F5.
+1. Guarde uma cópia do seu arquivo atual `backend/services/whatsappService.js` para permitir reversão de código.
+2. Extraia este ZIP e copie a pasta `backend` para a pasta principal do projeto, onde fica o `package.json`. Substitua o arquivo quando solicitado.
+3. A pasta `tests` contém apenas a regressão automatizada; pode ser mantida no projeto.
+4. Publique a alteração pelo GitHub/Render como costuma fazer. Não há instalador de Windows, migration ou alteração do `package.json` neste pacote.
+5. Após o deploy, abra Marketing → Conectar WhatsApp. A atualização reinicia o processo no Render; os vínculos persistidos continuam usando o mecanismo já existente de recuperação.
 
-## Banco e dependências
+## Conferir após publicar
 
-Não há nova migration, tabela, coluna, pacote npm ou mudança no `package.json` nesta entrega. O módulo Planos e Pacotes precisa estar previamente instalado e preparado, como na versão anterior. O ZIP não substitui a instalação inicial do módulo.
+O log novo deve conter `[WhatsApp][empresa:...] protocolo ...; cliente Web`.
+O resultado esperado é aparecer o QR e, depois de lê-lo no celular, o log `pronto para envio`.
 
-## O que muda
+Se continuar ocorrendo 405, envie a linha de protocolo e a próxima linha de encerramento. Nesse caso a correção preserva o vínculo e pausa a repetição, com mensagem explicando a recusa. Não é necessário apagar tabelas ou credenciais.
 
-- Área de conteúdo das seis abas; menu lateral e cabeçalho global preservados.
-- Abas com ícones, indicadores em dois níveis e gráfico de contratações reais.
-- Gráfico de 6/12 meses e intervalo personalizado, com tooltip e pontos acessíveis por teclado.
-- Próximas renovações com fotos existentes ou ícone quando não há foto.
-- Meus planos em cards ou tabela.
-- Modal de plano centralizado, serviços em linhas, switches e resumo financeiro ao digitar.
-- Tabelas com situações de pagamento, identificação de pet/tutor e progresso do consumo.
-- Configurações em oito seções, mantendo os campos existentes.
-- Erros de preenchimento visíveis dentro do modal. Cliente e pet precisam ser selecionados nos resultados da busca, não apenas digitados.
+O 404 genérico informado no navegador não teve sua URL identificada; não foi atribuído ao WhatsApp. O trecho do Render confirmou uma recusa 405 da conexão externa, que é outra ocorrência.
 
-A apresentação respeita `--color-primary` e as variáveis de superfície/texto da empresa. Não há indicadores demonstrativos inseridos no produto. Crescimento só aparece quando há base de comparação válida.
+## Limite da validação
 
-## Validação
-
-369 testes automatizados aprovados na regressão geral. Depois do ajuste de consultas em lote do novo endpoint, os 34 testes de Planos e Pacotes foram executados novamente e aprovados.
-
-A revisão visual em navegador e dispositivos reais permanece pendente: os navegadores disponíveis não alcançaram o servidor local de teste. Não houve acesso nem alteração no banco de produção durante esta entrega.
-
-Consulte `RELATORIO-REDESIGN.md` para escopo, evidências e limitações.
+80 testes locais passaram, incluindo regressão do serviço, disparador, IA e Planos/Pacotes. Os eventos externos foram controlados nos testes: isso não comprova pareamento com o WhatsApp real nem conexão ininterrupta por 24 horas. A confirmação final depende do deploy e da leitura do QR no celular.

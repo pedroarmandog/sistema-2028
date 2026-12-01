@@ -34,12 +34,55 @@ function novaAutenticacao(lib) {
 const logger = pino({ level: 'silent' });
 const importBaileys = () => import('@whiskeysockets/baileys');
 
+// A revisão Web aceita pelo WhatsApp pode mudar sem atualização do pacote npm.
+// Compartilhar somente metadados públicos de protocolo; auth e sockets seguem por empresa.
+function criarResolvedorProtocolo({ agora = Date.now, prazoMs = 8000,
+  temporizador = setTimeout, limpar = clearTimeout } = {}) {
+  let cache = null, validade = 0, pendente = null, ultimaForcada = -Infinity;
+  const valida = v => Array.isArray(v) && v.length === 3 &&
+    v.every(n => Number.isSafeInteger(n) && n >= 0) && v[0] === 2 && v[1] > 0 && v[2] > 0;
+  return async function resolver(lib, forcar = false) {
+    if (pendente) return pendente;
+    if ((!forcar && agora() < validade) || (forcar && agora() - ultimaForcada < 30000)) return cache;
+    if (forcar) ultimaForcada = agora();
+    pendente = (async () => {
+      for (const [nome, fonte] of [['fetchLatestWaWebVersion', 'whatsapp-web'],
+        ['fetchLatestBaileysVersion', 'baileys']]) {
+        if (typeof lib[nome] !== 'function') continue;
+        const controle = typeof AbortController === 'function' ? new AbortController() : null;
+        let timer;
+        try {
+          const limite = new Promise((_, rejeitar) => {
+            timer = temporizador(() => {
+              controle?.abort();
+              rejeitar(new Error('WA_VERSION_TIMEOUT'));
+            }, prazoMs);
+          });
+          const resultado = await Promise.race([
+            Promise.resolve().then(() => lib[nome]({ signal: controle?.signal, timeout: prazoMs })), limite,
+          ]);
+          // O helper pode retornar a versão embutida junto de error/isLatest=false.
+          if (resultado?.error || resultado?.isLatest !== true || !valida(resultado.version)) continue;
+          cache = { version: [...resultado.version], fonte };
+          validade = agora() + 6 * 60 * 60 * 1000;
+          return cache;
+        } catch { /* Não impedir conexão por indisponibilidade do endpoint de versões. */ }
+        finally { limpar(timer); }
+      }
+      validade = agora() + 60000;
+      return cache; // null permite a versão padrão da biblioteca, sem inventar revisões.
+    })();
+    try { return await pendente; } finally { pendente = null; }
+  };
+}
+
 function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.toDataURL,
   agendar = setTimeout, cancelar = clearTimeout, agora = Date.now, atualizarResumo = async () => {}, registrar = () => {}, flushDiagnostico = async () => {},
   resolverEmpresa = empresaDaSessao,
   verificarPermissao = async () => ({permitido:true}),
   carregarMidia = (empresa,ref) => require("./midias/whatsapp").carregar(empresa,ref),
   pausaEnvio = () => new Promise(resolve => setTimeout(resolve, 3000 + Math.random() * 7000)) } = {}) {
+  const resolverProtocolo = criarResolvedorProtocolo({ agora });
   const sessoes = new Map(), listeners = new Map(), desligando = new Map(), avisos = new Map();
   const registrarEvento=(s,evento,dados={})=>{try{registrar(s.id,evento,{pareada:!!(s.pareada||s.auth?.creds.me||s.auth?.creds.registered),...dados});}catch{/* Diagnóstico não interrompe a sessão. */}};
   let parando = false, monitor = null, monitorAtivo = false, restaurando = null;
@@ -184,9 +227,16 @@ function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.
       }
       if (s.handle) await s.handle.flush();
       if (!atual(s)) return;
+      const protocolo = await resolverProtocolo(lib, !!s.revalidarProtocolo);
+      s.revalidarProtocolo = false;
+      if (!atual(s)) return;
+      s.versaoWeb = protocolo?.version?.join('.') || 'padrao-biblioteca';
+      registrarEvento(s, 'protocolo_selecionado', { versao: s.versaoWeb, fonte: protocolo?.fonte || 'biblioteca' });
+      console.info(`[WhatsApp][empresa:${s.id}] protocolo ${s.versaoWeb}; cliente Web`);
       const socket = lib.default({ auth: s.auth, logger, syncFullHistory: false,
+        ...(protocolo ? { version: [...protocolo.version] } : {}),
         keepAliveIntervalMs: 25000, connectTimeoutMs: 60000, defaultQueryTimeoutMs: 60000,
-        markOnlineOnConnect: false, browser: lib.Browsers.macOS('Desktop'), shouldSyncHistoryMessage: () => false });
+        markOnlineOnConnect: false, browser: lib.Browsers.macOS('Chrome'), shouldSyncHistoryMessage: () => false });
       s.socket = socket;
       const desteSocket = () => atual(s) && s.socket === socket;
       // Integração complementar: falhas da IA não propagam para a sessão.
@@ -220,6 +270,17 @@ function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.
           console.info(`[WhatsApp][empresa:${s.id}] conexão encerrada; código ${Number.isFinite(motivo) ? motivo : 'desconhecido'}; pareada=${pareada(s)}`);
           registrarEvento(s,'socket_fechado',{codigo:motivo,duracaoMs:s.conectadaEm?agora()-s.conectadaEm:0});
           const r = lib.DisconnectReason;
+          if (motivo === 405) {
+            // Recusa antes do QR não significa expiração nem autoriza apagar o vínculo.
+            if ((s.recusasProtocolo = (s.recusasProtocolo || 0) + 1) >= 2) {
+              await finalizar(s, 'pausar', 'WhatsApp recusou a abertura da conexão (405), mesmo após atualizar o protocolo. Vínculo preservado. Verifique a versão do Baileys e o acesso de rede no Render.');
+              return;
+            }
+            s.revalidarProtocolo = true;
+            registrarEvento(s, 'protocolo_revalidacao', { codigo: 405, versao: s.versaoWeb });
+            reagendar(s);
+            return;
+          }
           if (motivo===r.loggedOut) {
             await finalizar(s, 'remover', 'WhatsApp invalidou o vínculo. Clique em Conectar e leia um novo QR.');
             return;
@@ -253,6 +314,7 @@ function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.
           s.conectadaEm=agora();
           s.qrInesperado=0;
           s.sessaoInvalida=0;
+          s.recusasProtocolo=0;
           avisos.delete(s.id);
           s.pareada = true;
           registrarEvento(s,'conectado');
