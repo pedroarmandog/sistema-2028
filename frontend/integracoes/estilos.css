@@ -14,21 +14,21 @@
   padding: 40px 28px;
 }
 .pc-connect.gestor main {
-  margin-left: 140px;
+  margin: 0 auto;
   max-width: 1300px;
 }
-.pc-connect h1 {
+.pc-connect :is(main, dialog) h1 {
   font-size: 32px;
   margin: 0 0 12px;
 }
-.pc-connect h2 {
+.pc-connect :is(main, dialog) h2 {
   font-size: 22px;
 }
-.pc-connect p {
+.pc-connect :is(main, dialog) p {
   line-height: 1.6;
   color: #526579;
 }
-.pc-connect .hero {
+.pc-connect :is(main, dialog) .hero {
   display: flex;
   align-items: center;
   gap: 24px;
@@ -38,15 +38,15 @@
   padding: 30px;
   margin: 28px 0;
 }
-.pc-connect .hero img {
+.pc-connect :is(main, dialog) .hero img {
   width: 96px;
 }
-.pc-connect .cards {
+.pc-connect :is(main, dialog) .cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
 }
-.pc-connect .card {
+.pc-connect :is(main, dialog) .card {
   background: #fff;
   border: 1px solid var(--line);
   padding: 24px;
@@ -54,18 +54,18 @@
   margin-bottom: 20px;
   box-shadow: 0 4px 16px #18344b06;
 }
-.pc-connect .brand {
+.pc-connect :is(main, dialog) .brand {
   font-size: 26px;
   font-weight: bold;
 }
-.pc-connect .actions {
+.pc-connect :is(main, dialog) .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 18px;
 }
-.pc-connect button,
-.pc-connect .button {
+.pc-connect :is(main, dialog) button,
+.pc-connect :is(main, dialog) .button {
   background: white;
   color: var(--ink);
   padding: 11px 16px;
@@ -75,20 +75,20 @@
   font-size: 14px;
   text-decoration: none;
 }
-.pc-connect button.primary {
+.pc-connect :is(main, dialog) button.primary {
   background: var(--ink);
   color: white;
   border-color: var(--ink);
 }
-.pc-connect button:disabled {
+.pc-connect :is(main, dialog) button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
-.pc-connect button:hover:not(:disabled) {
+.pc-connect :is(main, dialog) button:hover:not(:disabled) {
   border-color: #e89120;
 }
-.pc-connect input:not([type="checkbox"]),
-.pc-connect select {
+.pc-connect :is(main, dialog) input:not([type="checkbox"]),
+.pc-connect :is(main, dialog) select {
   box-sizing: border-box;
   width: 100%;
   padding: 12px;
@@ -97,36 +97,36 @@
   margin: 7px 0 16px;
   font-size: 15px;
 }
-.pc-connect label {
+.pc-connect :is(main, dialog) label {
   display: block;
   margin: 8px 0;
 }
-.pc-connect .badge {
+.pc-connect :is(main, dialog) .badge {
   display: inline-block;
   background: #e9f1f8;
   padding: 6px 10px;
   border-radius: 20px;
   font-size: 12px;
 }
-.pc-connect .notice {
+.pc-connect :is(main, dialog) .notice {
   padding: 15px;
   border-left: 4px solid #ffaa33;
   background: #fff7e9;
   border-radius: 6px;
   line-height: 1.6;
 }
-.pc-connect .error {
+.pc-connect :is(main, dialog) .error {
   background: #fff0ee;
   color: #a32424;
 }
-.pc-connect .conn {
+.pc-connect :is(main, dialog) .conn {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 20px;
   border-bottom: 1px solid var(--line);
   padding: 18px 0;
 }
-.pc-connect small {
+.pc-connect :is(main, dialog) small {
   color: #687b8c;
   line-height: 1.6;
 }
@@ -144,23 +144,23 @@
 .pc-connect dialog::backdrop {
   background: #122c45a6;
 }
-.pc-connect code {
+.pc-connect :is(main, dialog) code {
   display: block;
   overflow-wrap: anywhere;
   padding: 12px;
   background: #edf2f7;
   border-radius: 8px;
 }
-.pc-connect .table-wrap {
+.pc-connect :is(main, dialog) .table-wrap {
   overflow: auto;
 }
-.pc-connect table {
+.pc-connect :is(main, dialog) table {
   border-collapse: collapse;
   width: 100%;
   font-size: 13px;
 }
-.pc-connect td,
-.pc-connect th {
+.pc-connect :is(main, dialog) td,
+.pc-connect :is(main, dialog) th {
   padding: 12px;
   text-align: left;
   border-bottom: 1px solid var(--line);
@@ -178,39 +178,39 @@
   z-index: 100;
   white-space: pre-wrap;
 }
-.pc-connect a {
+.pc-connect :is(main, dialog) a {
   color: #185d9e;
 }
-.pc-connect :focus-visible {
+.pc-connect :is(main, dialog) :focus-visible {
   outline: 3px solid #ffaa33;
   outline-offset: 3px;
 }
 @media (max-width: 760px) {
   .pc-connect.gestor main {
-    margin-left: 0;
+    margin: 0;
     padding: 22px 16px;
   }
-  .pc-connect .cards {
+  .pc-connect :is(main, dialog) .cards {
     grid-template-columns: 1fr;
   }
-  .pc-connect .hero {
+  .pc-connect :is(main, dialog) .hero {
     padding: 20px;
     align-items: flex-start;
   }
-  .pc-connect .hero img {
+  .pc-connect :is(main, dialog) .hero img {
     width: 55px;
   }
-  .pc-connect h1 {
+  .pc-connect :is(main, dialog) h1 {
     font-size: 26px;
   }
-  .pc-connect .conn {
+  .pc-connect :is(main, dialog) .conn {
     grid-template-columns: 1fr;
-  }
-  .pc-connect .sidebar {
-    display: none;
   }
   .pc-connect dialog {
     width: calc(100% - 50px);
     padding: 18px;
   }
 }
+
+.pc-connect.gestor { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.pc-connect.gestor #feedback { top: 85px; }

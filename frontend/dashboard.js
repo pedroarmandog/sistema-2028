@@ -219,15 +219,18 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   });
 
-  // Inicializar o DashboardApp
-  DashboardApp.init();
-
-  // Atualizar dados a cada 30 segundos (só se não estiver atualizando)
-  setInterval(() => {
-    if (!isRefreshing) {
-      DashboardApp.refreshAll();
-    }
-  }, 30000);
+  // Páginas que reutilizam os menus podem dispensar os indicadores do Dashboard.
+  if (document.body.dataset.dashboardWidgets !== "off") {
+    // Inicializar o DashboardApp
+    DashboardApp.init();
+  
+    // Atualizar dados a cada 30 segundos (só se não estiver atualizando)
+    setInterval(() => {
+      if (!isRefreshing) {
+        DashboardApp.refreshAll();
+      }
+    }, 30000);
+  }
 
   // Garantir que submenus abram por clique (painel lateral) mesmo que a função de persistência não exista
   try {

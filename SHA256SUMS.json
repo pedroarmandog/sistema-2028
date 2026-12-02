@@ -1,8 +1,10 @@
 {
-  "LEIA-PRIMEIRO-OAUTH-v5.md": "04f2185512b4f2b5df248ab713eee12d886981ddbebc60cfc9e7dfd29aff356f",
-  "RELATORIO-OAUTH-v5.md": "9e9c19ef536823b517db74431d70a94cc35b161f8f0d49853e8ac62e60ec2ac4",
-  "backend/connect/servico.js": "e37d85cb0e7c4542798a3192d5dccd5e0b3ad4fde9fcf101c77a4ce3f162e45c",
-  "evidencias-testes/connect-v5-36-testes.txt": "cb8e8fe3b622771ca62e721746c41305c5c2f95552c89b1e24d76cd6fc276ed5",
-  "evidencias-testes/reproducao-antes-da-correcao.txt": "835ac71501571ddb4d59e0aa018e2bc7e77fa707c47787830918db8275478d0e",
-  "tests/connect/oauth-locale.test.cjs": "8c9d31929c24cdfaef4abf74965633522ee09d22d27b2ba07e8785bd473efdb8"
+  "LEIA-PRIMEIRO-MENUS-CONNECT-v6.md": "d96b55a268fdb356571af88a738da3237fc38c3e81ce8300e92f5065257eca0a",
+  "RELATORIO-MENUS-CONNECT-v6.md": "05ead77f0a6e5c2d7e9edb602caefcee157e11ce46712a09cbdf929e65958d19",
+  "evidencias-testes/connect-v6-39-testes.txt": "967942cc61e44420de1534c10e35411b6e4b6fee2084cc040446afc9f2bbbfea",
+  "frontend/dashboard.js": "3c5b289e90d6eb4c5c72a161b312b465fa9771dec99f61bd6f2713f7434b7887",
+  "frontend/integracoes/estilos.css": "2bdcd50aa00dc26f1477dfc33e0ee6641fdb86818945937c4d27c2d4b7d17031",
+  "frontend/integracoes/index.html": "2b8af52146a4f951ee74e661cb942b0826dbf6c5840cbf22e6acf5f995f1da59",
+  "tests/connect/inicializacao-regressao.test.cjs": "f49b910e5e54fd1165bf7b0dc8ba950664e37f44c3e8b9684017b13eea010a62",
+  "tests/connect/menus.test.cjs": "f103e65cacac5e2b63c6bc55a8441806c0cfd7021bdefafbfe804399f032ac27"
 }

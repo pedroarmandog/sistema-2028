@@ -98,7 +98,7 @@ test("bootstrap completo configurado responde status com ERP e autenticação re
   assert.equal(b.ativo, true);
   assert.equal(m.logs.length, 0);
 });
-test("HTML servido referencia o carregador de navegação publicado com MIME JavaScript e sem Dashboard relativo", async (t) => {
+test("HTML servido contém menus do Dashboard e script compartilhado com MIME JavaScript e caminho absoluto", async (t) => {
   const app = express(),
     root = path.resolve(__dirname, "../../frontend");
   app.use(express.static(root));
@@ -109,16 +109,19 @@ test("HTML servido referencia o carregador de navegação publicado com MIME Jav
     page = await fetch(base + "/integracoes/index.html"),
     html = await page.text();
   assert(!html.includes("/frontend/inject-sidebar.js"));
-  assert(html.includes("/sidebar-component/sidebar-navigation.js"));
+  assert(!html.includes('/sidebar-component/sidebar-navigation.js'));
+  assert(html.includes('/dashboard.js?v=20261202-connect-menus6'));
+  assert(html.includes('class="sidebar"'));
+  assert(html.includes('class="header"'));
   const old = await fetch(base + "/frontend/inject-sidebar.js");
   assert.equal(old.status, 404);
   assert.match(old.headers.get("content-type"), /text\/html/);
-  const script = await fetch(base + "/sidebar-component/sidebar-navigation.js");
+  const script = await fetch(base + "/dashboard.js?v=20261202-connect-menus6");
   assert.equal(script.status, 200);
   assert.match(script.headers.get("content-type"), /(javascript|ecmascript)/);
   const js = await script.text();
-  assert(!js.includes("dashboard.js"));
-  assert(js.includes("/sidebar-component/sidebar.html"));
+  assert(js.includes('document.body.dataset.dashboardWidgets !== "off"'));
+  assert(js.includes('function configurarDropdownInicioRapido'));
 });
 test("diagnóstico verifica arquivos/SDK sem iniciar consultas nem divulgar valores de ambiente", () => {
   const {
