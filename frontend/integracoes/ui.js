@@ -7,11 +7,11 @@
       for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
       return n;
     };
-  const feedback = (message) => {
+  const feedback = (message, error = true) => {
     const n = $("#feedback");
     n.textContent = message;
     n.hidden = !message;
-    n.className = "notice error";
+    n.className = error ? "notice error" : "notice";
   };
   const btn = (text, fn, primary = false) => {
     const b = el("button", text, {
@@ -180,6 +180,9 @@
         ? "Módulo habilitado · somente leitura"
         : "Nenhum módulo autorizado para seu usuário. Solicite a configuração ao administrador."
       : "Módulo desativado — solicite a ativação ao PetHub";
+    if (data.motivo === "COMPANY_SCOPES_EMPTY")
+      $("#module-status").textContent =
+        "Empresa habilitada, mas sem módulos liberados no Admin.";
     const cards = $("#platforms");
     cards.replaceChildren();
     for (const platform of ["ChatGPT", "Claude", "Outras IAs"]) {
@@ -297,6 +300,21 @@
     }
     const config = $("#permissions");
     config.replaceChildren();
+    if (data.usuario)
+      config.append(
+        el(
+          "p",
+          `Empresa ${data.empresa} · Usuário ${data.usuario.nome} (ID ${data.usuario.id}) · Grupo: ${data.usuario.grupo || "não informado"}`,
+        ),
+      );
+    if (data.ativo && !data.scopes.length)
+      config.append(
+        el("h2", "Autorização individual pendente"),
+        el(
+          "p",
+          "No Admin Dashboard → PetHub Connect, localize esta empresa, abra Gerenciar usuários do Connect, selecione este usuário e autorize os módulos. A liberação da empresa e a autorização do usuário são verificadas separadamente.",
+        ),
+      );
     if (data.administrador && data.ativo) {
       config.append(
         el("h2", "Módulos permitidos pela empresa"),
@@ -413,6 +431,150 @@
       }),
     );
     root.append(actions);
+  }
+  async function usuariosEmpresa(c) {
+    const d = dialog("Usuários do Connect · " + (c.nome || c.id));
+    const content = el("div");
+    d.append(
+      el(
+        "p",
+        "Salve primeiro os módulos da empresa. A autorização abaixo vale somente para o usuário nesta empresa, sem alterar seu grupo ou suas permissões do ERP.",
+      ),
+      content,
+    );
+    async function load(offset = 0) {
+      content.replaceChildren(el("p", "Carregando usuários…"));
+      try {
+        const data = await api(
+          `/api/admin/connect/empresas/${c.id}/usuarios?offset=${offset}`,
+        );
+        content.replaceChildren();
+        if (!data.preparada)
+          content.append(
+            el(
+              "p",
+              "Prepare as permissões individuais: node backend/scripts/preparar-connect.js. Depois reabra esta janela.",
+              { class: "notice" },
+            ),
+          );
+        if (!data.modulo_ativo)
+          content.append(
+            el(
+              "p",
+              "O módulo da empresa está desativado. Nenhuma autorização individual libera acesso enquanto a empresa estiver desativada.",
+              { class: "notice" },
+            ),
+          );
+        if (!data.usuarios.length)
+          content.append(el("p", "Nenhum usuário encontrado nesta página."));
+        for (const u of data.usuarios) {
+          const card = el("section", null, {
+            class: "card",
+            "data-connect-usuario": String(u.id),
+          });
+          card.append(
+            el("h3", `${u.nome} · ID ${u.id}`),
+            el("p", "Grupo: " + (u.grupo || "não informado")),
+          );
+          if (u.perfil_legado && !u.concessao)
+            card.append(
+              el(
+                "p",
+                "Cadastro legado sem matriz de módulos. A liberação individual precisa ser aprovada aqui pelo Admin.",
+              ),
+            );
+          if (!u.perfil_valido)
+            card.append(
+              el(
+                "p",
+                "Formato das permissões do ERP inválido. Corrija o cadastro antes de autorizar o Connect.",
+              ),
+            );
+          if (!u.ativo) card.append(el("p", "Usuário desativado no ERP."));
+          const label = el("label"),
+            active = el("input", null, {
+              type: "checkbox",
+              "data-connect-user-active": "1",
+            });
+          active.checked = u.concessao
+            ? u.concessao.ativo
+            : u.escopos_efetivos.length > 0;
+          label.append(active, " Autorizar este usuário no Connect");
+          card.append(label);
+          const read = choices(
+            card,
+            u.maximos,
+            u.concessao?.scopes || u.escopos_efetivos,
+          );
+          if (!u.maximos.length)
+            card.append(
+              el(
+                "p",
+                "Nenhum módulo disponível na interseção das permissões do ERP com os módulos salvos da empresa.",
+              ),
+            );
+          const result = el("p", "", { role: "status", "aria-live": "polite" });
+          result.hidden = true;
+          const save = btn(
+            "Salvar usuário",
+            async () => {
+              const inputs = [...card.querySelectorAll("input")];
+              result.hidden = false;
+              result.className = "notice";
+              result.textContent = "Salvando autorização…";
+              for (const input of inputs) input.disabled = true;
+              try {
+                const body = { ativo: active.checked, scopes: read() };
+                const r = await api(
+                  `/api/admin/connect/empresas/${c.id}/usuarios/${u.id}`,
+                  body,
+                  "PATCH",
+                );
+                if (
+                  !r.ok ||
+                  Number(r.usuario?.id) !== Number(u.id) ||
+                  Number(r.usuario?.empresa) !== Number(c.id) ||
+                  r.usuario.ativo !== body.ativo ||
+                  JSON.stringify([...r.usuario.scopes].sort()) !==
+                    JSON.stringify([...body.scopes].sort())
+                )
+                  throw Error(
+                    "Não foi possível confirmar a autorização gravada.",
+                  );
+                result.textContent =
+                  body.ativo && r.usuario.escopos_efetivos.length
+                    ? "Autorização salva e confirmada. Atualize a Central de Integrações deste usuário."
+                    : "Configuração salva e confirmada. Este usuário está sem módulos autorizados.";
+              } catch (e) {
+                result.className = "notice error";
+                result.textContent = e.message;
+              } finally {
+                for (const input of inputs) input.disabled = false;
+              }
+            },
+            true,
+          );
+          const blocked = !data.preparada || !u.ativo || !u.perfil_valido;
+          save.disabled = blocked;
+          for (const input of card.querySelectorAll("input"))
+            input.disabled = blocked;
+          card.append(save, result);
+          content.append(card);
+        }
+        const nav = el("div", null, { class: "actions" }),
+          prev = btn("Usuários anteriores", () =>
+            load(Math.max(0, offset - 50)),
+          ),
+          next = btn("Próximos usuários", () => load(offset + 50));
+        prev.disabled = offset === 0;
+        next.disabled = !data.mais;
+        nav.append(prev, next);
+        content.append(nav);
+      } catch (e) {
+        content.replaceChildren(el("p", e.message, { class: "notice error" }));
+      }
+    }
+    await load();
   }
   let offset = 0;
   async function admin() {
@@ -536,6 +698,7 @@
         limit,
         salvar,
         resultado,
+        btn("Gerenciar usuários do Connect", () => usuariosEmpresa(c)),
       );
       root.append(card);
     }
@@ -547,8 +710,23 @@
       const page = document.body.dataset.page;
       if (page === "gestor") {
         await gestor();
-        $("#refresh").onclick = () =>
-          gestor().catch((e) => feedback(e.message));
+        $("#refresh").onclick = async () => {
+          const b = $("#refresh");
+          b.disabled = true;
+          b.textContent = "Atualizando…";
+          try {
+            await gestor();
+            feedback(
+              "Permissões e conexões atualizadas. Uma nova conexão precisa ser iniciada na plataforma de IA.",
+              false,
+            );
+          } catch (e) {
+            feedback(e.message);
+          } finally {
+            b.disabled = false;
+            b.textContent = "Atualizar conexões";
+          }
+        };
         $("#history").onclick = async () => {
           try {
             const rows = await api("/api/connect/historico");

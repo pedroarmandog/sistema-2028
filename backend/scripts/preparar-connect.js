@@ -1,6 +1,9 @@
 "use strict";
 async function preparar(db) {
-  const models = require("../connect/modelos").modelos(db);
+  const models = {
+    ...require("../connect/modelos").modelos(db),
+    AcessoUsuario: require("../connect/acessosUsuarios").modelo(db),
+  };
   for (const model of Object.values(models)) {
     const tables = await db.getQueryInterface().showAllTables();
     const name = model.getTableName();

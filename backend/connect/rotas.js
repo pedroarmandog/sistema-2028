@@ -206,6 +206,17 @@ function instalar(app, s, { authUser, authAdmin }) {
         administrador: V.admin(c.u),
         scopes: allow.scopes,
         config_scopes: V.json(allow.c?.scopes),
+        usuario: { id: c.usuario, nome: c.u.nome, grupo: c.u.grupoUsuario },
+        escopos_usuario: allow.scopesUsuario || [],
+        motivo: !allow.c?.ativo
+          ? "MODULE_DISABLED"
+          : !V.json(allow.c.scopes).length
+            ? "COMPANY_SCOPES_EMPTY"
+            : !(allow.scopesUsuario || []).length
+              ? "USER_SCOPES_EMPTY"
+              : !allow.scopes.length
+                ? "NO_SCOPE_INTERSECTION"
+                : "READY",
         conexoes,
       });
     }),
@@ -332,6 +343,108 @@ function instalar(app, s, { authUser, authAdmin }) {
       next();
     }),
     csrf,
+  );
+  r.get(
+    "/api/admin/connect/empresas/:id/usuarios",
+    run(async (req, res) => {
+      const emp = V.inteiro(req.params.id),
+        offset = V.inteiro(req.query.offset ?? 0, 0, 10000);
+      if (!(await s.ERP.Empresa.findByPk(emp, { attributes: ["id"] })))
+        throw V.erro("Empresa não encontrada.", 404);
+      const cfg = await s.m.Config.findByPk(emp),
+        preparada = await s.acessosUsuarios.preparada();
+      const U = require("../services/multiempresa/usuarios");
+      const rows = await s.ERP.Usuario.findAll({
+        where: U.filtro(s.ERP.Usuario, emp),
+        attributes: [
+          "id",
+          "nome",
+          "grupoUsuario",
+          "ativo",
+          "empresas",
+          "permissoes",
+        ],
+        limit: 51,
+        offset,
+        order: [["id", "ASC"]],
+      });
+      const elegiveis = rows.filter((u) => V.membros(u).includes(emp)),
+        usuarios = [];
+      for (const u of elegiveis.slice(0, 50)) {
+        const grant = await s.acessosUsuarios.obter(emp, u.id),
+          perfil = V.perfilUsuario(u);
+        usuarios.push({
+          id: u.id,
+          nome: u.nome,
+          grupo: u.grupoUsuario,
+          ativo: u.ativo,
+          perfil_legado: perfil.legado,
+          perfil_valido: perfil.valido,
+          maximos: perfil.maximos.filter((x) =>
+            V.json(cfg?.scopes).includes(x),
+          ),
+          escopos_efetivos: s.acessosUsuarios
+            .efetivos(u, grant)
+            .filter((x) => V.json(cfg?.scopes).includes(x)),
+          concessao: grant
+            ? {
+                ativo: Boolean(grant.ativo),
+                scopes: V.json(grant.scopes),
+                atualizado_em: grant.updatedAt,
+              }
+            : null,
+        });
+      }
+      res.json({
+        empresa: emp,
+        modulo_ativo: !!cfg?.ativo,
+        preparada,
+        usuarios,
+        offset,
+        mais: elegiveis.length > 50,
+      });
+    }),
+  );
+  r.patch(
+    "/api/admin/connect/empresas/:id/usuarios/:usuario",
+    run(async (req, res) => {
+      const emp = V.inteiro(req.params.id),
+        uid = V.inteiro(req.params.usuario);
+      if (!(await s.ERP.Empresa.findByPk(emp, { attributes: ["id"] })))
+        throw V.erro("Empresa não encontrada.", 404);
+      const u = await s.ERP.Usuario.findByPk(uid, {
+        attributes: [
+          "id",
+          "nome",
+          "ativo",
+          "grupoUsuario",
+          "permissoes",
+          "empresas",
+        ],
+      });
+      if (!u || !V.membros(u).includes(emp))
+        throw V.erro("Usuário não encontrado nesta empresa.", 404);
+      const cfg = await s.m.Config.findByPk(emp),
+        row = await s.acessosUsuarios.salvar(
+          emp,
+          u,
+          req.body,
+          req.adminId,
+          cfg,
+        );
+      res.json({
+        ok: true,
+        usuario: {
+          id: u.id,
+          empresa: emp,
+          ativo: Boolean(row.ativo),
+          scopes: V.json(row.scopes),
+          escopos_efetivos: s.acessosUsuarios
+            .efetivos(u, row)
+            .filter((x) => V.json(cfg?.scopes).includes(x)),
+        },
+      });
+    }),
   );
   r.get(
     "/api/admin/connect/empresas",

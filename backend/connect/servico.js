@@ -13,6 +13,7 @@ function criar({
     db = ERP.sequelize,
     m = require("./modelos").modelos(db),
     queries = require("./consultas").criar(db);
+  const acessosUsuarios = require("./acessosUsuarios").criar(db);
   let ready = false;
   async function pronto() {
     if (ready) return;
@@ -72,10 +73,14 @@ function criar({
   }
   async function permitidas(id, emp) {
     const [u, c] = await Promise.all([user(id, emp), config(emp)]);
+    const grant = await acessosUsuarios.obter(emp, id);
+    const scopesUsuario = acessosUsuarios.efetivos(u, grant);
     return {
       u,
       c,
-      scopes: V.scopesUsuario(u).filter((x) => V.json(c.scopes).includes(x)),
+      grant,
+      scopesUsuario,
+      scopes: scopesUsuario.filter((x) => V.json(c.scopes).includes(x)),
     };
   }
   async function contexto(req) {
@@ -302,6 +307,12 @@ function criar({
     if (!c || c.revogada)
       throw V.erro("Autorização revogada.", 401, "INVALID_TOKEN");
     const a = await permitidas(c.usuario_id, c.empresa_id);
+    if (!a.scopes.length)
+      throw V.erro(
+        "Nenhum módulo autorizado para este usuário no Connect.",
+        403,
+        "CONNECT_USER_SCOPE_REQUIRED",
+      );
     return {
       empresa: c.empresa_id,
       usuario: c.usuario_id,
@@ -564,6 +575,7 @@ function criar({
   }
   return {
     ERP,
+    acessosUsuarios,
     m,
     db,
     origin,
