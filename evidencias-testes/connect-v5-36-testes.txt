@@ -1,0 +1,68 @@
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 23:06:53 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ Admin salva, confirma no card, persiste após recarregar e libera somente a empresa selecionada (1056.430463ms)
+✔ Desativar pelo botão persiste e bloqueia autorização MCP já existente (818.135039ms)
+✔ Erro da API aparece junto do botão e nunca exibe sucesso (713.424283ms)
+✔ Enquanto salva indica progresso e bloqueia duplo clique; backend antigo é confirmado por leitura (751.152756ms)
+✔ Limite inválido é explicado no card antes de enviar PATCH (677.676195ms)
+✔ gravação concorrente divergente não recebe confirmação falsa de sucesso (683.538398ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 23:06:57 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ Admin global controla add-on; usuário ERP não consegue habilitar empresas nem obter dados globais (901.769489ms)
+✔ usuário legado sem permissão e administrador com restrições explícitas não ganham módulos extras (451.647322ms)
+✔ bootstrap é inerte no ERP e sem CONNECT_ORIGIN falha só no novo módulo; consentimento não pode ser enquadrado (29.688995ms)
+✔ projeções MySQL/TiDB usam limite de execução local e quoting seguro, sem SET na conexão compartilhada (97.025792ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 23:06:59 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ OAuth PKCE real por HTTP: três empresas e cliente MCP oficial consultam somente dados próprios (1124.814483ms)
+✔ descoberta, PKCE inválido, redirect, audiência e replay de código são bloqueados (412.740936ms)
+✔ refresh rotaciona, reutilização revoga família e desconexão não afeta outra autorização (394.010134ms)
+✔ permissões atuais, empresa desativada, vínculo perdido e expiração são verificadas sem cache de autorização (383.152421ms)
+✔ IDOR nas conexões, escrita, SQL livre, campos secretos e origens estranhas são bloqueados (430.511371ms)
+✔ schema legado sem empresa falha fechado e migração preserva registros e é idempotente (412.381765ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 23:07:02 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ dados reais de pets, itens, vendas, financeiro, marketing, agenda e planos; comparações com o ERP (781.235777ms)
+✔ paginação não mistura empresas, busca usa valores escapados e limites são impostos (456.039763ms)
+✔ permissões reduzidas, revogação individual e manutenção retêm dados de negócio (445.704047ms)
+✔ as 30 projeções consultam definições reais do ERP, Planos, Portal, Fiscal e E-commerce por API do serviço (643.60745ms)
+✔ SDK ausente é reproduzido e devolve instrução precisa, mantendo o ERP disponível (114.794744ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ origem inválida é diferenciada da falta do SDK sem revelar o valor configurado (7.878809ms)
+Wed, 02 Dec 2026 23:07:05 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ bootstrap completo configurado responde status com ERP e autenticação reais de teste (629.34597ms)
+✔ HTML servido referencia o carregador de navegação publicado com MIME JavaScript e sem Dashboard relativo (11.53768ms)
+✔ diagnóstico verifica arquivos/SDK sem iniciar consultas nem divulgar valores de ambiente (1.566156ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 23:07:06 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ URL OAuth com ui_locales=pt-PT abre consentimento, preserva PKCE/state e conclui troca de código (563.731904ms)
+✔ Idioma é opcional e limitado; parâmetros estranhos, duplicados e adulterações de segurança continuam bloqueados (414.772301ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 23:07:07 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ Central real: cards, instruções sem conexão fictícia, teste e revogação por API (680.248133ms)
+✔ menu global é idempotente e fica depois de Configuração (11.353187ms)
+✔ erro 503 continua visível e encerra a indicação de verificação sem simular conexão (23.391775ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 23:07:09 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ Usuario legado reproduz bloqueio; Admin concede módulos, interface libera instruções e OAuth funciona (1427.313366ms)
+✔ Três empresas e IDs adulterados: concessão não cruza vínculos e usuário não se autoriza (830.242462ms)
+✔ Permissões explícitas limitam concessões e alterações/revogação têm efeito em tokens existentes (757.193853ms)
+✔ Tabela individual ausente mantém acessos legítimos sem liberar legado e exige preparação; falha de banco nega acesso (755.116385ms)
+✔ Preparação idempotente preserva configurações, conexões e concessões sem autorizar outros usuários (691.748971ms)
+✔ Normalização de permissões: JSON legado, mapa booleano e formato inválido sem promoção (0.40257ms)
+ℹ tests 36
+ℹ suites 0
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 21396.880318

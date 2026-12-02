@@ -156,7 +156,18 @@ function criar({
       "code_challenge_method",
       "resource",
       "prompt",
+      "ui_locales",
     ]);
+    // Preferência de idioma opcional; não participa das permissões nem do callback.
+    if (
+      q.ui_locales !== undefined &&
+      (typeof q.ui_locales !== "string" ||
+        q.ui_locales.length > 256 ||
+        !/^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*(?: [A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*)*$/.test(
+          q.ui_locales,
+        ))
+    )
+      throw V.erro("Preferência de idioma inválida.");
     const c = await m.Cliente.findByPk(String(q.client_id));
     if (
       !c ||

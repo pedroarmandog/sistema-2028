@@ -1,0 +1,50 @@
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✖ URL OAuth com ui_locales=pt-PT abre consentimento, preserva PKCE/state e conclui troca de código (682.882757ms)
+✖ Idioma é opcional e limitado; parâmetros estranhos, duplicados e adulterações de segurança continuam bloqueados (382.536682ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1488.938453
+
+✖ failing tests:
+
+test at clients-project/tests/connect/oauth-locale.test.cjs:4:1
+✖ URL OAuth com ui_locales=pt-PT abre consentimento, preserva PKCE/state e conclui troca de código (682.882757ms)
+  AssertionError [ERR_ASSERTION]: {"erro":"Parâmetros não permitidos.","code":"INVALID_REQUEST","error":"invalid_request"}
+  
+  400 !== 303
+  
+      at TestContext.<anonymous> (/workspace/scratch/981e88c58176/clients-project/tests/connect/oauth-locale.test.cjs:4:256)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 400,
+    expected: 303,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at clients-project/tests/connect/oauth-locale.test.cjs:5:1
+✖ Idioma é opcional e limitado; parâmetros estranhos, duplicados e adulterações de segurança continuam bloqueados (382.536682ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  400 !== 303
+  
+      at TestContext.<anonymous> (/workspace/scratch/981e88c58176/clients-project/tests/connect/oauth-locale.test.cjs:5:333)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 400,
+    expected: 303,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
