@@ -23,7 +23,9 @@ test("dados reais de pets, itens, vendas, financeiro, marketing, agenda e planos
     await f.ERP.Entrada.create({
       empresa_id: id,
       fornecedor: "Compra " + id,
-      dataEntrada: new Date().toISOString().slice(0, 10),
+      dataEntrada: require("../../backend/services/contasPagar").diaBrasil(
+        new Date(),
+      ),
       valorTotal: 100,
       situacao: "parcial",
       pagamentos: [{ forma: "PIX", valor: 30, baixaFinanceira: true }],
@@ -46,8 +48,13 @@ test("dados reais de pets, itens, vendas, financeiro, marketing, agenda e planos
       cliente_id: id,
       pet_id: id,
       plano_id: plano.id,
-      inicio: new Date().toISOString().slice(0, 10),
-      fim: "2026-12-31",
+      inicio: require("../../backend/services/contasPagar").diaBrasil(
+        new Date(),
+      ),
+      fim: require("../../backend/services/contasPagar").meses(
+        require("../../backend/services/contasPagar").diaBrasil(new Date()),
+        1,
+      ),
       valor: 260,
       chave: "test-" + id,
       dados: {

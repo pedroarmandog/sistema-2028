@@ -110,3 +110,45 @@ test("menu global é idempotente e fica depois de Configuração", async () => {
   );
   dom.window.close();
 });
+
+test("erro 503 continua visível e encerra a indicação de verificação sem simular conexão", async (t) => {
+  const dom = new JSDOM(
+    fs.readFileSync(
+      path.join(__dirname, "../../frontend/integracoes/index.html"),
+      "utf8",
+    ),
+    {
+      url: "https://pethub-api-wdna.onrender.com/integracoes/index.html",
+      runScripts: "outside-only",
+    },
+  );
+  t.after(() => dom.window.close());
+  await new Promise((r) =>
+    dom.window.document.addEventListener("DOMContentLoaded", r, { once: true }),
+  );
+  dom.window.fetch = async () => ({
+    ok: false,
+    status: 503,
+    json: async () => ({ erro: "SDK MCP ausente." }),
+  });
+  dom.window.eval(
+    fs.readFileSync(
+      path.join(__dirname, "../../frontend/integracoes/ui.js"),
+      "utf8",
+    ),
+  );
+  dom.window.document.dispatchEvent(new dom.window.Event("DOMContentLoaded"));
+  await until(() =>
+    dom.window.document
+      .querySelector("#feedback")
+      .textContent.includes("SDK MCP ausente"),
+  );
+  assert.match(
+    dom.window.document.querySelector("#module-status").textContent,
+    /Indisponível/,
+  );
+  assert.equal(
+    dom.window.document.querySelectorAll("#platforms article").length,
+    0,
+  );
+});

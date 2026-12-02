@@ -404,7 +404,33 @@ function instalar(app, s, { authUser, authAdmin }) {
         scopes: req.body.scopes,
         limite: V.inteiro(req.body.limite ?? 120, 1, 600),
       });
-      res.json({ ok: true });
+      // Não confirmar apenas a execução do upsert: reler o estado persistido.
+      const gravada = await s.m.Config.findByPk(empresa);
+      const scopesGravados = V.json(gravada?.scopes);
+      const esperado = [...new Set(req.body.scopes)].sort();
+      if (
+        !gravada ||
+        Boolean(gravada.ativo) !== req.body.ativo ||
+        Number(gravada.limite) !== V.inteiro(req.body.limite ?? 120, 1, 600) ||
+        !Array.isArray(scopesGravados) ||
+        JSON.stringify([...new Set(scopesGravados)].sort()) !==
+          JSON.stringify(esperado)
+      )
+        throw V.erro(
+          "Não foi possível confirmar a configuração gravada. Atualize a lista antes de tentar novamente.",
+          409,
+          "CONNECT_CONFIG_NOT_CONFIRMED",
+        );
+      res.json({
+        ok: true,
+        empresa: {
+          id: empresa,
+          ativo: Boolean(gravada.ativo),
+          scopes: scopesGravados,
+          limite: Number(gravada.limite),
+          atualizado_em: gravada.updatedAt,
+        },
+      });
     }),
   );
   const bearer = run(async (req, res, next) => {

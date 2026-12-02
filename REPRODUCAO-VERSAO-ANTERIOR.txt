@@ -1,0 +1,22 @@
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 00:30:58 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✖ Admin salva, confirma no card, persiste após recarregar e libera somente a empresa selecionada (3633.981689ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4233.017858
+
+✖ failing tests:
+
+test at clients-project/tests/connect/admin-salvar.test.cjs:102:1
+✖ Admin salva, confirma no card, persiste após recarregar e libera somente a empresa selecionada (3633.981689ms)
+  Error: Estado da interface não atingido.
+      at until (/workspace/scratch/981e88c58176/clients-project/tests/connect/admin-salvar.test.cjs:15:9)
+      at async TestContext.<anonymous> (/workspace/scratch/981e88c58176/clients-project/tests/connect/admin-salvar.test.cjs:109:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)

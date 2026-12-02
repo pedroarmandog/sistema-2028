@@ -1,0 +1,45 @@
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 00:09:55 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ Admin global controla add-on; usuário ERP não consegue habilitar empresas nem obter dados globais (958.176174ms)
+✔ usuário legado sem permissão e administrador com restrições explícitas não ganham módulos extras (467.526445ms)
+✔ bootstrap é inerte no ERP e sem CONNECT_ORIGIN falha só no novo módulo; consentimento não pode ser enquadrado (29.182074ms)
+✔ projeções MySQL/TiDB usam limite de execução local e quoting seguro, sem SET na conexão compartilhada (98.474991ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 00:09:56 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ OAuth PKCE real por HTTP: três empresas e cliente MCP oficial consultam somente dados próprios (1051.25466ms)
+✔ descoberta, PKCE inválido, redirect, audiência e replay de código são bloqueados (498.562771ms)
+✔ refresh rotaciona, reutilização revoga família e desconexão não afeta outra autorização (443.647739ms)
+✔ permissões atuais, empresa desativada, vínculo perdido e expiração são verificadas sem cache de autorização (435.643009ms)
+✔ IDOR nas conexões, escrita, SQL livre, campos secretos e origens estranhas são bloqueados (460.232771ms)
+✔ schema legado sem empresa falha fechado e migração preserva registros e é idempotente (420.555901ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 00:10:00 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ dados reais de pets, itens, vendas, financeiro, marketing, agenda e planos; comparações com o ERP (630.710123ms)
+✔ paginação não mistura empresas, busca usa valores escapados e limites são impostos (416.972672ms)
+✔ permissões reduzidas, revogação individual e manutenção retêm dados de negócio (390.92128ms)
+✔ as 30 projeções consultam definições reais do ERP, Planos, Portal, Fiscal e E-commerce por API do serviço (631.082786ms)
+✔ SDK ausente é reproduzido e devolve instrução precisa, mantendo o ERP disponível (109.004526ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ origem inválida é diferenciada da falta do SDK sem revelar o valor configurado (7.743484ms)
+Wed, 02 Dec 2026 00:10:02 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ bootstrap completo configurado responde status com ERP e autenticação reais de teste (618.099327ms)
+✔ HTML servido referencia o carregador de navegação publicado com MIME JavaScript e sem Dashboard relativo (10.751641ms)
+✔ diagnóstico verifica arquivos/SDK sem iniciar consultas nem divulgar valores de ambiente (1.265465ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 00:10:03 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ Central real: cards, instruções sem conexão fictícia, teste e revogação por API (734.248327ms)
+✔ menu global é idempotente e fica depois de Configuração (10.400349ms)
+✔ erro 503 continua visível e encerra a indicação de verificação sem simular conexão (24.393724ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9859.445579

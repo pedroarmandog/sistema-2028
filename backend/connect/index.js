@@ -1,4 +1,44 @@
 "use strict";
+function verificarSDK() {
+  const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
+  const {
+    StreamableHTTPServerTransport,
+  } = require("@modelcontextprotocol/sdk/server/streamableHttp.js");
+  const {
+    ListToolsRequestSchema,
+    CallToolRequestSchema,
+  } = require("@modelcontextprotocol/sdk/types.js");
+  if (
+    typeof Server !== "function" ||
+    typeof StreamableHTTPServerTransport !== "function" ||
+    !ListToolsRequestSchema ||
+    !CallToolRequestSchema
+  )
+    throw Object.assign(Error("SDK incompatível."), {
+      code: "CONNECT_SDK_INCOMPATIBLE",
+    });
+}
+function falhaInicializacao(etapa, e) {
+  if (etapa === "origem")
+    return {
+      erro: "CONNECT_ORIGIN inválido. Use somente a origem HTTPS, por exemplo https://pethub-api-wdna.onrender.com, sem /mcp, espaços ou aspas.",
+      code: "CONNECT_ORIGIN_INVALID",
+    };
+  if (etapa === "sdk")
+    return {
+      erro: "SDK MCP ausente ou incompatível. No Render, instale as dependências com npm ci --prefix backend/connect --omit=dev e publique novamente.",
+      code: "CONNECT_SDK_PENDING",
+    };
+  if (["MODULE_NOT_FOUND", "ERR_MODULE_NOT_FOUND"].includes(e.code))
+    return {
+      erro: "Uma dependência do Connect está ausente. Execute node backend/scripts/diagnosticar-connect.js no Render.",
+      code: "CONNECT_DEPENDENCY_MISSING",
+    };
+  return {
+    erro: "PetHub Connect indisponível. Execute node backend/scripts/diagnosticar-connect.js e confira o log [Connect] no Render.",
+    code: "CONNECT_INIT_FAILED",
+  };
+}
 function instalar(app, { ERP, authUser, authAdmin }) {
   app.use((req, res, next) => {
     if (req.path === "/integracoes/autorizar.html")
@@ -29,16 +69,24 @@ function instalar(app, { ERP, authUser, authAdmin }) {
         erro: "Configure CONNECT_ORIGIN para habilitar PetHub Connect.",
         code: "CONNECT_CONFIG_PENDING",
       });
+    let etapa = "dependencias";
     try {
       if (!router) {
-        require.resolve("@modelcontextprotocol/sdk/server/index.js");
+        // Validar a origem antes de procurar o SDK; não ecoar valores de ambiente.
+        const seguranca = require("./seguranca");
+        etapa = "origem";
+        const origin = seguranca.origem(process.env.CONNECT_ORIGIN);
+        etapa = "sdk";
+        verificarSDK();
+        etapa = "servico";
         const express = require("express"),
           child = express();
         service = require("./servico").criar({
           ERP,
-          origin: process.env.CONNECT_ORIGIN,
+          origin,
           bloqueada: require("../middleware/authUser").isEmpresaBloqueada,
         });
+        etapa = "rotas";
         require("./rotas").instalar(child, service, { authUser, authAdmin });
         router = child;
         const manter = async () => {
@@ -52,15 +100,20 @@ function instalar(app, { ERP, authUser, authAdmin }) {
         setTimeout(manter, 60000).unref();
         setInterval(manter, 24 * 60 * 60 * 1000).unref();
       }
+      etapa = "atendimento";
       router(req, res, next);
     } catch (e) {
-      console.warn("[Connect] Inicialização indisponível:", e.code || e.name);
-      res.status(503).json({
-        erro: "PetHub Connect indisponível.",
-        code: "CONNECT_UNAVAILABLE",
-      });
+      const codigo = e.code || e.name || "ERROR";
+      // Somente etapa/código; nunca stack, tokens, URLs recebidas ou conteúdo do banco.
+      console.warn(
+        "[Connect] Inicialização indisponível:",
+        codigo,
+        "etapa=" + etapa,
+      );
+      if (res.headersSent) return next(e);
+      res.status(503).json(falhaInicializacao(etapa, e));
     }
   });
   return { obter: () => service };
 }
-module.exports = { instalar };
+module.exports = { instalar, verificarSDK, falhaInicializacao };

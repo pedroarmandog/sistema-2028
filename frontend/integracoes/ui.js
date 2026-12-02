@@ -167,7 +167,14 @@
     );
   }
   async function gestor() {
-    const data = await api("/api/connect/status");
+    let data;
+    try {
+      data = await api("/api/connect/status");
+    } catch (e) {
+      $("#module-status").textContent =
+        "Indisponível — confira a mensagem de erro acima.";
+      throw e;
+    }
     $("#module-status").textContent = data.ativo
       ? data.scopes.length
         ? "Módulo habilitado · somente leitura"
@@ -413,7 +420,21 @@
       root = $("#companies");
     root.replaceChildren();
     for (const c of data.empresas) {
-      const card = el("section", null, { class: "card" });
+      const card = el("section", null, {
+        class: "card",
+        "data-connect-empresa": String(c.id),
+      });
+      const estado = el("p", c.ativo ? "MCP ativo" : "MCP desativado", {
+        class: "badge",
+        "data-connect-estado": String(c.id),
+      });
+      const resultado = el("p", "", {
+        role: "status",
+        "aria-live": "polite",
+        "data-connect-resultado": String(c.id),
+      });
+      resultado.hidden = true;
+      card.append(estado);
       card.append(
         el("h2", c.nome || "Empresa " + c.id),
         el(
@@ -434,25 +455,87 @@
         value: c.limite,
         "aria-label": "Consultas por minuto",
       });
+      const salvar = btn(
+        "Salvar empresa",
+        async () => {
+          const original = salvar.textContent;
+          const inputs = [...card.querySelectorAll("input")];
+          const payload = {
+            ativo: active.checked,
+            scopes: read(),
+            limite: Number(limit.value),
+          };
+          resultado.hidden = false;
+          resultado.className = "notice";
+          resultado.setAttribute("role", "status");
+          resultado.textContent = "Salvando configuração…";
+          salvar.textContent = "Salvando…";
+          for (const input of inputs) input.disabled = true;
+          try {
+            if (
+              !Number.isSafeInteger(payload.limite) ||
+              payload.limite < 1 ||
+              payload.limite > 600
+            )
+              throw Error(
+                "Informe um limite inteiro entre 1 e 600 consultas por minuto.",
+              );
+            const response = await api(
+              "/api/admin/connect/empresas/" + c.id,
+              payload,
+              "PATCH",
+            );
+            let persistida = response.empresa;
+            // Compatibilidade com backend v1/v2: confirmar por leitura, sem confiar só em {ok:true}.
+            if (!persistida) {
+              const atual = await api(
+                "/api/admin/connect/empresas?offset=" + offset,
+              );
+              persistida = atual.empresas?.find(
+                (row) => Number(row.id) === Number(c.id),
+              );
+            }
+            const scopes = Array.isArray(persistida?.scopes)
+              ? persistida.scopes
+              : [];
+            if (
+              !persistida ||
+              Boolean(persistida.ativo) !== payload.ativo ||
+              Number(persistida.limite) !== payload.limite ||
+              JSON.stringify([...new Set(scopes)].sort()) !==
+                JSON.stringify([...new Set(payload.scopes)].sort())
+            )
+              throw Error(
+                "Não foi possível confirmar o salvamento. Atualize a lista para conferir o estado gravado.",
+              );
+            Object.assign(c, persistida);
+            estado.textContent = c.ativo ? "MCP ativo" : "MCP desativado";
+            resultado.textContent =
+              "Configuração salva e confirmada. " +
+              (c.ativo
+                ? "MCP ativado para esta empresa."
+                : "MCP desativado para esta empresa.");
+            if (c.ativo && !scopes.length)
+              resultado.textContent +=
+                " Nenhum módulo foi autorizado; selecione os módulos para liberar consultas.";
+          } catch (e) {
+            resultado.className = "notice error";
+            resultado.setAttribute("role", "alert");
+            resultado.textContent =
+              e.message ||
+              "Não foi possível confirmar o salvamento. Atualize a lista e confira a configuração.";
+          } finally {
+            salvar.textContent = original;
+            for (const input of inputs) input.disabled = false;
+          }
+        },
+        true,
+      );
       card.append(
         el("label", "Limite por minuto da empresa"),
         limit,
-        btn(
-          "Salvar empresa",
-          async () => {
-            await api(
-              "/api/admin/connect/empresas/" + c.id,
-              {
-                ativo: active.checked,
-                scopes: read(),
-                limite: Number(limit.value),
-              },
-              "PATCH",
-            );
-            await admin();
-          },
-          true,
-        ),
+        salvar,
+        resultado,
       );
       root.append(card);
     }

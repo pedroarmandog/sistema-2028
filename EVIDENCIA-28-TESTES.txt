@@ -1,0 +1,54 @@
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 00:31:13 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ Admin salva, confirma no card, persiste após recarregar e libera somente a empresa selecionada (1036.901523ms)
+✔ Desativar pelo botão persiste e bloqueia autorização MCP já existente (802.115625ms)
+✔ Erro da API aparece junto do botão e nunca exibe sucesso (772.734772ms)
+✔ Enquanto salva indica progresso e bloqueia duplo clique; backend antigo é confirmado por leitura (814.231678ms)
+✔ Limite inválido é explicado no card antes de enviar PATCH (674.302466ms)
+✔ gravação concorrente divergente não recebe confirmação falsa de sucesso (719.82104ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 00:31:18 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ Admin global controla add-on; usuário ERP não consegue habilitar empresas nem obter dados globais (865.753837ms)
+✔ usuário legado sem permissão e administrador com restrições explícitas não ganham módulos extras (433.10053ms)
+✔ bootstrap é inerte no ERP e sem CONNECT_ORIGIN falha só no novo módulo; consentimento não pode ser enquadrado (30.403609ms)
+✔ projeções MySQL/TiDB usam limite de execução local e quoting seguro, sem SET na conexão compartilhada (99.444976ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 00:31:20 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ OAuth PKCE real por HTTP: três empresas e cliente MCP oficial consultam somente dados próprios (892.673515ms)
+✔ descoberta, PKCE inválido, redirect, audiência e replay de código são bloqueados (450.047146ms)
+✔ refresh rotaciona, reutilização revoga família e desconexão não afeta outra autorização (448.209593ms)
+✔ permissões atuais, empresa desativada, vínculo perdido e expiração são verificadas sem cache de autorização (424.749445ms)
+✔ IDOR nas conexões, escrita, SQL livre, campos secretos e origens estranhas são bloqueados (464.220168ms)
+✔ schema legado sem empresa falha fechado e migração preserva registros e é idempotente (402.358099ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 00:31:23 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ dados reais de pets, itens, vendas, financeiro, marketing, agenda e planos; comparações com o ERP (690.270998ms)
+✔ paginação não mistura empresas, busca usa valores escapados e limites são impostos (426.328936ms)
+✔ permissões reduzidas, revogação individual e manutenção retêm dados de negócio (409.946652ms)
+✔ as 30 projeções consultam definições reais do ERP, Planos, Portal, Fiscal e E-commerce por API do serviço (564.590081ms)
+✔ SDK ausente é reproduzido e devolve instrução precisa, mantendo o ERP disponível (108.732191ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ origem inválida é diferenciada da falta do SDK sem revelar o valor configurado (7.075484ms)
+Wed, 02 Dec 2026 00:31:25 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ bootstrap completo configurado responde status com ERP e autenticação reais de teste (624.950208ms)
+✔ HTML servido referencia o carregador de navegação publicado com MIME JavaScript e sem Dashboard relativo (10.494009ms)
+✔ diagnóstico verifica arquivos/SDK sem iniciar consultas nem divulgar valores de ambiente (1.507744ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Wed, 02 Dec 2026 00:31:26 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at clients-project/backend/connect/node_modules/router/index.js:356:13
+✔ Central real: cards, instruções sem conexão fictícia, teste e revogação por API (754.029496ms)
+✔ menu global é idempotente e fica depois de Configuração (11.694989ms)
+✔ erro 503 continua visível e encerra a indicação de verificação sem simular conexão (27.028278ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14840.082778
