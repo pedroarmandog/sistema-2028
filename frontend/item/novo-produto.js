@@ -1872,95 +1872,12 @@ function configurarDropdownCategoria() {
 // Dropdown Centro de Resultado
 // -------------------------
 async function fetchCentroResultados() {
-  try {
-    const resp = await ApiClient.getCentrosResultado();
-    if (!Array.isArray(resp)) return [];
-    return resp
-      .map((c) => ({
-        descricao: c.descricao || c.display || c.name || "",
-        unidade: c.unidade || c.unidadeNegocio || c.unidade_negocio || "",
-      }))
-      .filter((x) => x.descricao);
-  } catch (err) {
-    console.error("Erro ao buscar centros de resultado da API:", err);
-    return [];
-  }
+  return ApiClient.getCentrosResultado();
 }
-
-// Fonte única autenticada: não mesclar cadastros de outras sessões no localStorage.
-function fetchCentroResultadosMerged() {
-  return fetchCentroResultados();
-}
-
 function configurarDropdownCentroResultado() {
-  const input = document.getElementById("centroResultado");
-  if (!input) return;
-  let wrapper = input.closest(".input-with-icon") || input.parentElement;
-  if (!wrapper.classList.contains("select-wrapper")) {
-    const wrap = document.createElement("div");
-    wrap.className = "select-wrapper";
-    wrapper.replaceChild(wrap, input);
-    wrap.appendChild(input);
-    wrapper = wrap;
-  }
-  input.autocomplete = "off";
-  let dropdown = null,
-    cached = [],
-    request = 0;
-  function fechar() {
-    request++;
-    dropdown?.remove();
-    dropdown = null;
-  }
-  function renderizar(filtrar = false) {
-    dropdown?.remove();
-    dropdown = document.createElement("div");
-    dropdown.className = "select-dropdown";
-    const q = filtrar ? input.value.trim().toLocaleLowerCase("pt-BR") : "";
-    const items = cached.filter((it) =>
-      (it.descricao + " " + it.unidade).toLocaleLowerCase("pt-BR").includes(q),
-    );
-    for (const it of items) {
-      const el = document.createElement("div");
-      el.className = "select-item";
-      el.textContent = it.descricao + (it.unidade ? " — " + it.unidade : "");
-      el.onmousedown = (e) => e.preventDefault();
-      el.onclick = () => {
-        input.value = it.descricao;
-        fechar();
-        input.blur();
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-      };
-      dropdown.append(el);
-    }
-    if (!items.length) {
-      const el = document.createElement("div");
-      el.className = "select-item no-results";
-      el.textContent = "Nenhum centro disponível";
-      dropdown.append(el);
-    }
-    wrapper.append(dropdown);
-    dropdown.style.left = input.offsetLeft + "px";
-    dropdown.style.top = input.offsetTop + input.offsetHeight + 6 + "px";
-    dropdown.style.minWidth = input.offsetWidth + "px";
-  }
-  async function abrir() {
-    if (dropdown) return;
-    const id = ++request;
-    cached = await fetchCentroResultadosMerged();
-    if (id !== request) return;
-    renderizar();
-  }
-  input.addEventListener("focus", abrir);
-  input.addEventListener("click", abrir);
-  input.addEventListener("input", () => renderizar(true));
-  document.addEventListener("click", (e) => {
-    if (!wrapper.contains(e.target)) fechar();
-  });
-  window.addEventListener("focus", () => {
-    fechar();
-    cached = [];
-  });
+  return window.PetHubCentroResultado.iniciar(
+    document.getElementById("centroResultado"), fetchCentroResultados
+  );
 }
 
 // Registrar quick-new para agrupamento quando o formulário inicializar

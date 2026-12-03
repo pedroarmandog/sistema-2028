@@ -1,0 +1,28 @@
+✔ novo-produto: primeiro clique abre modal antes da resposta e sempre lista todas as opções sem apagar o valor atual (205.633049ms)
+✔ editar-produto: primeiro clique abre modal antes da resposta e sempre lista todas as opções sem apagar o valor atual (83.136571ms)
+✔ Busca encontra maiúsculas, acentos, cedilha e hífen; escolha grava só a descrição (102.45575ms)
+✔ Nova consulta a cada abertura reflete criação/alteração e elimina dados antigos da lista (109.396302ms)
+✔ Erro da API é visível, permite tentar novamente e não é convertido em lista vazia (36.847919ms)
+✔ Fechar durante carregamento ignora resposta atrasada e não reabre modal nem modifica valor (47.539614ms)
+✔ Teclado abre sem enviar formulário; lista vazia e nomes com HTML são tratados como texto (57.357627ms)
+✔ Seleção vazia mantém validação obrigatória e arquivos são carregados antes da inicialização das duas telas (40.962339ms)
+✔ grupos: paginação usa dados reais, escapa texto e não mantém contagem fictícia (193.448864ms)
+✔ centros: seleção recarrega a API ao reabrir, mantém descrição e não mistura unidade no campo (20.252509ms)
+✔ PWA gestor offline não reutiliza resposta privada armazenada por outra sessão (4.428185ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Thu, 03 Dec 2026 23:40:37 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ui-test-runtime/node_modules/router/index.js:356:13
+Thu, 03 Dec 2026 23:40:37 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ 3 empresas e JWTs reais: grupos não vazam, não transferem dono e contagem vem do banco (636.231455ms)
+✔ centros: fonte única da empresa, ativo, renomeação de vínculo e exclusão não destrutiva (461.003474ms)
+✔ IDOR: Acesso Total da empresa não acessa produto, cliente ou pet de outra empresa (433.32654ms)
+✔ autenticação: cookie de ID e JWT com vínculo falso não autenticam; login continua público (442.342081ms)
+✔ filtros, marcas e tags são privados e não aceitam usuário/dono enviado no corpo (413.785488ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4616.373748

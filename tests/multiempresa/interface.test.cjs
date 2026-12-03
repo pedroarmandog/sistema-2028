@@ -62,21 +62,24 @@ test("centros: seleção recarrega a API ao reabrir, mantém descrição e não 
       return [{ descricao: "Centro " + n, unidade: "Saúde" }];
     },
   };
+  w.HTMLDialogElement.prototype.showModal = function(){ this.open=true; };
+  w.HTMLDialogElement.prototype.close = function(){ this.open=false;this.dispatchEvent(new w.Event('close')); };
+  w.eval(read("frontend/components/centro-resultado-seletor.js"));
   const s = read("frontend/item/novo-produto.js"),
     a = s.indexOf("async function fetchCentroResultados()"),
     b = s.indexOf("// Registrar quick-new para agrupamento", a);
   w.eval(s.slice(a, b));
   w.configurarDropdownCentroResultado();
   const input = w.document.getElementById("centroResultado");
-  input.focus();
+  input.click();
   await new Promise((r) => setImmediate(r));
-  w.document.querySelector(".select-item").click();
+  w.document.querySelector(".pethub-centro-opcao").click();
   assert.equal(input.value, "Centro 1");
-  input.focus();
+  input.click();
   await new Promise((r) => setImmediate(r));
   assert.equal(n, 2);
   assert.match(
-    w.document.querySelector(".select-item").textContent,
+    w.document.querySelector(".pethub-centro-opcao").textContent,
     /Centro 2/,
   );
   dom.window.close();

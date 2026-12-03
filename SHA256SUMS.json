@@ -1,13 +1,13 @@
 {
-  "LEIA-PRIMEIRO-FOTOS-PRODUTOS-v7.md": "1a20b585a8c02095260ff2c3d5934dbc075a0ef6fa4ff30b354d2705199f7fa0",
-  "RELATORIO-FOTOS-PRODUTOS-v7.md": "a1fef403611b76866b6ebcf65f4b6328dd20d836c7187f74c7fcbfd507bdbb54",
-  "backend/routes/itemRoutes.js": "a13f6648ea366c8cbb9767a4943ffe2b7e7005ecbce824316e0a4a37ac4ea2e8",
-  "backend/scripts/preparar-imagens-produtos.js": "233e9adac50d5490c47e95f3af6fc6712968d9c12ea1b21121b39e18ba9a370c",
-  "backend/services/gravacaoItensCompativel.js": "6855b03e9140218e0248c0e75d3b9a4d18e5cf6ceff4d44521091ba9fcb64ce0",
-  "backend/services/produtoImagens.js": "93864e7a0269370f5da5383379c636488991d7c9d575178de4deb96a2bd80267",
-  "evidencias-testes/8-testes-especificos.txt": "478568175595aa159c6aebb55fb9054bbb8cd8736a791e89d4daeee0c69c30e9",
-  "evidencias-testes/pipeline-legado-11-de-13.txt": "cff480ad16b9ec77e24a15f9d1c4b896f5f363c57017312ae302076b4184b49e",
-  "evidencias-testes/regressoes-53-de-54.txt": "09f697c06d20cc0128203e2c738257db5fad14c44519c88035e555e1731b7e6b",
-  "evidencias-testes/reproducao-falhas-preexistentes.txt": "c762e15da9ee3ab4821da2dc0d0a535625bf4225e0f28dbf3cedbf9eea226ee2",
-  "tests/produto-foto-schema-legado.test.cjs": "33e3b979d105c5f82efde97deb89d1160b64a284b889ee8e5b1d49f33aa345c6"
+  "LEIA-PRIMEIRO-CENTRO-RESULTADO-v8.md": "6a00de48f0fea70501e3a4696611591ee5786a2bab623de2b05f506a3d20b56a",
+  "RELATORIO-CENTRO-RESULTADO-v8.md": "e0eb76424607508c86a04e11e536754823a0558a7fb46c30578b5de3f03b06c6",
+  "evidencias-testes/centros-v8-16-testes.txt": "5d4a333216f80b76023f384a59e07055b074af1785ac7f02ab112dc1112bf0f1",
+  "frontend/components/centro-resultado-seletor.css": "bb932f63980dfc9a0a5e98ab53865f4025fbafc1611d70543ec1c09ee282c248",
+  "frontend/components/centro-resultado-seletor.js": "50ce6c435463e997e9ad14a845764964629a7b4e63ef9eadf0c4ba6479012476",
+  "frontend/item/editar-produto.html": "9593e77d89770665ee32add51f58f85545917d954bf1ab6a51697ff07f8117d6",
+  "frontend/item/editar-produto.js": "6d981047031518604b5bc4598c05a5fdcce5771d6f1f81cd41d6a5d5a13908b4",
+  "frontend/item/novo-produto.html": "47e38025a9bfd88cf1427587dcf6302f562252665cd3e25b3fcbd093bb61e90f",
+  "frontend/item/novo-produto.js": "e7751bb1373ea97ce91ca03aeb16ff90811d2cf204f959ad78732c0791d12f73",
+  "tests/centro-resultado-modal.test.cjs": "cfbff4a499d07b598d0a6317c06535446d573a11ae57cfbadd7701d7133eebf2",
+  "tests/multiempresa/interface.test.cjs": "86a216082eef91c6b69248f6f63e179d24157518b9431e3f6b61301b40c3e5ec"
 }
