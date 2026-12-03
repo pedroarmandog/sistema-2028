@@ -1,0 +1,504 @@
+✔ JPG, PNG, WebP e AVIF: conteúdo real, três versões, redução e dimensões sem distorção (16773.536744ms)
+ℹ jpeg: entrada 689296 B; miniatura 3496 B; média 70712 B; ampliada 166886 B
+ℹ png: entrada 3246714 B; miniatura 3274 B; média 71956 B; ampliada 175094 B
+ℹ webp: entrada 732758 B; miniatura 3798 B; média 71020 B; ampliada 157230 B
+ℹ avif: entrada 535985 B; miniatura 3452 B; média 71810 B; ampliada 170774 B
+✔ EXIF é corrigido, arquivo inválido e excesso de tamanho rejeitados antes do armazenamento (35.968627ms)
+✔ persistência: nova instância lê arquivos registrados; empresa diferente não lê a foto (1149.497979ms)
+✔ falha do armazenamento preserva cadastro; imagem antiga e corrida de edição não são sobrescritas (2182.455331ms)
+✔ migração em lotes é retomável e reporta originais ausentes sem inventar fotos (1199.447305ms)
+✖ rota de produto: upload persistente, erro não é sucesso e leitura respeita empresa e cache privado (130.089342ms)
+✔ 7 flags ocultam links e grupos vazios, suportam injeção e reativação, mantendo Compras (111.767909ms)
+✔ integração HTML preserva código e é idempotente, inclui formulários e menus antigos (10.798432ms)
+✔ miniatura usa rota autenticada, imagens quebradas viram placeholder e lista com 2000 itens cria só 60 cards (32.480034ms)
+✖ revisão das páginas ERP: integração presente e todos os acessos identificados recebem a flag (1036.685297ms)
+✔ pipeline completo reaproveita MidiaArquivo e confirma objetos; nova instância encontra as variantes (169.21757ms)
+✔ imagem de alta resolução é reduzida e upload acima de 8 MB é rejeitado (1096.689796ms)
+✔ detalhes só confirma foto com referência persistida e preserva foto anterior se API falha (2.162361ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 11
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 24632.761698
+
+✖ failing tests:
+
+test at clients-project/tests/menus-imagens.test.js:265:1
+✖ rota de produto: upload persistente, erro não é sucesso e leitura respeita empresa e cache privado (130.089342ms)
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module 'dotenv'
+  Require stack:
+  - /workspace/scratch/981e88c58176/clients-project/backend/models/Cliente.js
+  - /workspace/scratch/981e88c58176/clients-project/backend/models/index.js
+  - /workspace/scratch/981e88c58176/clients-project/backend/controllers/acessosController.js
+  - /workspace/scratch/981e88c58176/clients-project/backend/middleware/authUser.js
+  - /workspace/scratch/981e88c58176/clients-project/backend/routes/importacaoRoutes.js
+  - /workspace/scratch/981e88c58176/clients-project/backend/routes/itemRoutes.js
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1341:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.require (node:internal/modules/cjs/loader:1674:12)
+      at require (node:internal/modules/helpers:157:16)
+      at Object.<anonymous> (/workspace/scratch/981e88c58176/clients-project/backend/models/Cliente.js:2:1)
+      at Module._compile (node:internal/modules/cjs/loader:1929:14) {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: [ '/workspace/scratch/981e88c58176/clients-project/backend/models/Cliente.js', '/workspace/scratch/981e88c58176/clients-project/backend/models/index.js', '/workspace/scratch/981e88c58176/clients-project/backend/controllers/acessosController.js', '/workspace/scratch/981e88c58176/clients-project/backend/middleware/authUser.js', '/workspace/scratch/981e88c58176/clients-project/backend/routes/importacaoRoutes.js', '/workspace/scratch/981e88c58176/clients-project/backend/routes/itemRoutes.js' ]
+  }
+
+test at clients-project/tests/menus-imagens.test.js:493:1
+✖ revisão das páginas ERP: integração presente e todos os acessos identificados recebem a flag (1036.685297ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /components\/feature-flags\.js/. Input:
+  
+  '<!doctype html>\n' +
+    '<html lang="pt-br">\n' +
+    '  <head>\n' +
+    '<script src="/tema-bootstrap.js"></script>\n' +
+    '<script src="/components/system-modal.js" data-system-modal="1"></script>\n' +
+    '<script src="/components/fetch-ratelimiter.js" data-fetch-ratelimiter="1"></script>\n' +
+    '    <meta charset="UTF-8" />\n' +
+    '    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n' +
+    '    <meta\n' +
+    '      http-equiv="Cache-Control"\n' +
+    '      content="no-cache, no-store, must-revalidate"\n' +
+    '    />\n' +
+    '    <meta http-equiv="Pragma" content="no-cache" />\n' +
+    '    <meta http-equiv="Expires" content="0" />\n' +
+    '    <title>PetHub</title>\n' +
+    '    <script src="/custom-colors.js"></script>\n' +
+    '    <link\n' +
+    '      rel="icon"\n' +
+    '      href="/fivecon/Design sem nome (17).png"\n' +
+    '      type="image/png"\n' +
+    '    />\n' +
+    '    <link rel="stylesheet" href="colors.css" />\n' +
+    '    <link rel="stylesheet" href="dashboard.css" />\n' +
+    '    <link\n' +
+    '      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"\n' +
+    '      rel="stylesheet"\n' +
+    '    />\n' +
+    '    <!-- Biblioteca para exportação Excel -->\n' +
+    '    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>\n' +
+    '\n' +
+    '    <style>\n' +
+    '      /* Estilos da Barra de Filtros */\n' +
+    '      .filter-bar {\n' +
+    '        background: #f8f9fa;\n' +
+    '        border-top: 1px solid #e9ecef;\n' +
+    '        max-height: 0;\n' +
+    '        overflow: hidden;\n' +
+    '        transition: max-height 0.3s ease-in-out;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-bar.expanded {\n' +
+    '        max-height: 500px;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-content {\n' +
+    '        padding: 20px;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-row {\n' +
+    '        display: flex;\n' +
+    '        gap: 20px;\n' +
+    '        margin-bottom: 15px;\n' +
+    '        align-items: end;\n' +
+    '        flex-wrap: wrap;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-group {\n' +
+    '        display: flex;\n' +
+    '        flex-direction: column;\n' +
+    '        min-width: 200px;\n' +
+    '        flex: 1;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-group label {\n' +
+    '        font-weight: 500;\n' +
+    '        margin-bottom: 5px;\n' +
+    '        color: #495057;\n' +
+    '        font-size: 14px;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-group input,\n' +
+    '      .filter-group select {\n' +
+    '        padding: 8px 12px;\n' +
+    '        border: 1px solid #ced4da;\n' +
+    '        border-radius: 4px;\n' +
+    '        font-size: 14px;\n' +
+    '        transition: border-color 0.2s;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-group input:focus,\n' +
+    '      .filter-group select:focus {\n' +
+    '        outline: none;\n' +
+    '        border-color: #007bff;\n' +
+    '        box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-group input[type="text"] {\n' +
+    '        min-width: 300px;\n' +
+    '      }\n' +
+    '\n' +
+    '      .advanced-filters {\n' +
+    '        max-height: 0;\n' +
+    '        overflow: hidden;\n' +
+    '        transition: max-height 0.3s ease-in-out;\n' +
+    '      }\n' +
+    '\n' +
+    '      .advanced-filters.expanded {\n' +
+    '        max-height: 400px;\n' +
+    '      }\n' +
+    '\n' +
+    '      /* Estilos para loading de grupos */\n' +
+    '      .loading-grupos {\n' +
+    '        display: flex;\n' +
+    '        align-items: center;\n' +
+    '        gap: 8px;\n' +
+    '        color: #666;\n' +
+    '        font-size: 0.9em;\n' +
+    '        padding: 8px 0;\n' +
+    '      }\n' +
+    '\n' +
+    '      /* Estilos para grupos dinâmicos */\n' +
+    '      .grupo-checkbox-item {\n' +
+    '        display: flex;\n' +
+    '        align-items: center;\n' +
+    '        gap: 8px;\n' +
+    '        margin-bottom: 8px;\n' +
+    '      }\n' +
+    '\n' +
+    '      .grupo-color-indicator {\n' +
+    '        width: 12px;\n' +
+    '        height: 12px;\n' +
+    '        border-radius: 50%;\n' +
+    '        border: 1px solid #ddd;\n' +
+    '      }\n' +
+    '\n' +
+    '      /* Estilos para tags de filtros */\n' +
+    '      .filter-tags {\n' +
+    '        display: flex;\n' +
+    '        flex-wrap: wrap;\n' +
+    '        gap: 8px;\n' +
+    '        margin: 10px 0;\n' +
+    '        padding: 10px;\n' +
+    '        background: #f8f9fa;\n' +
+    '        border-radius: 6px;\n' +
+    '        min-height: 20px;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-tag {\n' +
+    '        color: white !important;\n' +
+    '        padding: 4px 8px !important;\n' +
+    '        border-radius: 12px !important;\n' +
+    '        font-size: 12px !important;\n' +
+    '        margin: 2px !important;\n' +
+    '        display: inline-flex !important;\n' +
+    '        align-items: center;\n' +
+    '        gap: 5px;\n' +
+    '        transition: all 0.3s ease;\n' +
+    '        /* Remover background fixo para permitir cores inline */\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-tag button {\n' +
+    '        background: none !important;\n' +
+    '        border: none !important;\n' +
+    '        color: white !important;\n' +
+    '        cursor: pointer !important;\n' +
+    '        font-size: 14px !important;\n' +
+    '        font-weight: bold;\n' +
+    '        padding: 0 !important;\n' +
+    '        margin: 0 !important;\n' +
+    '        width: 16px;\n' +
+    '        height: 16px;\n' +
+    '        display: flex;\n' +
+    '        align-items: center;\n' +
+    '        justify-content: center;\n' +
+    '        border-radius: 50%;\n' +
+    '        transition: background 0.2s ease;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-tag button:hover {\n' +
+    '        background: rgba(255, 255, 255, 0.2) !important;\n' +
+    '      }\n' +
+    '\n' +
+    '      /* Estilos para checkbox items selecionados */\n' +
+    '      .checkbox-item.selected {\n' +
+    '        background-color: transparent !important;\n' +
+    '        border: none !important;\n' +
+    '        border-radius: 4px !important;\n' +
+    '        padding: 8px !important;\n' +
+    '      }\n' +
+    '\n' +
+    '      .checkbox-item.selected span {\n' +
+    '        color: #333 !important;\n' +
+    '        font-weight: normal;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-tag {\n' +
+    '        background: #007bff;\n' +
+    '        color: white;\n' +
+    '        padding: 6px 12px;\n' +
+    '        border-radius: 20px;\n' +
+    '        font-size: 12px;\n' +
+    '        display: flex;\n' +
+    '        align-items: center;\n' +
+    '        gap: 6px;\n' +
+    '        animation: slideInTag 0.3s ease;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-tag.quente {\n' +
+    '        background: #28a745;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-tag.frio {\n' +
+    '        background: #17a2b8;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-tag.morno {\n' +
+    '        background: #ffc107;\n' +
+    '        color: #212529;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-tag.inativo {\n' +
+    '        background: #5a9bd4;\n' +
+    '        color: white;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-tag-remove {\n' +
+    '        background: rgba(255, 255, 255, 0.3);\n' +
+    '        border: none;\n' +
+    '        color: inherit;\n' +
+    '        border-radius: 50%;\n' +
+    '        width: 16px;\n' +
+    '        height: 16px;\n' +
+    '        cursor: pointer;\n' +
+    '        display: flex;\n' +
+    '        align-items: center;\n' +
+    '        justify-content: center;\n' +
+    '        font-size: 10px;\n' +
+    '        transition: background-color 0.2s;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-tag-remove:hover {\n' +
+    '        background: rgba(255, 255, 255, 0.5);\n' +
+    '      }\n' +
+    '\n' +
+    '      @keyframes slideInTag {\n' +
+    '        from {\n' +
+    '          transform: translateX(-20px);\n' +
+    '          opacity: 0;\n' +
+    '        }\n' +
+    '        to {\n' +
+    '          transform: translateX(0);\n' +
+    '          opacity: 1;\n' +
+    '        }\n' +
+    '      }\n' +
+    '\n' +
+    '      /* Estilos para grupos de checkbox */\n' +
+    '      .checkbox-group {\n' +
+    '        display: flex;\n' +
+    '        flex-wrap: wrap;\n' +
+    '        gap: 12px;\n' +
+    '        margin-top: 5px;\n' +
+    '      }\n' +
+    '\n' +
+    '      .checkbox-item {\n' +
+    '        display: flex;\n' +
+    '        align-items: center;\n' +
+    '        gap: 6px;\n' +
+    '        cursor: pointer;\n' +
+    '        padding: 4px 8px;\n' +
+    '        border-radius: 4px;\n' +
+    '        transition: background-color 0.2s;\n' +
+    '        font-size: 14px;\n' +
+    '      }\n' +
+    '\n' +
+    '      .checkbox-item:hover {\n' +
+    '        background: #f8f9fa;\n' +
+    '      }\n' +
+    '\n' +
+    '      .checkbox-item input[type="checkbox"] {\n' +
+    '        width: 16px;\n' +
+    '        height: 16px;\n' +
+    '        accent-color: #007bff;\n' +
+    '        cursor: pointer;\n' +
+    '      }\n' +
+    '\n' +
+    '      .checkbox-item span {\n' +
+    '        user-select: none;\n' +
+    '      }\n' +
+    '\n' +
+    '      .btn-more-filters {\n' +
+    '        background: #6c757d;\n' +
+    '        color: white;\n' +
+    '        border: none;\n' +
+    '        padding: 8px 16px;\n' +
+    '        border-radius: 4px;\n' +
+    '        cursor: pointer;\n' +
+    '        font-size: 14px;\n' +
+    '        display: flex;\n' +
+    '        align-items: center;\n' +
+    '        gap: 8px;\n' +
+    '        transition: background-color 0.2s;\n' +
+    '      }\n' +
+    '\n' +
+    '      .btn-more-filters:hover {\n' +
+    '        background: #5a6268;\n' +
+    '      }\n' +
+    '\n' +
+    '      .btn-more-filters i {\n' +
+    '        transition: transform 0.3s;\n' +
+    '      }\n' +
+    '\n' +
+    '      .btn-more-filters.expanded i {\n' +
+    '        transform: rotate(180deg);\n' +
+    '      }\n' +
+    '\n' +
+    '      .date-range {\n' +
+    '        display: flex;\n' +
+    '        align-items: center;\n' +
+    '        gap: 10px;\n' +
+    '      }\n' +
+    '\n' +
+    '      .date-range span {\n' +
+    '        color: #6c757d;\n' +
+    '        font-size: 14px;\n' +
+    '      }\n' +
+    '\n' +
+    '      .filter-actions {\n' +
+    '        display: flex;\n' +
+    '        gap: 10px;\n' +
+    '        margin-top: 15px;\n' +
+    '        padding-top: 15px;\n' +
+    '        border-top: 1px solid #e9ecef;\n' +
+    '      }\n' +
+    '\n' +
+    '      .btn-primary {\n' +
+    '        background: #007bff;\n' +
+    '        color: white;\n' +
+    '        border: none;\n' +
+    '        padding: 8px 16px;\n' +
+    '        border-radius: 4px;\n' +
+    '        cursor: pointer;\n' +
+    '        display: flex;\n' +
+    '        align-items: center;\n' +
+    '        gap: 8px;\n' +
+    '        font-size: 14px;\n' +
+    '        transition: background-color 0.2s;\n' +
+    '      }\n' +
+    '\n' +
+    '      .btn-primary:hover {\n' +
+    '        background: #0056b3;\n' +
+    '      }\n' +
+    '\n' +
+    '      .btn-secondary {\n' +
+    '        background: #6c757d;\n' +
+    '        color: white;\n' +
+    '        border: none;\n' +
+    '        padding: 8px 16px;\n' +
+    '        border-radius: 4px;\n' +
+    '        cursor: pointer;\n' +
+    '        font-size: 14px;\n' +
+    '        transition: background-color 0.2s;\n' +
+    '      }\n' +
+    '\n' +
+    '      .btn-secondary:hover {\n' +
+    '        background: #5a6268;\n' +
+    '      }\n' +
+    '\n' +
+    '      /* Animação do botão de filtro */\n' +
+    '      .btn-icon.active {\n' +
+    '        background: #007bff;\n' +
+    '        color: white;\n' +
+    '      }\n' +
+    '\n' +
+    '      @media (max-width: 768px) {\n' +
+    '        .filter-row {\n' +
+    '          flex-direction: column;\n' +
+    '          align-items: stretch;\n' +
+    '        }\n' +
+    '\n' +
+    '        .filter-group {\n' +
+    '          min-width: auto;\n' +
+    '        }\n' +
+    '\n' +
+    '        .filter-group input[type="text"] {\n' +
+    '          min-width: auto;\n' +
+    '        }\n' +
+    '      }\n' +
+    '\n' +
+    '      /* Estilos da Paginação */\n' +
+    '      .pagination-container {\n' +
+    '        display: flex;\n' +
+    '        justify-content: space-between;\n' +
+    '        align-items: center;\n' +
+    '        padding: 15px 20px;\n' +
+    '        background: #f8f9fa;\n' +
+    '        border-top: 1px solid #e9ecef;\n' +
+    '        margin-top: auto;\n' +
+    '      }\n' +
+    '\n' +
+    '      .pagination-info {\n' +
+    '        display: flex;\n' +
+    '        align-items: center;\n' +
+    '        gap: 10px;\n' +
+    '        font-size: 14px;\n' +
+    '        color: #6c757d;\n' +
+    '      }\n' +
+    '\n' +
+    '      .pagination-info select {\n' +
+    '        padding: 5px 8px;\n' +
+    '        border: 1px solid #ced4da;\n' +
+    '        border-radius: 4px;\n' +
+    '        background: white;\n' +
+    '        font-size: 14px;\n' +
+    '        color: #495057;\n' +
+    '        cursor: pointer;\n' +
+    '      }\n' +
+    '\n' +
+    '      .pagination-info select:focus {\n' +
+    '        outline: none;\n' +
+    '        border-color: #007bff;\n' +
+    '        box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);\n' +
+    '      }\n' +
+    '\n' +
+    '      .pagination-controls {\n' +
+    '        display: flex;\n' +
+    '        align-items: center;\n' +
+    '        gap: 15px;\n' +
+    '      }\n' +
+    '\n' +
+    '      .pagination-controls button {\n' +
+    '        background: #ffffff;\n' +
+    '        border: 1px solid #dee2e6;\n' +
+    '        border-radius: 4px;\n' +
+    '        padding: 8px 12px;\n' +
+    '        cursor: pointer;\n' +
+    '        color: #6c757d;\n' +
+    '        transition: all 0.2s ease;\n' +
+    '        display: flex;\n' +
+    '        align-items: center;\n' +
+    '        justify-content: center;\n' +
+    '        min-width: 40px;\n' +
+    '        height: 36px;\n' +
+    '  '... 66035 more characters
+  
+      at TestContext.<anonymous> (/workspace/scratch/981e88c58176/clients-project/tests/menus-imagens.test.js:517:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '<!doctype html>\n<html lang="pt-br">\n  <head>\n<script src="/tema-bootstrap.js"></script>\n<script src="/components/system-modal.js" data-system-modal="1"></script>\n<script src="/components/fetch-ratelimiter.js" data-fetch-ratelimiter="1"></script>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n    <meta\n      http-equiv="Cache-Control"\n      content="no-cache, no-store, must-revalidate"\n    />\n    <meta http-equiv="Pragma" content="no-cache" />\n    <meta http-equiv="Expires" content="0" />\n    <title>PetHub</title>\n    <script src="/custom-colors.js"></script>\n    <link\n      rel="icon"\n      href="/fivecon/Design sem nome (17).png"\n      type="image/png"\n    />\n    <link rel="stylesheet" href="colors.css" />\n    <link rel="stylesheet" href="dashboard.css" />\n    <link\n      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"\n      rel="stylesheet"\n    />\n    <!-- Biblioteca para exportação Excel -->\n    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>\n\n    <style>\n      /* Estilos da Barra de Filtros */\n      .filter-bar {\n        background: #f8f9fa;\n        border-top: 1px solid #e9ecef;\n        max-height: 0;\n        overflow: hidden;\n        transition: max-height 0.3s ease-in-out;\n      }\n\n      .filter-bar.expanded {\n        max-height: 500px;\n      }\n\n      .filter-content {\n        padding: 20px;\n      }\n\n      .filter-row {\n        display: flex;\n        gap: 20px;\n        margin-bottom: 15px;\n        align-items: end;\n        flex-wrap: wrap;\n      }\n\n      .filter-group {\n        display: flex;\n        flex-direction: column;\n        min-width: 200px;\n        flex: 1;\n      }\n\n      .filter-group label {\n        font-weight: 500;\n        margin-bottom: 5px;\n        color: #495057;\n        font-size: 14px;\n      }\n\n      .filter-group input,\n      .filter-group select {\n        padding: 8px 12px;\n        border: 1px solid #ced4da;\n        border-radius: 4px;\n        font-size: 14px;\n        transition: border-color 0.2s;\n      }\n\n      .filter-group input:focus,\n      .filter-group select:focus {\n        outline: none;\n        border-color: #007bff;\n        box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);\n      }\n\n      .filter-group input[type="text"] {\n        min-width: 300px;\n      }\n\n      .advanced-filters {\n        max-height: 0;\n        overflow: hidden;\n        transition: max-height 0.3s ease-in-out;\n      }\n\n      .advanced-filters.expanded {\n        max-height: 400px;\n      }\n\n      /* Estilos para loading de grupos */\n      .loading-grupos {\n        display: flex;\n        align-items: center;\n        gap: 8px;\n        color: #666;\n        font-size: 0.9em;\n        padding: 8px 0;\n      }\n\n      /* Estilos para grupos dinâmicos */\n      .grupo-checkbox-item {\n        display: flex;\n        align-items: center;\n        gap: 8px;\n        margin-bottom: 8px;\n      }\n\n      .grupo-color-indicator {\n        width: 12px;\n        height: 12px;\n        border-radius: 50%;\n        border: 1px solid #ddd;\n      }\n\n      /* Estilos para tags de filtros */\n      .filter-tags {\n        display: flex;\n        flex-wrap: wrap;\n        gap: 8px;\n        margin: 10px 0;\n        padding: 10px;\n        background: #f8f9fa;\n        border-radius: 6px;\n        min-height: 20px;\n      }\n\n      .filter-tag {\n        color: white !important;\n        padding: 4px 8px !important;\n        border-radius: 12px !important;\n        font-size: 12px !important;\n        margin: 2px !important;\n        display: inline-flex !important;\n        align-items: center;\n        gap: 5px;\n        transition: all 0.3s ease;\n        /* Remover background fixo para permitir cores inline */\n      }\n\n      .filter-tag button {\n        background: none !important;\n        border: none !important;\n        color: white !important;\n        cursor: pointer !important;\n        font-size: 14px !important;\n        font-weight: bold;\n        padding: 0 !important;\n        margin: 0 !important;\n        width: 16px;\n        height: 16px;\n        display: flex;\n        align-items: center;\n        justify-content: center;\n        border-radius: 50%;\n        transition: background 0.2s ease;\n      }\n\n      .filter-tag button:hover {\n        background: rgba(255, 255, 255, 0.2) !important;\n      }\n\n      /* Estilos para checkbox items selecionados */\n      .checkbox-item.selected {\n        background-color: transparent !important;\n        border: none !important;\n        border-radius: 4px !important;\n        padding: 8px !important;\n      }\n\n      .checkbox-item.selected span {\n        color: #333 !important;\n        font-weight: normal;\n      }\n\n      .filter-tag {\n        background: #007bff;\n        color: white;\n        padding: 6px 12px;\n        border-radius: 20px;\n        font-size: 12px;\n        display: flex;\n        align-items: center;\n        gap: 6px;\n        animation: slideInTag 0.3s ease;\n      }\n\n      .filter-tag.quente {\n        background: #28a745;\n      }\n\n      .filter-tag.frio {\n        background: #17a2b8;\n      }\n\n      .filter-tag.morno {\n        background: #ffc107;\n        color: #212529;\n      }\n\n      .filter-tag.inativo {\n        background: #5a9bd4;\n        color: white;\n      }\n\n      .filter-tag-remove {\n        background: rgba(255, 255, 255, 0.3);\n        border: none;\n        color: inherit;\n        border-radius: 50%;\n        width: 16px;\n        height: 16px;\n        cursor: pointer;\n        display: flex;\n        align-items: center;\n        justify-content: center;\n        font-size: 10px;\n        transition: background-color 0.2s;\n      }\n\n      .filter-tag-remove:hover {\n        background: rgba(255, 255, 255, 0.5);\n      }\n\n      @keyframes slideInTag {\n        from {\n          transform: translateX(-20px);\n          opacity: 0;\n        }\n        to {\n          transform: translateX(0);\n          opacity: 1;\n        }\n      }\n\n      /* Estilos para grupos de checkbox */\n      .checkbox-group {\n        display: flex;\n        flex-wrap: wrap;\n        gap: 12px;\n        margin-top: 5px;\n      }\n\n      .checkbox-item {\n        display: flex;\n        align-items: center;\n        gap: 6px;\n        cursor: pointer;\n        padding: 4px 8px;\n        border-radius: 4px;\n        transition: background-color 0.2s;\n        font-size: 14px;\n      }\n\n      .checkbox-item:hover {\n        background: #f8f9fa;\n      }\n\n      .checkbox-item input[type="checkbox"] {\n        width: 16px;\n        height: 16px;\n        accent-color: #007bff;\n        cursor: pointer;\n      }\n\n      .checkbox-item span {\n        user-select: none;\n      }\n\n      .btn-more-filters {\n        background: #6c757d;\n        color: white;\n        border: none;\n        padding: 8px 16px;\n        border-radius: 4px;\n        cursor: pointer;\n        font-size: 14px;\n        display: flex;\n        align-items: center;\n        gap: 8px;\n        transition: background-color 0.2s;\n      }\n\n      .btn-more-filters:hover {\n        background: #5a6268;\n      }\n\n      .btn-more-filters i {\n        transition: transform 0.3s;\n      }\n\n      .btn-more-filters.expanded i {\n        transform: rotate(180deg);\n      }\n\n      .date-range {\n        display: flex;\n        align-items: center;\n        gap: 10px;\n      }\n\n      .date-range span {\n        color: #6c757d;\n        font-size: 14px;\n      }\n\n      .filter-actions {\n        display: flex;\n        gap: 10px;\n        margin-top: 15px;\n        padding-top: 15px;\n        border-top: 1px solid #e9ecef;\n      }\n\n      .btn-primary {\n        background: #007bff;\n        color: white;\n        border: none;\n        padding: 8px 16px;\n        border-radius: 4px;\n        cursor: pointer;\n        display: flex;\n        align-items: center;\n        gap: 8px;\n        font-size: 14px;\n        transition: background-color 0.2s;\n      }\n\n      .btn-primary:hover {\n        background: #0056b3;\n      }\n\n      .btn-secondary {\n        background: #6c757d;\n        color: white;\n        border: none;\n        padding: 8px 16px;\n        border-radius: 4px;\n        cursor: pointer;\n        font-size: 14px;\n        transition: background-color 0.2s;\n      }\n\n      .btn-secondary:hover {\n        background: #5a6268;\n      }\n\n      /* Animação do botão de filtro */\n      .btn-icon.active {\n        background: #007bff;\n        color: white;\n      }\n\n      @media (max-width: 768px) {\n        .filter-row {\n          flex-direction: column;\n          align-items: stretch;\n        }\n\n        .filter-group {\n          min-width: auto;\n        }\n\n        .filter-group input[type="text"] {\n          min-width: auto;\n        }\n      }\n\n      /* Estilos da Paginação */\n      .pagination-container {\n        display: flex;\n        justify-content: space-between;\n        align-items: center;\n        padding: 15px 20px;\n        background: #f8f9fa;\n        border-top: 1px solid #e9ecef;\n        margin-top: auto;\n      }\n\n      .pagination-info {\n        display: flex;\n        align-items: center;\n        gap: 10px;\n        font-size: 14px;\n        color: #6c757d;\n      }\n\n      .pagination-info select {\n        padding: 5px 8px;\n        border: 1px solid #ced4da;\n        border-radius: 4px;\n        background: white;\n        font-size: 14px;\n        color: #495057;\n        cursor: pointer;\n      }\n\n      .pagination-info select:focus {\n        outline: none;\n        border-color: #007bff;\n        box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);\n      }\n\n      .pagination-controls {\n        display: flex;\n        align-items: center;\n        gap: 15px;\n      }\n\n      .pagination-controls button {\n        background: #ffffff;\n        border: 1px solid #dee2e6;\n        border-radius: 4px;\n        padding: 8px 12px;\n        cursor: pointer;\n        color: #6c757d;\n        transition: all 0.2s ease;\n        display: flex;\n        align-items: center;\n        justify-content: center;\n        min-width: 40px;\n        height: 36px;\n  '... 66035 more characters,
+    expected: /components\/feature-flags\.js/,
+    operator: 'match',
+    diff: 'simple'
+  }

@@ -1,5 +1,6 @@
 const Q = require("../../frontend/components/quantidades");
 const { consultarItens } = require("../services/consultaItensCompativel");
+const { camposGravacao } = require("../services/gravacaoItensCompativel");
 const express = require("express");
 const router = express.Router();
 // Importação precisa ser registrada antes das rotas de itens por ID.
@@ -439,7 +440,7 @@ router.post("/", async (req, res) => {
       const where = { nome };
       if (payload.agrupamento) where.agrupamento = payload.agrupamento;
       if (payload.empresa_id) where.empresa_id = payload.empresa_id;
-      const exists = await Produto.findOne({ where });
+      const exists = await consultarItens(Produto, "findOne", { where });
       if (exists) {
         try {
           console.log(
@@ -531,13 +532,15 @@ router.post("/", async (req, res) => {
           .instancia()
           .preparar(req.user.empresaId, payload.imagem),
       );
-    const novo = await Produto.create(payload);
+    const novo = await Produto.create(await camposGravacao(Produto, payload));
     try {
       console.log("🔔 [DEBUG] Produto criado (DB) id=", String(novo.id));
     } catch (e) {}
     // Recarregar o registro criado diretamente do banco para garantir que todos os campos do modelo sejam retornados
     try {
-      const saved = await Produto.findByPk(novo.id);
+      const saved = await consultarItens(Produto, "findOne", {
+        where: { id: novo.id, empresa_id: req.user.empresaId },
+      });
       if (saved) return res.status(201).json(saved);
     } catch (e) {
       console.warn(
@@ -692,6 +695,7 @@ router.put("/:id", async (req, res) => {
           data.centroResultado,
           produto.centroResultado,
         );
+    const gravacao = await camposGravacao(Produto, data);
     await Produto.sequelize.transaction(async (transaction) => {
       await Produto.findOne({
         where: { id: produto.id, empresa_id: req.user.empresaId },
@@ -699,14 +703,14 @@ router.put("/:id", async (req, res) => {
         transaction,
         lock: transaction.LOCK.UPDATE,
       });
-      await produto.update(data, { transaction });
+      await produto.update(gravacao, { transaction });
     });
     try {
       const plain = produto.get
         ? produto.get({ plain: true })
         : Object.assign({}, produto);
-      Object.keys(data || {}).forEach(function (k) {
-        if (typeof data[k] !== "undefined") plain[k] = data[k];
+      Object.keys(gravacao || {}).forEach(function (k) {
+        if (typeof gravacao[k] !== "undefined") plain[k] = gravacao[k];
       });
       return res.json(plain);
     } catch (e) {
@@ -844,7 +848,9 @@ router.post("/import", async (req, res) => {
         const id = p.id
           ? String(p.id)
           : String(Date.now()) + Math.floor(Math.random() * 1000);
-        const existente = await Produto.findByPk(id);
+        const existente = await consultarItens(Produto, "findOne", {
+          where: { id },
+        });
         if (
           existente &&
           Number(existente.empresa_id) !== Number(req.user.empresaId)
@@ -862,7 +868,9 @@ router.post("/import", async (req, res) => {
               .instancia()
               .preparar(req.user.empresaId, dados.imagem),
           );
-        const [registro, created] = await Produto.upsert(dados);
+        const [registro, created] = await Produto.upsert(
+          await camposGravacao(Produto, dados),
+        );
         results.push({ id, created: !!created });
       } catch (err) {
         console.warn("Falha ao importar item:", p && p.id, err && err.message);

@@ -1,10 +1,13 @@
 {
-  "LEIA-PRIMEIRO-MENUS-CONNECT-v6.md": "d96b55a268fdb356571af88a738da3237fc38c3e81ce8300e92f5065257eca0a",
-  "RELATORIO-MENUS-CONNECT-v6.md": "05ead77f0a6e5c2d7e9edb602caefcee157e11ce46712a09cbdf929e65958d19",
-  "evidencias-testes/connect-v6-39-testes.txt": "967942cc61e44420de1534c10e35411b6e4b6fee2084cc040446afc9f2bbbfea",
-  "frontend/dashboard.js": "3c5b289e90d6eb4c5c72a161b312b465fa9771dec99f61bd6f2713f7434b7887",
-  "frontend/integracoes/estilos.css": "2bdcd50aa00dc26f1477dfc33e0ee6641fdb86818945937c4d27c2d4b7d17031",
-  "frontend/integracoes/index.html": "2b8af52146a4f951ee74e661cb942b0826dbf6c5840cbf22e6acf5f995f1da59",
-  "tests/connect/inicializacao-regressao.test.cjs": "f49b910e5e54fd1165bf7b0dc8ba950664e37f44c3e8b9684017b13eea010a62",
-  "tests/connect/menus.test.cjs": "f103e65cacac5e2b63c6bc55a8441806c0cfd7021bdefafbfe804399f032ac27"
+  "LEIA-PRIMEIRO-FOTOS-PRODUTOS-v7.md": "1a20b585a8c02095260ff2c3d5934dbc075a0ef6fa4ff30b354d2705199f7fa0",
+  "RELATORIO-FOTOS-PRODUTOS-v7.md": "a1fef403611b76866b6ebcf65f4b6328dd20d836c7187f74c7fcbfd507bdbb54",
+  "backend/routes/itemRoutes.js": "a13f6648ea366c8cbb9767a4943ffe2b7e7005ecbce824316e0a4a37ac4ea2e8",
+  "backend/scripts/preparar-imagens-produtos.js": "233e9adac50d5490c47e95f3af6fc6712968d9c12ea1b21121b39e18ba9a370c",
+  "backend/services/gravacaoItensCompativel.js": "6855b03e9140218e0248c0e75d3b9a4d18e5cf6ceff4d44521091ba9fcb64ce0",
+  "backend/services/produtoImagens.js": "93864e7a0269370f5da5383379c636488991d7c9d575178de4deb96a2bd80267",
+  "evidencias-testes/8-testes-especificos.txt": "478568175595aa159c6aebb55fb9054bbb8cd8736a791e89d4daeee0c69c30e9",
+  "evidencias-testes/pipeline-legado-11-de-13.txt": "cff480ad16b9ec77e24a15f9d1c4b896f5f363c57017312ae302076b4184b49e",
+  "evidencias-testes/regressoes-53-de-54.txt": "09f697c06d20cc0128203e2c738257db5fad14c44519c88035e555e1731b7e6b",
+  "evidencias-testes/reproducao-falhas-preexistentes.txt": "c762e15da9ee3ab4821da2dc0d0a535625bf4225e0f28dbf3cedbf9eea226ee2",
+  "tests/produto-foto-schema-legado.test.cjs": "33e3b979d105c5f82efde97deb89d1160b64a284b889ee8e5b1d49f33aa345c6"
 }

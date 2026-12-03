@@ -1,0 +1,20 @@
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Thu, 03 Dec 2026 23:26:28 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ui-test-runtime/node_modules/router/index.js:356:13
+Thu, 03 Dec 2026 23:26:28 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ PUT e POST com imagem funcionam sem imagemVersoes; leitura e miniatura permanecem após nova instância (894.175834ms)
+✔ Três empresas: imagem de produto estrangeiro não pode ser modificada ou lida, e arquivos não são misturados (634.999127ms)
+✔ Preparação adiciona somente a coluna opcional, é idempotente e passa a persistir variantes sem reiniciar (541.911939ms)
+✔ Falha do armazenamento preserva a imagem anterior e nunca é tratada como salvamento bem-sucedido (472.267324ms)
+✔ Importação com foto no schema legado e remoção explícita da foto respeitam o cadastro (443.313815ms)
+✔ Compatibilidade não esconde falhas de schema em outras colunas e não ignora indisponibilidade do banco (0.413885ms)
+✔ Schema preparado mantém variantes, custo zero, preço e estoque na edição de foto (467.946563ms)
+✔ Preparação recusa ausência do identificador da empresa sem alterar estrutura ou atribuir proprietários (0.371139ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3800.268899

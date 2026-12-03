@@ -1,0 +1,112 @@
+✔ busca SQL não depende de collation e mantém produtos zerados da empresa (38.220147ms)
+✔ autocomplete mostra todos os resultados e preserva estoque zero em entradas (584.996093ms)
+✔ autocomplete mostra todos os resultados e preserva estoque zero em saidas (471.073547ms)
+✔ entrada permite produto zerado; saída bloqueia zerado e quantidade acumulada acima do saldo (1579.334428ms)
+✔ saída revalida estoque antes da finalização de um rascunho (474.356262ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ Preço por KG: 0.1 → 1.99 (1.269765ms)
+✔ Preço por KG: 0.25 → 4.98 (0.205781ms)
+✔ Preço por KG: 0.5 → 9.95 (0.115464ms)
+✔ Preço por KG: 1 → 19.9 (0.151098ms)
+✔ Preço por KG: 1.5 → 29.85 (0.094583ms)
+✔ Preço por KG: 2 → 39.8 (0.110376ms)
+✔ Preço por KG: 2.75 → 54.73 (0.078328ms)
+✔ Quantidade: vírgula, ponto, três casas e unidade cadastral (11.446899ms)
+✔ Embalagem: 3 sacos × 15 kg e custo por kg (1.023203ms)
+✔ Venda, persistência, edição, cancelamento e serviço sem estoque (100.641288ms)
+✔ Rascunho não baixa; finalizar e pagar novamente não duplicam a baixa (29.843009ms)
+✔ Estoque insuficiente reverte documento e histórico; isolamento por empresa (20.917626ms)
+✔ Concorrência: duas vendas disputando o mesmo saldo não deixam estoque negativo (24.711879ms)
+✔ Histórico conserva peso; produto UN conserva fluxo e quantidade inteira (34.230859ms)
+✔ Entrada por embalagem, repetição, custo KG e estorno atômico (93.687213ms)
+[Movimentação estoque] Movimentação não encontrada.
+[Movimentação estoque] Movimentação não encontrada.
+[Movimentação estoque] Estoque insuficiente para Ração.
+[Movimentação estoque] Somente produtos físicos movimentam estoque.
+✔ Saída fracionada, reversão, validação e isolamento HTTP (46.639057ms)
+✔ Importação Excel real: 18 linhas, preços idênticos, sem inventar custo ou estoque (192.819904ms)
+Precisão preservada: itens.estoqueAtual → DECIMAL(15,3)
+Precisão preservada: itens.estoqueMinimo → DECIMAL(15,3)
+Precisão preservada: itens.estoqueIdeal → DECIMAL(15,3)
+Precisão preservada: historico_estoque.estoque_anterior → DECIMAL(15,3)
+Precisão preservada: historico_estoque.quantidade → DECIMAL(15,3)
+Precisão preservada: historico_estoque.novo_estoque → DECIMAL(15,3)
+Controle transacional: vendas.estoqueProcessado
+Controle transacional: entradas_mercadoria.estoqueProcessado
+Controle transacional: saidas_mercadoria.estoqueProcessado
+Preparação granel concluída. Registros anteriores não foram remarcados nem tiveram saldo recalculado.
+Preparação granel concluída. Registros anteriores não foram remarcados nem tiveram saldo recalculado.
+✔ CSV KG e UN com estoque fracionado e custo ausente aceito (38.171194ms)
+✔ PDF real e orçamento preservam unidade e centavos no peso de 0,250 kg (153.562908ms)
+✔ Migração: colunas DECIMAL e controle de execução aditivo, sem apagar registros (2.725041ms)
+✔ Exportação CSV canônica volta pelo leitor e importador; custo e estoque não viram zero (258.561433ms)
+✔ PDF de venda e orçamento gerados contêm 0,250 KG, preço por KG e total R$ 4,98 (73.138654ms)
+✔ Migração recusa valor fora da faixa em vez de truncar; modelos mantêm DECIMAL (0.752615ms)
+✔ Relatório financeiro: KG, centavos por linha, custo histórico e margem ausente quando custo é desconhecido (32.656573ms)
+Thu, 03 Dec 2026 23:25:38 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ Rota de ajuste e histórico: fração, atomicidade e empresa proprietária (47.22456ms)
+✔ Validação monetária identifica a coluna e o conteúdo quando o mapeamento está errado (27.439284ms)
+✔ Importação só com nome cria registro sem preço/custo/estoque e não bloqueia por colunas inexistentes (26.591344ms)
+✔ Atualização via importação preserva custo, venda, estoque, unidade e centro que não vieram na planilha (30.367691ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ restauração registra importação antes dos IDs e é idempotente sem alterar os outros handlers (1.531392ms)
+Thu, 03 Dec 2026 23:25:39 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Thu, 03 Dec 2026 23:25:39 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ banco sem imagemVersoes: abre campos/modelo, analisa XLSX, confirma e isola empresas (659.409194ms)
+✔ frontend apresenta diagnóstico do 404 HTML em vez de Unexpected token (102.251193ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ listagem padrão não consulta pacote opcional de códigos comerciais (2.600687ms)
+✔ busca básica funciona com módulo ausente, API antiga ou tabelas auxiliares indisponíveis (2.700298ms)
+✔ código comercial instalado continua ampliando a busca (1.296407ms)
+Thu, 03 Dec 2026 23:25:40 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Thu, 03 Dec 2026 23:25:40 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ API com três JWTs mantém produtos não publicados no E-commerce e não mistura empresas (493.783238ms)
+✔ paginação carrega todos os 1005 itens da empresa sem pular nomes repetidos (560.810292ms)
+✔ E-commerce instalado e publicado não restringe catálogo do ERP aos itens publicados (457.490375ms)
+✔ card criado fora do DOM com position "" limita placeholder à foto (83.094796ms)
+✔ card criado fora do DOM com position "static" limita placeholder à foto (16.813539ms)
+✔ oito produtos continuam no grid quando todas as miniaturas respondem com erro (2088.055429ms)
+✔ foto carregada esconde apenas placeholder; posição explícita de outros componentes é preservada (17.770763ms)
+✖ CSS e HTML garantem contenção desde o primeiro card e atualizam versão dos recursos (9.849141ms)
+✔ instalador atualiza somente recursos e contenção, preserva HTML atual e é idempotente (2.823813ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Thu, 03 Dec 2026 23:25:44 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Thu, 03 Dec 2026 23:25:44 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ PUT e POST com imagem funcionam sem imagemVersoes; leitura e miniatura permanecem após nova instância (699.257789ms)
+✔ Três empresas: imagem de produto estrangeiro não pode ser modificada ou lida, e arquivos não são misturados (567.317572ms)
+✔ Preparação adiciona somente a coluna opcional, é idempotente e passa a persistir variantes sem reiniciar (483.652782ms)
+✔ Falha do armazenamento preserva a imagem anterior e nunca é tratada como salvamento bem-sucedido (480.74458ms)
+✔ Importação com foto no schema legado e remoção explícita da foto respeitam o cadastro (505.329962ms)
+✔ Compatibilidade não esconde falhas de schema em outras colunas e não ignora indisponibilidade do banco (0.518162ms)
+ℹ tests 54
+ℹ suites 0
+ℹ pass 53
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13516.220215
+
+✖ failing tests:
+
+test at tests/itens-miniatura-visibilidade.test.js:41:1
+✖ CSS e HTML garantem contenção desde o primeiro card e atualizam versão dos recursos (9.849141ms)
+  AssertionError [ERR_ASSERTION]: produto-imagens.js
+      at TestContext.<anonymous> (/workspace/scratch/981e88c58176/clients-project/tests/itens-miniatura-visibilidade.test.js:45:83)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

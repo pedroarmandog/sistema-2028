@@ -1,6 +1,7 @@
 "use strict";
-const {consultarItens,SEM_VARIANTES}=require("./consultaItensCompativel");
+const { consultarItens, SEM_VARIANTES } = require("./consultaItensCompativel");
 const crypto = require("node:crypto");
+const { camposGravacao } = require("./gravacaoItensCompativel");
 const falha = (message, status = 400) =>
   Object.assign(new Error(message), { status });
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
@@ -164,9 +165,18 @@ function criarServico({
     if (ref === null || ref === "")
       return { imagem: null, imagemVersoes: null };
     if (typeof ref !== "string") throw falha("Referência de imagem inválida.");
-    if (!ref.startsWith('data:')) {
-      const existente=await Produto.findOne({where:{empresa_id:emp,imagem:ref}}),v=lerJson(existente?.imagemVersoes);
-      if(v?.versao===1&&v.origem===ref){try{for(const k of ['miniatura','media','ampliada'])await midias.ler(emp,v[k]);return {imagem:ref,imagemVersoes:v};}catch(_){}}
+    if (!ref.startsWith("data:")) {
+      const existente = await consultarItens(Produto, "findOne", {
+          where: { empresa_id: emp, imagem: ref },
+        }),
+        v = lerJson(existente?.imagemVersoes);
+      if (v?.versao === 1 && v.origem === ref) {
+        try {
+          for (const k of ["miniatura", "media", "ampliada"])
+            await midias.ler(emp, v[k]);
+          return { imagem: ref, imagemVersoes: v };
+        } catch (_) {}
+      }
     }
     return executar(async () => gerar(emp, await ler(emp, ref), ref));
   }
@@ -194,7 +204,10 @@ function criarServico({
         if (v?.original) bytes = await ler(p.empresa_id, v.original);
         else throw e;
       }
-      const dados = await gerar(p.empresa_id, bytes, p.imagem);
+      const dados = await camposGravacao(
+        Produto,
+        await gerar(p.empresa_id, bytes, p.imagem),
+      );
       const [n] = await Produto.update(dados, {
         where: { id: p.id, empresa_id: p.empresa_id, imagem: p.imagem },
       });
@@ -212,13 +225,28 @@ function criarServico({
   async function imagem(emp, id, versao = "miniatura") {
     if (!["miniatura", "media", "ampliada"].includes(versao))
       throw falha("Versão de imagem inválida.");
-    let p = await consultarItens(Produto,"findOne",{ where: { id, empresa_id: emp } });
+    let p = await consultarItens(Produto, "findOne", {
+      where: { id, empresa_id: emp },
+    });
     if (!p?.imagem) throw falha("Imagem não encontrada.", 404);
-    if(p[SEM_VARIANTES]){
+    if (p[SEM_VARIANTES]) {
       // Fotos legadas continuam legíveis enquanto a otimização opcional não foi preparada.
-      const bytes=await ler(emp,p.imagem);await decodificar(bytes);
-      const max={miniatura:160,media:480,ampliada:1200}[versao];
-      return {bytes:await sharp(bytes,{limitInputPixels:40000000}).rotate().resize({width:max,height:max,fit:'inside',withoutEnlargement:true}).webp({quality:78}).toBuffer(),tipo:'image/webp'};
+      const bytes = await ler(emp, p.imagem);
+      await decodificar(bytes);
+      const max = { miniatura: 160, media: 480, ampliada: 1200 }[versao];
+      return {
+        bytes: await sharp(bytes, { limitInputPixels: 40000000 })
+          .rotate()
+          .resize({
+            width: max,
+            height: max,
+            fit: "inside",
+            withoutEnlargement: true,
+          })
+          .webp({ quality: 78 })
+          .toBuffer(),
+        tipo: "image/webp",
+      };
     }
     let v = lerJson(p.imagemVersoes);
     if (v?.versao !== 1 || v.origem !== p.imagem) {
