@@ -1,13 +1,12 @@
 {
-  "LEIA-PRIMEIRO-CENTRO-RESULTADO-v8.md": "6a00de48f0fea70501e3a4696611591ee5786a2bab623de2b05f506a3d20b56a",
-  "RELATORIO-CENTRO-RESULTADO-v8.md": "e0eb76424607508c86a04e11e536754823a0558a7fb46c30578b5de3f03b06c6",
-  "evidencias-testes/centros-v8-16-testes.txt": "5d4a333216f80b76023f384a59e07055b074af1785ac7f02ab112dc1112bf0f1",
-  "frontend/components/centro-resultado-seletor.css": "bb932f63980dfc9a0a5e98ab53865f4025fbafc1611d70543ec1c09ee282c248",
-  "frontend/components/centro-resultado-seletor.js": "50ce6c435463e997e9ad14a845764964629a7b4e63ef9eadf0c4ba6479012476",
-  "frontend/item/editar-produto.html": "9593e77d89770665ee32add51f58f85545917d954bf1ab6a51697ff07f8117d6",
+  "LEIA-PRIMEIRO-DROPDOWN-CATEGORIA-v9.md": "dd64518a1707124a610f7c64f1523c0c87177477ad94f4b28a4c9032f4d1772f",
+  "evidencias-testes/centros-v9-16-testes.txt": "27e06cdd06d27e58637a189021209bbcb132e87102fb709847b803964d7b4bbc",
+  "frontend/components/centro-resultado-seletor.css": "c540f922f1d4e7237cbe6dc7547d3255f18987d6813aeaaf42f428698187f6e2",
+  "frontend/components/centro-resultado-seletor.js": "d4eb4de80d1597c58dc44cf26e300f3ac8cb1109f080c6e756d4cff0d45283c5",
+  "frontend/item/editar-produto.html": "430175ba08cb2f29869463a4d8411f9f768e786457a6e3609da5b8b91ec88b23",
   "frontend/item/editar-produto.js": "6d981047031518604b5bc4598c05a5fdcce5771d6f1f81cd41d6a5d5a13908b4",
-  "frontend/item/novo-produto.html": "47e38025a9bfd88cf1427587dcf6302f562252665cd3e25b3fcbd093bb61e90f",
+  "frontend/item/novo-produto.html": "9a45acbe64d6089d7c829677ef5a4183343fee30e17ba6704bcd02de266197a3",
   "frontend/item/novo-produto.js": "e7751bb1373ea97ce91ca03aeb16ff90811d2cf204f959ad78732c0791d12f73",
-  "tests/centro-resultado-modal.test.cjs": "cfbff4a499d07b598d0a6317c06535446d573a11ae57cfbadd7701d7133eebf2",
-  "tests/multiempresa/interface.test.cjs": "86a216082eef91c6b69248f6f63e179d24157518b9431e3f6b61301b40c3e5ec"
+  "tests/centro-resultado-modal.test.cjs": "cf0e750167165214df1c95061fe9e6d080e22d822eead2741e94e8dfdb61f41b",
+  "tests/multiempresa/interface.test.cjs": "9be4e9d98e4109939155dad29c507a554f132bfc6355c62062bd64b1fac9e67f"
 }

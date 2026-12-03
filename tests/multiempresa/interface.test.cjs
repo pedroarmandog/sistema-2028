@@ -73,13 +73,13 @@ test("centros: seleção recarrega a API ao reabrir, mantém descrição e não 
   const input = w.document.getElementById("centroResultado");
   input.click();
   await new Promise((r) => setImmediate(r));
-  w.document.querySelector(".pethub-centro-opcao").click();
+  w.document.querySelector("#centro-resultado-opcoes .select-item[role=option]").click();
   assert.equal(input.value, "Centro 1");
   input.click();
   await new Promise((r) => setImmediate(r));
   assert.equal(n, 2);
   assert.match(
-    w.document.querySelector(".pethub-centro-opcao").textContent,
+    w.document.querySelector("#centro-resultado-opcoes .select-item[role=option]").textContent,
     /Centro 2/,
   );
   dom.window.close();

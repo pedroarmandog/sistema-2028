@@ -1,0 +1,28 @@
+✔ novo-produto: dropdown usa mesmas classes da Categoria e abre todas as opções no clique sem limpar o valor (226.986809ms)
+✔ editar-produto: dropdown usa mesmas classes da Categoria e abre todas as opções no clique sem limpar o valor (72.985067ms)
+✔ Digitação filtra na própria caixa sem diferenciar caixa, acentos ou hífen e grava a descrição (81.351087ms)
+✔ Reabertura consulta lista atualizada e não recupera opções de sessão anterior nem centros inativos (81.875371ms)
+✔ Erro mostra tentativa novamente na mesma lista e mantém valor anterior (34.829339ms)
+✔ Fechar antes da resposta não reabre lista nem perde o centro existente (47.525658ms)
+✔ Lista vazia, HTML como texto e validação required não são modificados pelo seletor (59.84731ms)
+✔ Teclado abre o dropdown sem modal e o Escape fecha; HTML publica assets com versão nova (43.69066ms)
+✔ grupos: paginação usa dados reais, escapa texto e não mantém contagem fictícia (199.143154ms)
+✔ centros: seleção recarrega a API ao reabrir, mantém descrição e não mistura unidade no campo (17.588068ms)
+✔ PWA gestor offline não reutiliza resposta privada armazenada por outra sessão (6.238608ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Thu, 03 Dec 2026 23:52:08 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ui-test-runtime/node_modules/router/index.js:356:13
+Thu, 03 Dec 2026 23:52:08 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ 3 empresas e JWTs reais: grupos não vazam, não transferem dono e contagem vem do banco (540.905405ms)
+✔ centros: fonte única da empresa, ativo, renomeação de vínculo e exclusão não destrutiva (512.478607ms)
+✔ IDOR: Acesso Total da empresa não acessa produto, cliente ou pet de outra empresa (484.760163ms)
+✔ autenticação: cookie de ID e JWT com vínculo falso não autenticam; login continua público (504.884718ms)
+✔ filtros, marcas e tags são privados e não aceitam usuário/dono enviado no corpo (462.025282ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4241.553565
