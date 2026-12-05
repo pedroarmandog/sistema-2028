@@ -75,12 +75,14 @@ function criar({
     const [u, c] = await Promise.all([user(id, emp), config(emp)]);
     const grant = await acessosUsuarios.obter(emp, id);
     const scopesUsuario = acessosUsuarios.efetivos(u, grant);
+    const relacionamento = require('../relacionamento').usar({ ERP, bloqueada, verificarOAuth: async (ctx) => { const atual=await validarConexao(await m.Conexao.findByPk(ctx.conexao)); return atual.empresa===ctx.empresa && atual.usuario===ctx.usuario && atual.scopes.includes('marketing_executar'); } });
+    if (scopesUsuario.includes("marketing") && V.json(c.scopes).includes("marketing")) scopesUsuario.push(...await relacionamento.escopos(emp, id));
     return {
       u,
       c,
       grant,
       scopesUsuario,
-      scopes: scopesUsuario.filter((x) => V.json(c.scopes).includes(x)),
+      scopes: scopesUsuario.filter((x) => V.json(c.scopes).includes(x) || Object.hasOwn(require("../relacionamento/servico").ESCOPOS,x)),
     };
   }
   async function contexto(req) {
@@ -187,6 +189,7 @@ function criar({
       .filter(Boolean);
     selecionarScopes(scopes, [
       ...V.scopesUsuario({ grupoUsuario: "Admin" }),
+      ...Object.keys(require("../relacionamento/servico").ESCOPOS),
       "offline_access",
     ]);
     const id = V.segredo();
@@ -489,6 +492,10 @@ function criar({
       if (nome === "consultar_catalogo_dados") {
         V.chaves(args || {}, []);
         result = await queries.catalogo(ctx);
+        result.relacionamento = require("../relacionamento/mcp").catalogo();
+      } else if (require('../relacionamento/mcp').NOMES.includes(nome)) {
+        const latest = await validarConexao(await m.Conexao.findByPk(ctx.conexao));
+        result = await require('../relacionamento/mcp').executar(require('../relacionamento').usar({ERP, bloqueada}), {...latest, mcp:true}, nome, args || {});
       } else if (nome === "gerar_consulta_analitica")
         result = await queries.analisar(ctx, args || {});
       else if (nome === "consultar_dados")

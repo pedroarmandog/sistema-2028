@@ -40,6 +40,7 @@ function listar(ctx) {
     },
   });
   return [
+    ...require("../relacionamento/mcp").listar(ctx),
     tool(
       "consultar_catalogo_dados",
       "Use primeiro para conhecer campos, módulos, métricas e limitações reais autorizadas. Versão 1.",

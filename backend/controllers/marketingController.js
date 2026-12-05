@@ -327,6 +327,11 @@ exports.listarMensagens = async (req, res) => {
       mensagens = seeds;
     }
 
+    const novos = require('../relacionamento/automacoes').modelos;
+    for (const d of novos) if (!mensagens.some(m => m.tipo === d.tipo)) {
+      const [m] = await MensagemAutomatica.findOrCreate({ where: { empresaId:Number(empresaId),tipo:d.tipo }, defaults:{...d,empresaId:Number(empresaId)} });
+      mensagens.push(m);
+    }
     // Sincronizar títulos com MENSAGENS_PADRAO (corrige títulos antigos/errados)
     const tituloMap = new Map(MENSAGENS_PADRAO.map((m) => [m.tipo, m.titulo]));
     for (const m of mensagens) {

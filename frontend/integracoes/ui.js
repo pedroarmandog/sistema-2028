@@ -84,6 +84,9 @@
       marketing: "Marketing",
       fiscal: "Documentos fiscais",
       ecommerce: "E-commerce",
+      marketing_segmentar: "Criar segmentações comerciais",
+      marketing_criar: "Criar rascunhos de campanhas",
+      marketing_executar: "Executar campanhas aprovadas no PetHub",
     })[s] || s;
   function choices(root, scopes, selected) {
     const boxes = [];
@@ -177,7 +180,7 @@
     }
     $("#module-status").textContent = data.ativo
       ? data.scopes.length
-        ? "Módulo habilitado · somente leitura"
+        ? "Módulo habilitado · permissões individuais"
         : "Nenhum módulo autorizado para seu usuário. Solicite a configuração ao administrador."
       : "Módulo desativado — solicite a ativação ao PetHub";
     if (data.motivo === "COMPANY_SCOPES_EMPTY")
@@ -194,7 +197,7 @@
           "Converse com os dados da sua empresa e crie análises e relatórios na sua própria plataforma.",
         ),
       );
-      c.append(el("span", "OAuth individual · leitura", { class: "badge" }));
+      c.append(el("span", "OAuth individual · permissões por usuário", { class: "badge" }));
       const b = btn(
         "Conectar / instruções",
         () => instructions(platform, data.endpoint),
@@ -409,7 +412,7 @@
     const actions = el("div", null, { class: "actions" });
     actions.append(
       btn(
-        "Autorizar leitura",
+        data.scopes.some(s=>s.startsWith("marketing_")) ? "Autorizar permissões selecionadas" : "Autorizar leitura",
         async () => {
           if (!check.checked || !read().length)
             throw Error("Selecione módulos e confirme a autorização.");

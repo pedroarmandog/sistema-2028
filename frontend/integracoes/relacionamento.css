@@ -1,0 +1,75 @@
+#relacionamento .panel {
+  background: #fff;
+  border: 1px solid #dbe3ed;
+  border-radius: 14px;
+  padding: 22px;
+  margin: 18px 0;
+}
+#relacionamento label {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px;
+  vertical-align: top;
+  max-width: 100%;
+  font-size: 14px;
+}
+#relacionamento label:has(input[type="checkbox"]) {
+  flex-direction: row;
+  align-items: center;
+}
+#relacionamento :is(input, select, textarea) {
+  border: 1px solid #cbd6e2;
+  border-radius: 7px;
+  padding: 10px;
+  max-width: 100%;
+  font: inherit;
+}
+#relacionamento textarea {
+  width: min(650px, 75vw);
+  height: 145px;
+}
+#relacionamento button,
+#rel-nav button {
+  background: #19364a;
+  color: #fff;
+  border: 0;
+  border-radius: 7px;
+  padding: 10px 16px;
+  margin: 6px;
+  cursor: pointer;
+}
+#relacionamento button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+#relacionamento table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+#relacionamento :is(th, td) {
+  padding: 10px;
+  text-align: left;
+  border-bottom: 1px solid #e3e9ef;
+}
+#relacionamento .rel-table {
+  overflow: auto;
+}
+#relacionamento pre {
+  white-space: pre-wrap;
+  font: inherit;
+}
+#relacionamento .rel-imagem {
+  max-width: 250px;
+  max-height: 250px;
+  object-fit: contain;
+}
+#rel-feedback {
+  white-space: pre-wrap;
+  margin: 16px 0;
+}
+#relacionamento .rel-regra {
+  border-bottom: 1px solid #ddd;
+  padding: 12px 0;
+}

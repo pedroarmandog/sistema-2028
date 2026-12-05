@@ -253,6 +253,16 @@
       );
       d.append(section);
     }
+    if (r.agendamento.status === "checkin") {
+      try {
+        const resp=await fetch('/api/relacionamento/status',{credentials:'include'});
+        const cfg=resp.ok?await resp.json():null;
+        if(cfg?.ativo&&cfg.capacidades?.automacoes&&cfg.permissoes?.includes('executar'))d.append(botao('Registrar início do atendimento',async()=>{
+          const res=await fetch('/api/relacionamento/atendimentos/'+encodeURIComponent(id)+'/iniciar',{method:'POST',credentials:'include',headers:{'X-PetHub-Relacionamento':'1'}});
+          const msg=await res.json();if(!res.ok)throw Error(msg.erro||'Não foi possível registrar o início.');aviso('Início registrado. Notificação: '+msg.estado);
+        }));
+      } catch(e) { console.warn('[Relacionamento] Início opcional indisponível.'); }
+    }
     const out = card(
         "Finalizar atendimento / Check-out",
         "Confirme os serviços executados. Somente os selecionados serão descontados do pacote.",

@@ -1,4 +1,5 @@
 "use strict";
+let servicoAtual;
 function verificarSDK() {
   const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
   const {
@@ -86,6 +87,7 @@ function instalar(app, { ERP, authUser, authAdmin }) {
           origin,
           bloqueada: require("../middleware/authUser").isEmpresaBloqueada,
         });
+        servicoAtual=service;
         etapa = "rotas";
         require("./rotas").instalar(child, service, { authUser, authAdmin });
         router = child;
@@ -116,4 +118,4 @@ function instalar(app, { ERP, authUser, authAdmin }) {
   });
   return { obter: () => service };
 }
-module.exports = { instalar, verificarSDK, falhaInicializacao };
+module.exports = { instalar, verificarSDK, falhaInicializacao, obter:()=>servicoAtual };

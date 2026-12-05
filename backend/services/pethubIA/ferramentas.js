@@ -8,6 +8,7 @@ const specs=[
  ['buscarProdutos','produtos','Buscar poucos produtos por nome; valores são consultados ao vivo.',{busca:str}],
  ['consultarServicos','servicos','Consultar os serviços publicados para esta recepcionista.',{}],
  ['identificarCliente','duvidas','Identificar somente o remetente e seus pets pelo telefone autenticado.',{}],
+ ['consultarPacotes','agendamentos','Consultar pacotes e extratos somente do remetente autenticado; não altera saldo nem agenda.',{petId:id}],
  ['consultarStatusPet','status_pet','Consultar a situação atual de um atendimento do próprio remetente.',{agendamentoId:id}],
  ['consultarAgendamentos','agendamentos','Consultar somente próximos agendamentos do remetente.',{}],
  ['consultarHorarios','horarios','Consultar horários reais para um pet e serviço.',{petId:id,servicoId:id,data:{type:'string',pattern:'^\\d{4}-\\d{2}-\\d{2}$'}}],
@@ -37,7 +38,7 @@ function criar({ERP,m,assinaturas,agora=()=>new Date(),notificar=async()=>{}}){
   return matches[0]||null;
  }
  async function exigirCliente(ctx,o){const c=await cliente(ctx,o);if(!c)throw V.falha('Cliente ainda não identificado. Cadastre ou transfira para a equipe.',409);return c;}
- async function pet(ctx,petId,o={}){const c=await exigirCliente(ctx,o);const p=await ERP.Pet.findOne({where:{id:V.inteiro(petId,1),cliente_id:c.id,[Op.or]:[{empresa_id:ctx.empresaId},{empresa_id:null}]},attributes:['id','nome','especie','raca','porte','ativo'],...o,logging:false});if(!p||p.ativo===false)throw V.falha('Pet não encontrado para este remetente.',404);return{pet:p,cliente:c};}
+ async function pet(ctx,petId,o={}){const c=await exigirCliente(ctx,o);const p=await ERP.Pet.findOne({where:{id:V.inteiro(petId,1),cliente_id:c.id,[Op.or]:[{empresa_id:ctx.empresaId},{empresa_id:null}]},attributes:['id','nome','especie','raca','porte','ativo'].filter(k=>ERP.Pet.rawAttributes[k]),...o,logging:false});if(!p||p.ativo===false)throw V.falha('Pet não encontrado para este remetente.',404);return{pet:p,cliente:c};}
  const cfg=ctx=>({empresa_id:ctx.empresaId,ativo:true,regras:ctx.dados.agenda.regras});
  async function agendamento(ctx,id,o={}){const c=await exigirCliente(ctx,o),pets=await ERP.Pet.findAll({where:{cliente_id:c.id,[Op.or]:[{empresa_id:ctx.empresaId},{empresa_id:null}]},attributes:['id'],...o});const a=await ERP.Agendamento.findOne({where:{id:V.inteiro(id,1),empresa_id:ctx.empresaId,petId:{[Op.in]:pets.map(p=>p.id)}},...o});if(!a)throw V.falha('Agendamento não encontrado para este remetente.',404);return a;}
  async function propor(ctx,tipo,dados){
@@ -58,15 +59,16 @@ function criar({ERP,m,assinaturas,agora=()=>new Date(),notificar=async()=>{}}){
   }
   if(name==='buscarProdutos'){
    const q=V.texto(args.busca,80,true).replace(/[%_\\]/g,'');const rows=await ERP.Produto.findAll({where:{empresa_id:ctx.empresaId,nome:{[Op.like]:'%'+q+'%'},tipo:'produto',[Op.or]:[{ativo:{[Op.ne]:'nao'}},{ativo:null}]},attributes:['id','nome','unidade',...(permitido(ctx,'precos')?['preco']:[]),...(permitido(ctx,'estoque')?['estoqueAtual']:[])],limit:5,...o});
-   result=rows.map(p=>({id:p.id,nome:p.nome,unidade:p.unidade,referenciaPreco:String(p.unidade).toUpperCase()==='KG'?'por quilograma':'por unidade',...(permitido(ctx,'precos')?{preco:Number.isFinite(Number(p.preco))?Number(p.preco):null}:{}),...(permitido(ctx,'estoque')?{estoque:Number(p.estoqueAtual)||0,disponivel:Number(p.estoqueAtual)>0}:{})}));
+   result=rows.map(p=>({id:p.id,codigoComercial:p.codigoComercial,nome:p.nome,unidade:p.unidade,referenciaPreco:String(p.unidade).toUpperCase()==='KG'?'por quilograma':'por unidade',...(permitido(ctx,'precos')?{preco:Number.isFinite(Number(p.preco))?Number(p.preco):null}:{}),...(permitido(ctx,'estoque')?{estoque:Number(p.estoqueAtual)||0,disponivel:Number(p.estoqueAtual)>0}:{})}));
   }
   if(name==='consultarServicos'){
    const r=ctx.dados.agenda.regras;if(!r?.servicos?.length)return{servicos:[],motivo:'Serviços ainda não publicados para a IA.'};
    const rows=await ERP.Produto.findAll({where:{empresa_id:ctx.empresaId,id:{[Op.in]:r.servicos.map(s=>s.id)},tipo:{[Op.in]:['servico','serviço']}},attributes:['id','nome','unidade',...(permitido(ctx,'precos')?['preco']:[])],limit:50,...o});
-   result=rows.map(s=>({id:s.id,nome:s.nome,...(permitido(ctx,'precos')&&r.servicos.find(x=>x.id===s.id)?.mostrarPreco?{preco:Number.isFinite(Number(s.preco))?Number(s.preco):null}:{}),duracao:r.servicos.find(x=>x.id===s.id)?.duracao}));
+   result=rows.map(s=>({id:s.id,codigoComercial:s.codigoComercial,nome:s.nome,...(permitido(ctx,'precos')&&r.servicos.find(x=>x.id===s.id)?.mostrarPreco?{preco:Number.isFinite(Number(s.preco))?Number(s.preco):null}:{}),duracao:r.servicos.find(x=>x.id===s.id)?.duracao}));
   }
-  if(name==='identificarCliente'){const c=await cliente(ctx);result=c?{id:c.id,nome:c.nome,pets:(await ERP.Pet.findAll({where:{cliente_id:c.id,[Op.or]:[{empresa_id:ctx.empresaId},{empresa_id:null}]},attributes:['id','nome','especie','raca','porte'],limit:30})).map(p=>p.get({plain:true}))}:{identificado:false};}
-  if(name==='consultarStatusPet'){const a=await agendamento(ctx,args.agendamentoId);result={id:a.id,petId:a.petId,status:a.status,dataAgendamento:a.dataAgendamento,horario:a.horario,servico:a.servico};}
+  if(name==='identificarCliente'){const c=await cliente(ctx);result=c?{id:c.id,codigoComercial:c.codigoComercial,nome:c.nome,pets:(await ERP.Pet.findAll({where:{cliente_id:c.id,[Op.or]:[{empresa_id:ctx.empresaId},{empresa_id:null}]},attributes:['id','nome','especie','raca','porte'],limit:30})).map(p=>p.get({plain:true}))}:{identificado:false};}
+  if(name==='consultarPacotes'){const own=await pet(ctx,args.petId),p=require('../../planosPacotes').obter();if(!p||!await p.disponivel())throw V.falha('Pacotes indisponíveis.',503);const cs=await p.m.Contrato.findAll({where:{empresa_id:ctx.empresaId,cliente_id:own.cliente.id,pet_id:own.pet.id},order:[['createdAt','DESC']],limit:10});result=[];for(const c of cs)result.push(await require('../../relacionamento/extrato').consultar({ERP,pacotes:()=>p,agora},ctx.empresaId,c.id,{clienteId:own.cliente.id}));}
+  if(name==='consultarStatusPet'){const a=await agendamento(ctx,args.agendamentoId);result={id:a.id,codigoComercial:a.codigoComercial,petId:a.petId,status:a.status,dataAgendamento:a.dataAgendamento,horario:a.horario,servico:a.servico};}
   if(name==='consultarAgendamentos'){const c=await exigirCliente(ctx),pets=await ERP.Pet.findAll({where:{cliente_id:c.id,[Op.or]:[{empresa_id:ctx.empresaId},{empresa_id:null}]},attributes:['id']});result=await ERP.Agendamento.findAll({where:{empresa_id:ctx.empresaId,petId:{[Op.in]:pets.map(p=>p.id)},dataAgendamento:{[Op.gte]:agora()}},attributes:['id','petId','dataAgendamento','horario','servico','status'],order:[['dataAgendamento','ASC']],limit:10});}
   if(name==='consultarHorarios'){await pet(ctx,args.petId);if(!ctx.dados.agenda.regras)throw V.falha('Agenda da recepcionista não configurada.',409);result=await agenda.horarios(cfg(ctx),Number(args.petId),args.servicoId,args.data);}
   if(name==='cadastrarCliente')result=await propor(ctx,name,{nome:V.texto(args.nome,100,true),resumo:'Cadastrar seu nome como '+args.nome+' neste pet shop.'});

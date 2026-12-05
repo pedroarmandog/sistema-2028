@@ -127,6 +127,7 @@ function instalar(app, s, { authUser, authAdmin }) {
     token_endpoint_auth_methods_supported: ["none"],
     scopes_supported: [
       ...V.scopesUsuario({ grupoUsuario: "Admin" }),
+      ...Object.keys(require("../relacionamento/servico").ESCOPOS),
       "offline_access",
     ],
   };

@@ -24,7 +24,7 @@
         continue;
       await new Promise((resolve, reject) => {
         const n = asset("script", {
-          src: "/components/planos-pacotes/" + file + ".js?v=20261129-agenda3",
+          src: "/components/planos-pacotes/" + file + ".js?v=20261205-relacionamento1",
         });
         n.onload = resolve;
         n.onerror = reject;

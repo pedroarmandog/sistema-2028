@@ -276,6 +276,8 @@ async function iniciarCampanha(req, res) {
     if (!camp)
       return res.status(404).json({ error: "Campanha não encontrada" });
 
+    if ((typeof camp.configuracao === 'string' ? JSON.parse(camp.configuracao) : camp.configuracao)?.relacionamento) return res.status(409).json({ error: 'Revise, aprove e execute esta campanha em Marketing → Segmentação de clientes.' });
+
     // A campanha deve pertencer à empresa autenticada
     if (Number(camp.empresaId) !== empresaAuth) {
       return res
@@ -754,6 +756,8 @@ async function continuarCampanha(req, res) {
     const camp = await Campanha.findByPk(id);
     if (!camp)
       return res.status(404).json({ error: "Campanha não encontrada" });
+
+    if ((typeof camp.configuracao === 'string' ? JSON.parse(camp.configuracao) : camp.configuracao)?.relacionamento) return res.status(409).json({ error: 'Revise, aprove e execute esta campanha em Marketing → Segmentação de clientes.' });
 
     // A campanha deve pertencer à empresa autenticada
     if (Number(camp.empresaId) !== empresaAuth) {

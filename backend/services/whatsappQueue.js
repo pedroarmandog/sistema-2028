@@ -65,6 +65,7 @@ async function processarFila() {
 
   // Recuperar envios presos em "enviando" há mais de 5 minutos
   const cincoMinAtras = new Date(agora.getTime() - 5 * 60 * 1000);
+  try { await require('../relacionamento/fila').recuperar({ EnvioAgendado }, cincoMinAtras); } catch(e) { console.warn('[Relacionamento] Revisão de envio pendente:', e.name); }
   // recuperar envios que ficaram presos (1 query)
   try {
     queriesThisRun.count++;
@@ -183,6 +184,13 @@ async function tentarReconectar(empresaId) {
  * Processa um único envio da fila.
  */
 async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
+  let contextoRelacionamento = envio.contexto;
+  if (typeof contextoRelacionamento === 'string') { try { contextoRelacionamento=JSON.parse(contextoRelacionamento); } catch { contextoRelacionamento=null; } }
+  if (contextoRelacionamento?.relacionamentoCampanha || contextoRelacionamento?.relacionamentoEvento) {
+    const s = require('../relacionamento').obter();
+    try { if (s) await require('../relacionamento/fila').processar(s, envio, whatsappService, LogEnvio); } catch(e) { console.warn('[Relacionamento] Envio preservado para revisão:', e.name); }
+    return;
+  }
   const empresaId = String(envio.empresaId || 1);
 
   if (!whatsappService.isConectado(empresaId)) {

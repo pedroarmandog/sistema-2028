@@ -1,212 +1,227 @@
 [
   {
-    "path": "backend/routes/clientePortalRoutes.js",
-    "tipo": "alterado",
-    "bytes": 18600,
-    "sha256": "a4a28111700a081d3b844a7d5d127d813be7f39b14a30fb32e000b51f342333d"
+    "arquivo": "LEIA-PRIMEIRO.md",
+    "bytes": 5587,
+    "sha256": "b86bd77f481a7858a69d1b1896ac616c486782b82b7c5a05f2d6adbeda996fe7"
   },
   {
-    "path": "backend/scripts/gerar-sons-portal.py",
-    "tipo": "novo",
-    "bytes": 1603,
-    "sha256": "32dd49cfeaaed48917e855828fe5dfbadb9f6e2cf43eba6e5867b7869265b8dc"
+    "arquivo": "RELATORIO.md",
+    "bytes": 9585,
+    "sha256": "f6c8383a29206b7c019455fe95293c3cb8a35b46225576df19f12e95fea2e39c"
   },
   {
-    "path": "backend/services/clientePortal/alertas.js",
-    "tipo": "novo",
-    "bytes": 6311,
-    "sha256": "347bf8924d932135d256a9e760872bc312103e9c6266fe8f477b5c63b791df44"
+    "arquivo": "backend/app.js",
+    "bytes": 47431,
+    "sha256": "e3194532c0692ee846a0543c07952c4202f7726ac05ae0083d49089fe705fa5b"
   },
   {
-    "path": "backend/services/clientePortal/alertasModelos.js",
-    "tipo": "novo",
-    "bytes": 2639,
-    "sha256": "f2334d42f443476bf49ffab83c29ffe2d239bdd21f81f9f7e23ab85580f82de1"
+    "arquivo": "backend/connect/ferramentas.js",
+    "bytes": 2804,
+    "sha256": "71115c44388337b0c47fdf3e156a74d872ad1bc55e2b384fd398e3273a3bac77"
   },
   {
-    "path": "backend/services/clientePortal/index.js",
-    "tipo": "alterado",
-    "bytes": 6045,
-    "sha256": "da1faceb3203499884e01629ea32386371b7a446b89718e57519c6c393f0e570"
+    "arquivo": "backend/connect/index.js",
+    "bytes": 4433,
+    "sha256": "3b7792e47bfedcae5bc0d6f4e205a440759e724e883201f471c921fe69f40694"
   },
   {
-    "path": "backend/services/clientePortal/modelos.js",
-    "tipo": "alterado",
-    "bytes": 7912,
-    "sha256": "de42a60855fe7fcc0e15aebe977bab7b6a9984038898bfc9656d33e816484b7a"
+    "arquivo": "backend/connect/rotas.js",
+    "bytes": 20191,
+    "sha256": "b1dd6b7a20ecf9b631dadb0d60dc6ab86fc3f0a1cfdec7ffdc541e1ed2dbdcf1"
   },
   {
-    "path": "backend/services/clientePortal/notificacoes.js",
-    "tipo": "alterado",
-    "bytes": 11330,
-    "sha256": "0553ebb89ae527473cabc3aef3c880cd0d7cafa9a26cd4fcd8eb0057a0085338"
+    "arquivo": "backend/connect/servico.js",
+    "bytes": 18938,
+    "sha256": "a3d9df8275d1bc24ce832fe56ee7a045423b7121410d5fd772477ebf863ac100"
   },
   {
-    "path": "backend/services/clientePortal/pedidos.js",
-    "tipo": "alterado",
-    "bytes": 9276,
-    "sha256": "e05ff00fdc598e1912c1202470a080e10c8e095c99bdc518a33b91f069eb0db9"
+    "arquivo": "backend/controllers/disparadorController.js",
+    "bytes": 33684,
+    "sha256": "c38164b6dc6a234c4adc948129b91c03c5efa2de313281982cf5fae5210d487f"
   },
   {
-    "path": "backend/services/midias/audio.js",
-    "tipo": "novo",
-    "bytes": 2184,
-    "sha256": "0f26ec2d83d824eaccb98d56b2423bbe957feae6a5b46bd5c73d473cd6ab3745"
+    "arquivo": "backend/controllers/marketingController.js",
+    "bytes": 31041,
+    "sha256": "52ca543e0b6946be041b56e20b3c4b63788a54d11190648c442890711d43cd01"
   },
   {
-    "path": "backend/services/midias/index.js",
-    "tipo": "alterado",
-    "bytes": 5991,
-    "sha256": "e815e7671deae646b1e516b98a9b3776a0a25688c7e5809688e81f8686c2a01f"
+    "arquivo": "backend/relacionamento/automacoes.js",
+    "bytes": 14908,
+    "sha256": "8e75c318b9eac3eb70310eac0937534daab1f806c6dfe1737e9dbcdaa45fa38d"
   },
   {
-    "path": "frontend/assets/portal-sons/LICENCA.txt",
-    "tipo": "novo",
-    "bytes": 213,
-    "sha256": "f23b0b7f945ccd7ad4ac8898dcade6057f0881764d3d6e512d22a41f1086d0b7"
+    "arquivo": "backend/relacionamento/campanhas.js",
+    "bytes": 17281,
+    "sha256": "48d5ee5ff289b22a7d93c820abfe04b5015c156d2008cdc8129724b782c56241"
   },
   {
-    "path": "frontend/assets/portal-sons/alegre.wav",
-    "tipo": "novo",
-    "bytes": 52082,
-    "sha256": "964827c9f60a287c22697771ceb0df5fdaf20d1bd9a107aece699111df86f09c"
+    "arquivo": "backend/relacionamento/extrato.js",
+    "bytes": 6771,
+    "sha256": "62185482ad429bc074c2ddebb8468675a3cf00ce66043474c92991bfd26d6a80"
   },
   {
-    "path": "frontend/assets/portal-sons/campainha.wav",
-    "tipo": "novo",
-    "bytes": 73250,
-    "sha256": "e275e70293232e7ed9aea5c8ca17e5a66fe3e31dd4a3fb59b1b88c8c6252db49"
+    "arquivo": "backend/relacionamento/fila.js",
+    "bytes": 4445,
+    "sha256": "f5c161a10f3ba3f9bef1329045323478365afe50ed39a3f956866320acb16bc6"
   },
   {
-    "path": "frontend/assets/portal-sons/catalogo.json",
-    "tipo": "novo",
-    "bytes": 1035,
-    "sha256": "ede15f63e43fe9bf5c0e1606eb20caed36a769785d4d57b6d04c733ceeffd4ab"
+    "arquivo": "backend/relacionamento/index.js",
+    "bytes": 2189,
+    "sha256": "a2c297dc91925eac2d92092e1a6efc4efc0d032baf15c15ed718618712274a6a"
   },
   {
-    "path": "frontend/assets/portal-sons/classico.wav",
-    "tipo": "novo",
-    "bytes": 56050,
-    "sha256": "3dbc054b63a601551995406e33e5f1fc552328b78045e41742cc965a51253b88"
+    "arquivo": "backend/relacionamento/mcp.js",
+    "bytes": 8645,
+    "sha256": "ba1db54b39f248217efcfc818b86cd92cc441f7d3eb34012f3bae29793c2d242"
   },
   {
-    "path": "frontend/assets/portal-sons/cristal.wav",
-    "tipo": "novo",
-    "bytes": 60018,
-    "sha256": "0ea74d0ef8fb924ca6885f05c58126230458074fba68d700c503784bb5cba414"
+    "arquivo": "backend/relacionamento/modelos.js",
+    "bytes": 3768,
+    "sha256": "24d019f90189910358c56346083991b9ce31ba2e67e7aa05fd6b6fef7627356e"
   },
   {
-    "path": "frontend/assets/portal-sons/duplo.wav",
-    "tipo": "novo",
-    "bytes": 52082,
-    "sha256": "3b84b672628044335590196cc213ced753c9d55038664ee4a33c71dca02187ca"
+    "arquivo": "backend/relacionamento/rotas.js",
+    "bytes": 12304,
+    "sha256": "d86d32a8cd1364dcbe3702e30e6e042142ba3846934c5754c91a50874ac31b9e"
   },
   {
-    "path": "frontend/assets/portal-sons/moderno.wav",
-    "tipo": "novo",
-    "bytes": 53404,
-    "sha256": "400bc3deff4e7ce69ae10ce1682121fa417a0e4ce0383aba6743d8dff39434b5"
+    "arquivo": "backend/relacionamento/segmentacao.js",
+    "bytes": 12932,
+    "sha256": "e4f1e4418f7a29102a17556f70f8448d1348e28c11b31c1fa8830b610949accb"
   },
   {
-    "path": "frontend/assets/portal-sons/pedido.wav",
-    "tipo": "novo",
-    "bytes": 49436,
-    "sha256": "5dea516bdce198258ccb868da3bd6ab43f3cee75a393c74c9ea0a32c7acb0c7b"
+    "arquivo": "backend/relacionamento/servico.js",
+    "bytes": 7504,
+    "sha256": "91fa3dd6f6129bee2cc26c39426268807dff43e0fa6bb169987596306506588a"
   },
   {
-    "path": "frontend/assets/portal-sons/premium.wav",
-    "tipo": "novo",
-    "bytes": 67958,
-    "sha256": "65ee832e2349b31a146c564be47c02d7675ab739b7c9280f8db1ebd2324d74c0"
+    "arquivo": "backend/relacionamento/validacao.js",
+    "bytes": 2250,
+    "sha256": "349b78bec32f14bc2cc686d85e180769acad7ccc067f31b71325f44488939160"
   },
   {
-    "path": "frontend/assets/portal-sons/sino.wav",
-    "tipo": "novo",
-    "bytes": 55610,
-    "sha256": "36e317a6d3eff1058380a8075ae16d0afeb984437d3c6a63a0862e218e2f7776"
+    "arquivo": "backend/relacionamento/vendas.js",
+    "bytes": 6760,
+    "sha256": "f261c6bdf1587baac642830783c0458b425edf7802c1972a0ecac5ec2fb9e4f2"
   },
   {
-    "path": "frontend/assets/portal-sons/suave.wav",
-    "tipo": "novo",
-    "bytes": 61782,
-    "sha256": "072c9db9461ba0249c61cc9a49717c6495409bcd0c9d9f6a6c84624fb46bc94f"
+    "arquivo": "backend/scripts/diagnosticar-relacionamento.js",
+    "bytes": 1876,
+    "sha256": "a6fb726e71942d0d9ad5c5575651571f8d27a6676a77b0ac742f20fe2c34381e"
   },
   {
-    "path": "frontend/components/cliente-portal-alertas-core.js",
-    "tipo": "novo",
-    "bytes": 2278,
-    "sha256": "23dc3568fce147d93b7f35da6a2d280dcb83a9459b23db09284058734fdea855"
+    "arquivo": "backend/scripts/preparar-relacionamento.js",
+    "bytes": 647,
+    "sha256": "16fff89b2b756d98c56c9b6f6f7e1c88860aa45e33db3e15c8997eda9938c40b"
   },
   {
-    "path": "frontend/components/cliente-portal-audio.js",
-    "tipo": "novo",
-    "bytes": 5405,
-    "sha256": "9ccc822a43ec7b94624e373308e3aa92d9b6f784ffee9fb4ed2ece29b8d015d2"
+    "arquivo": "backend/services/clientePortal/agenda.js",
+    "bytes": 13618,
+    "sha256": "34dc90bc7cba1efb41d8ee604cd58360319d72679c4d99cae67b963c7d558ef1"
   },
   {
-    "path": "frontend/components/cliente-portal-erp.js",
-    "tipo": "alterado",
-    "bytes": 26014,
-    "sha256": "acf10376511239edc130200614527e3fbf1ed4107506e9958720877ce5b1d78f"
+    "arquivo": "backend/services/pethubIA/ferramentas.js",
+    "bytes": 18024,
+    "sha256": "e41f2989c6994878abcfcd9670efe2aee28acfb7946e6684eb531c8ab0218933"
   },
   {
-    "path": "frontend/components/cliente-portal-popup.css",
-    "tipo": "novo",
-    "bytes": 6409,
-    "sha256": "1b93095cd6425a5567b80d0f7eeb09c02762a551f9e65b3d819b764b940a3e19"
+    "arquivo": "backend/services/whatsappQueue.js",
+    "bytes": 15079,
+    "sha256": "cfe6325633586f2bac5a8c2a6d5364e12b2072f517f5b963b365a081eb2accda"
   },
   {
-    "path": "frontend/components/cliente-portal-som-config.js",
-    "tipo": "novo",
-    "bytes": 7412,
-    "sha256": "c817b4c731ffdaa85273a0cb33a1c72676e3ca8ceec5b40c97cde2695df33437"
+    "arquivo": "frontend/atendimento/planos-pacotes.html",
+    "bytes": 26509,
+    "sha256": "de6e00dcc1de1c56286a5afcddea5196bc3330a3b6400826e4334ffa4ac5ff2f"
   },
   {
-    "path": "frontend/components/cliente-portal-widget.js",
-    "tipo": "alterado",
-    "bytes": 12761,
-    "sha256": "35b26b93a2645f306b6b3923f3130cd0ea01bd93fc8619d39044d6455768f64a"
+    "arquivo": "frontend/components/planos-pacotes/atendimento.js",
+    "bytes": 11791,
+    "sha256": "dbdba135c0ec2981585e64d670b498c91fd8b4f0fc6152ceee82b8041bae8ad9"
   },
   {
-    "path": "frontend/mobile/service-worker.js",
-    "tipo": "alterado",
-    "bytes": 10249,
-    "sha256": "f21e298da001325ca3c7573609cc3825d3e7ac9cf136e5179a69ba75c11abcb6"
+    "arquivo": "frontend/components/planos-pacotes/gestor.js",
+    "bytes": 55875,
+    "sha256": "718c11a22c89859e24fd4f3e300ff76d22eed531642001c896a53f43a0807481"
   },
   {
-    "path": "tests/browser/portal-alertas.dom.cjs",
-    "tipo": "novo",
-    "bytes": 7154,
-    "sha256": "2a4f699ce32f7932ee9c14f481e7ea9d535da0499b489940d869994d9b510c7d"
+    "arquivo": "frontend/components/planos-pacotes/integracoes.js",
+    "bytes": 4158,
+    "sha256": "e66180cd7e96a98cdd888d02e6bd06167b73bc8e6e89fca48a5a8b9727230abb"
   },
   {
-    "path": "tests/browser/portal-alertas.ui.cjs",
-    "tipo": "novo",
-    "bytes": 4812,
-    "sha256": "f3f94b27b04582bd86c89a2acafdb1ddf49c07c4a60a050a3bda7a3b73b0ce21"
+    "arquivo": "frontend/integracoes/admin.html",
+    "bytes": 1100,
+    "sha256": "34bda55a3ace74d7fae6b2896b5d73410b21af68fa3253cfc6d9a579378fd607"
   },
   {
-    "path": "tests/fixtures/portal-alerta.mp3",
-    "tipo": "novo",
-    "bytes": 6312,
-    "sha256": "6fb1bd495db5bd43b4edc617ef7e1bc07218cee3abdd6bf0ef248174667d809c"
+    "arquivo": "frontend/integracoes/autorizar.html",
+    "bytes": 1288,
+    "sha256": "c00e101f82d507d360db0bfa3532aa4f69f9493906d3c1f1e5a8cc281cc8beb7"
   },
   {
-    "path": "tests/portal-alertas-backend.test.js",
-    "tipo": "novo",
-    "bytes": 8581,
-    "sha256": "1c09271556187c10bb7bad2b26896c34dd21408630b9806dd3af7186f4f8cb33"
+    "arquivo": "frontend/integracoes/index.html",
+    "bytes": 44053,
+    "sha256": "ffa8d2a04522b2b9c08e258d5083aeb9655098cba260317622ef144b9893a996"
   },
   {
-    "path": "tests/portal-alertas-front.test.js",
-    "tipo": "novo",
-    "bytes": 7335,
-    "sha256": "05a93979ae718ce7431aa33e38ad35ccb3b824406b9ef31d3d4a63889bc2793b"
+    "arquivo": "frontend/integracoes/relacionamento-admin.html",
+    "bytes": 725,
+    "sha256": "985029f57752f2fce895ebace0d5c737b4a0e1fa81cf2cdf7047c8022b0ee977"
   },
   {
-    "path": "tests/portal-alertas-http.test.js",
-    "tipo": "novo",
-    "bytes": 4975,
-    "sha256": "a04dcd2f9b493acea25b97ce660a56da8521e52860e903a52f41695abd8f4859"
+    "arquivo": "frontend/integracoes/relacionamento.css",
+    "bytes": 1414,
+    "sha256": "a4f6083cc66f1078d8d01ce6f372aa7483e3c2d3e0806ffc56fc961f3d0e7f7b"
+  },
+  {
+    "arquivo": "frontend/integracoes/relacionamento.html",
+    "bytes": 41969,
+    "sha256": "104452edc30d4774987b7dba1f70dafce0414550779fdeb3663393d48dfb6499"
+  },
+  {
+    "arquivo": "frontend/integracoes/relacionamento.js",
+    "bytes": 20878,
+    "sha256": "787b617b8c12577dda739488816bb841d9cb25dcd1c99e2eebbd649c7891d648"
+  },
+  {
+    "arquivo": "frontend/integracoes/ui.js",
+    "bytes": 27507,
+    "sha256": "dbf97f2e6a4583995f18bb845f89e9f54e2f090b2f8f1b765ffe3873e02386a5"
+  },
+  {
+    "arquivo": "frontend/marketing.html",
+    "bytes": 91454,
+    "sha256": "c65139770521f842c330e3559c8735bb34f4f2f5a0aa8965affa6495c408bff3"
+  },
+  {
+    "arquivo": "tests/relacionamento/fluxos.test.cjs",
+    "bytes": 17490,
+    "sha256": "5c30506e91d196f3784771b7030bbc081404077e5eb372c47539fac6290d4c39"
+  },
+  {
+    "arquivo": "tests/relacionamento/oauth.test.cjs",
+    "bytes": 2457,
+    "sha256": "2c78c906e138a5e06c89d762c49b5d5bdb266f415288b16927a00dfe77b06769"
+  },
+  {
+    "arquivo": "validacao/aceite-14.log",
+    "bytes": 2578,
+    "sha256": "5d1f164bdb4c7a918513b18cd2d329b196c4a4e57e9e8c12abbde154b3848eea"
+  },
+  {
+    "arquivo": "validacao/baseline-48.log",
+    "bytes": 6520,
+    "sha256": "bca8c27a27b8d9f9164b3363b36da910ebd6f44817889921f7d54d47ebd2a650"
+  },
+  {
+    "arquivo": "validacao/regressao-140.log",
+    "bytes": 19147,
+    "sha256": "d884bb0adba51f25bbae1e7aec9dbf4cb1d776568917f0bf2fcce8b43d6134fd"
+  },
+  {
+    "arquivo": "validacao/revisao-20.log",
+    "bytes": 3594,
+    "sha256": "3bed4b9897280c058c941450c892470b08baf2ed868011e520d7861dbc1dfdd2"
   }
 ]

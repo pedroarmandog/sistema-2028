@@ -782,6 +782,7 @@
       E("span", r.situacao.replaceAll("_", " "), { class: "pp-badge" }),
       E("p", "Validade: " + data(r.inicio) + " a " + data(r.fim)),
       barras(r.dados.itens),
+      E("a", "Extrato atualizado, envio e histórico", { href:"/integracoes/relacionamento.html?contrato="+encodeURIComponent(c.id) }),
     );
     const fin = card(
       "Financeiro",
