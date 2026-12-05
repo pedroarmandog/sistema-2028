@@ -94,6 +94,17 @@ async function preparar(t) {
     require("node:assert/strict").equal(r.status, 201, JSON.stringify(r.body));
     return { c: r.body, p: p.body, b, pet };
   }
-  return { ...f, s, call, body, contratar, hoje, armazenamento };
+  return {
+    ...f,
+    s,
+    call,
+    body,
+    contratar,
+    hoje,
+    armazenamento,
+    definirAgora: (valor) => {
+      agora = new Date(valor);
+    },
+  };
 }
 module.exports = { preparar };

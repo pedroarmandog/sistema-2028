@@ -27,13 +27,14 @@
     cfg,
     filtros = Object.fromEntries(new URLSearchParams(location.search)),
     seq = 0;
-  async function planoForm(p) {
+  async function planoForm(p, aposSalvar) {
     const d = modal(p ? "Editar plano" : "Novo plano"),
       b = {
         nome: p?.nome || "",
         descricao: p?.descricao || "",
         valor: p?.valor ?? "",
         validade: p?.validade || 30,
+        cicloCobranca: p?.dados?.cicloCobranca || p?.validade || 30,
         renovavel: p?.renovavel !== false,
         ativo: p?.ativo !== false,
         instrucoes: p?.dados?.instrucoes || "",
@@ -47,7 +48,7 @@
       ),
       servicos = card(
         "Serviços inclusos",
-        "Selecione serviços já cadastrados na empresa.",
+        "Defina a quantidade total por ciclo: um plano com quatro banhos deve incluir 4 unidades do serviço de banho. A frequência não aumenta esse saldo.",
       ),
       disponibilidade = card("Disponibilidade"),
       resumo = card("Resumo financeiro"),
@@ -106,6 +107,12 @@
           tipo: "number",
           min: 1,
         }),
+        campo(
+          "Ciclo de cobrança em dias",
+          b.cicloCobranca,
+          (v) => (b.cicloCobranca = v),
+          { tipo: "number", min: 1 },
+        ),
         campo("Frequência padrão", b.frequencia, (v) => (b.frequencia = v), {
           opcoes: frequencias(),
         }),
@@ -228,6 +235,7 @@
           d.close();
           aviso("Plano salvo com sucesso.");
           await atualizar();
+          if (aposSalvar) await aposSalvar();
         },
         "save",
         "primary",
@@ -265,6 +273,7 @@
         parcelas: 1,
         recorrencia: {
           tipo: "nenhuma",
+          automatico: true,
           hora: "10:00",
           quantidade: 4,
           servicoId: "",
@@ -277,10 +286,14 @@
     let preview = false,
       baseRecorrencia = b.inicio,
       revisao = 0;
-    function invalidar() {
+    let recalcularAgenda = () => {};
+    function invalidar(limparAjustes = true) {
       revisao++;
       preview = false;
+      delete b.previaHash;
+      if (limparAjustes) delete b.recorrencia.ajustes;
       avisoPrevia.replaceChildren();
+      recalcularAgenda();
     }
     const diasSemana = [
       "Domingo",
@@ -315,9 +328,32 @@
       b.inicio = proximo.toISOString().slice(0, 10);
     }
     detalhesPlano();
-    const form = E("div");
+    if (anterior) {
+      const preferencias = anterior.dados.recorrencia || {};
+      const tipo = preferencias.tipo || anterior.dados.frequencia || "nenhuma";
+      if (frequencias().some(([id]) => id === tipo)) {
+        b.recorrencia = {
+          ...b.recorrencia,
+          ...structuredClone(preferencias),
+          tipo,
+          automatico: true,
+          inicio: b.inicio,
+          datas: [],
+          ajustes: undefined,
+        };
+        if (
+          !plano()?.dados.itens.some(
+            (x) => x.servicoId === b.recorrencia.servicoId,
+          )
+        )
+          b.recorrencia.servicoId = plano()?.dados.itens[0]?.servicoId || "";
+      }
+    }
+    d.classList.add("pp-contract-editor");
+    const form = E("div", null, { class: "pp-contract-layout" });
     d.append(form);
     function render() {
+      recalcularAgenda = () => {};
       form.replaceChildren();
       if (anterior)
         form.append(
@@ -385,7 +421,10 @@
           campo(
             "Encerrar antecipadamente o ciclo anterior",
             b.encerrarAnterior === true,
-            (v) => (b.encerrarAnterior = v),
+            (v) => {
+              b.encerrarAnterior = v;
+              invalidar(false);
+            },
             { tipo: "checkbox" },
           ),
         );
@@ -425,21 +464,39 @@
             },
             { tipo: "date" },
           ),
-          campo("Valor contratado (R$)", b.valor, (v) => (b.valor = v)),
+          campo("Valor contratado (R$)", b.valor, (v) => {
+            b.valor = v;
+            invalidar(false);
+          }),
         ),
         grid(
+          campo("Forma de pagamento", b.formaPagamento, (v) => {
+            b.formaPagamento = v;
+            invalidar(false);
+          }),
           campo(
-            "Forma de pagamento",
-            b.formaPagamento,
-            (v) => (b.formaPagamento = v),
+            "Pagamento confirmado",
+            b.pago,
+            (v) => {
+              b.pago = v;
+              invalidar(false);
+            },
+            {
+              tipo: "checkbox",
+            },
           ),
-          campo("Pagamento confirmado", b.pago, (v) => (b.pago = v), {
-            tipo: "checkbox",
-          }),
-          campo("Parcelas", b.parcelas, (v) => (b.parcelas = v), {
-            tipo: "number",
-            min: 1,
-          }),
+          campo(
+            "Parcelas",
+            b.parcelas,
+            (v) => {
+              b.parcelas = v;
+              invalidar(false);
+            },
+            {
+              tipo: "number",
+              min: 1,
+            },
+          ),
         ),
         campo(
           "Frequência de agendamento",
@@ -562,7 +619,6 @@
               if (select) select.value = r.diaSemana;
             }
             invalidar();
-            if (v) calendar?.atualizarSelecao([v]);
           },
           { tipo: "date" },
         );
@@ -586,7 +642,7 @@
                 );
                 r.inicio = dt.toISOString().slice(0, 10);
                 dateInput.value = r.inicio;
-                calendar?.atualizarSelecao([r.inicio]);
+
                 invalidar();
               },
               { opcoes: diasSemana.map((name, i) => [i, name]) },
@@ -680,7 +736,7 @@
         calendar = U.calendario({
           inicio: b.inicio,
           fim: b.fim,
-          selecionadas: custom ? r.datas : [r.inicio || b.inicio],
+          selecionadas: custom ? r.datas : [],
           multiplo: custom,
           onchange: (dates) => {
             if (custom) {
@@ -716,9 +772,208 @@
           r.quantidade = r.datas.length;
           if (q) q.value = r.quantidade;
         }
+        agendaBox.classList.add("pp-contract-agenda");
+        const previstos = E("div", null, {
+            class: "pp-occurrences",
+            "aria-live": "polite",
+          }),
+          resumoContrato = E("div", null, { class: "pp-contract-summary" });
+        recalcularAgenda = () => {
+          previstos.replaceChildren();
+          resumoContrato.replaceChildren();
+          const item = plano()?.dados.itens.find(
+              (x) => x.servicoId === r.servicoId,
+            ),
+            saldo = Number(item?.quantidade || 0);
+          let datas = [];
+          try {
+            if (!window.PacotesRecorrencia)
+              throw Error("Recarregue a página para atualizar o calendário.");
+            datas = window.PacotesRecorrencia.recorrencia(r, b.inicio, b.fim, {
+              saldo,
+            });
+            r.quantidade = datas.length;
+          } catch (e) {
+            r.quantidade = 0;
+            // Preserve os campos para corrigir uma data inválida sem apagar os demais ajustes.
+            if (r.ajustes?.length) {
+              try {
+                datas = window.PacotesRecorrencia.recorrencia(
+                  { ...r, ajustes: undefined },
+                  b.inicio,
+                  b.fim,
+                  { saldo },
+                ).map((dt) => {
+                  const ajuste = r.ajustes.find((x) => x.origem === dt.data);
+                  return ajuste ? { ...dt, ...ajuste } : dt;
+                });
+                r.quantidade = datas.length;
+              } catch {}
+            }
+            previstos.append(E("p", e.message, { class: "pp-warning" }));
+          }
+          const q = [...form.querySelectorAll("label")]
+            .find((l) => l.querySelector("span")?.textContent === "Ocorrências")
+            ?.querySelector("input");
+          if (q) {
+            q.value = r.quantidade;
+            q.readOnly = true;
+            q.title = "Calculado pela frequência, validade e saldo contratado";
+          }
+          calendar.atualizarSelecao(datas.map((x) => x.data));
+          previstos.append(E("h3", "Atendimentos previstos · " + datas.length));
+          for (const dt of datas) {
+            const row = E("div", null, { class: "pp-occurrence" }),
+              origem = dt.origem || dt.data;
+            const ajustar = (chave, valor) => {
+              const ajuste = {
+                origem,
+                data: dt.data,
+                hora: dt.hora,
+                [chave]: valor,
+              };
+              r.ajustes = [
+                ...(r.ajustes || []).filter((x) => x.origem !== origem),
+                ajuste,
+              ];
+              invalidar(false);
+            };
+            row.append(
+              campo("Data do atendimento", dt.data, (v) => ajustar("data", v), {
+                tipo: "date",
+              }),
+              campo(
+                "Horário do atendimento",
+                dt.hora,
+                (v) => ajustar("hora", v),
+                { tipo: "time" },
+              ),
+            );
+            row.querySelector('input[type="date"]').min = b.inicio;
+            row.querySelector('input[type="date"]').max = b.fim;
+            const diaSemana = new Date(
+              dt.data + "T12:00:00Z",
+            ).toLocaleDateString("pt-BR", { weekday: "long", timeZone: "UTC" });
+            row.append(
+              E(
+                "small",
+                diaSemana +
+                  " · " +
+                  (item?.nome || "Serviço") +
+                  (r.profissionalNome ? " · " + r.profissionalNome : ""),
+              ),
+              E("small", "Disponibilidade ainda não conferida", {
+                class: "pp-occurrence-status",
+              }),
+            );
+            row.dataset.origem = origem;
+            previstos.append(row);
+          }
+          const total = (plano()?.dados.itens || []).reduce(
+            (n, x) => n + Number(x.quantidade),
+            0,
+          );
+          const ciclo = Number(
+            plano()?.dados.cicloCobranca || plano()?.validade || 30,
+          );
+          const cobranca = new Date(b.inicio + "T12:00:00Z");
+          cobranca.setUTCDate(cobranca.getUTCDate() + ciclo);
+          resumoContrato.append(
+            E("h3", plano()?.nome || "Resumo da contratação"),
+          );
+          for (const [nome, valor] of [
+            ["Serviços contratados", total],
+            [item?.nome || "Serviço recorrente", saldo],
+            ["Agendamentos previstos", datas.length],
+            [
+              "Serviços deste tipo sem agendar",
+              Math.max(0, saldo - datas.length),
+            ],
+            ["Valor contratado", dinheiro(b.valor)],
+            ["Validade", data(b.inicio) + " a " + data(b.fim)],
+            [
+              "Frequência",
+              frequencias().find((x) => x[0] === r.tipo)?.[1] || r.tipo,
+            ],
+            ["Horário padrão", r.hora],
+            [
+              "Próxima renovação",
+              plano()?.renovavel && b.fim
+                ? data(
+                    new Date(
+                      new Date(b.fim + "T12:00:00Z").getTime() + 86400000,
+                    )
+                      .toISOString()
+                      .slice(0, 10),
+                  )
+                : "Não prevista",
+            ],
+            ["Ciclo de cobrança", ciclo + " dias"],
+            [
+              "Referência da próxima cobrança",
+              Number.isFinite(cobranca.getTime())
+                ? data(cobranca.toISOString().slice(0, 10))
+                : "—",
+            ],
+          ]) {
+            const line = E("div");
+            line.append(E("span", nome), E("strong", valor));
+            resumoContrato.append(line);
+          }
+          if (saldo === 1)
+            resumoContrato.append(
+              E(
+                "p",
+                "Este plano inclui apenas 1 unidade deste serviço. Para quatro banhos, revise a quantidade nos serviços do plano antes de contratar. Contratos existentes não serão alterados.",
+                { class: "pp-warning" },
+              ),
+            );
+          if (!custom && datas.length === saldo) {
+            try {
+              const possiveis = window.PacotesRecorrencia.recorrencia(
+                { ...r, ajustes: undefined },
+                b.inicio,
+                b.fim,
+                { saldo: 1000 },
+              ).length;
+              if (possiveis > saldo)
+                resumoContrato.append(
+                  E(
+                    "p",
+                    "Existem outras datas possíveis na validade, mas os agendamentos foram limitados ao saldo contratado. Revise os serviços do plano se desejar mais atendimentos.",
+                    { class: "pp-warning" },
+                  ),
+                );
+            } catch {}
+          }
+          if (saldo > datas.length)
+            resumoContrato.append(
+              E(
+                "p",
+                "Há saldo sem agendamento nesta regra/validade. Ele permanece no contrato; não foram inventadas datas fora da validade. Máximo de 100 agendamentos por contratação.",
+                { class: "pp-warning" },
+              ),
+            );
+          resumoContrato.append(
+            botao("Revisar quantidade do plano", () =>
+              planoForm(plano(), () => {
+                invalidar();
+                render();
+              }),
+            ),
+          );
+          resumoContrato.append(
+            E(
+              "small",
+              "Agendar não consome serviços. A cobrança é uma referência do ciclo; não há cobrança automática adicional. Confira a disponibilidade antes de confirmar.",
+            ),
+          );
+        };
         agendaBox.append(
           rules,
           calendar,
+          previstos,
+          resumoContrato,
           E(
             "p",
             "As ocorrências devem caber na validade do contrato e no saldo do serviço. O horário informado é aplicado às datas escolhidas.",
@@ -728,9 +983,17 @@
         form.append(agendaBox);
       }
       form.append(
-        campo("Observações", b.observacoes || "", (v) => (b.observacoes = v), {
-          tipo: "textarea",
-        }),
+        campo(
+          "Observações",
+          b.observacoes || "",
+          (v) => {
+            b.observacoes = v;
+            invalidar(false);
+          },
+          {
+            tipo: "textarea",
+          },
+        ),
         botao("Conferir datas e disponibilidade", async () => {
           if (!b.clienteId || !b.petId)
             throw Error(
@@ -744,10 +1007,39 @@
           const atual = revisao;
           const r = await api("previa", { method: "POST", body: b });
           if (atual !== revisao || !d.isConnected) return;
-          preview = true;
+          preview = r.disponivel !== false;
+          b.previaHash = r.previaHash;
           avisoPrevia.textContent = r.datas.length
             ? r.datas.map((x) => data(x.data) + " às " + x.hora).join(" · ")
             : "Contratação sem agendamentos automáticos.";
+          for (const slot of r.disponibilidade || []) {
+            const linha = [...form.querySelectorAll(".pp-occurrence")].find(
+              (x) => x.dataset.origem === (slot.origem || slot.data),
+            );
+            const status = linha?.querySelector(".pp-occurrence-status");
+            if (status) {
+              status.textContent = slot.disponivel ? "Disponível" : slot.motivo;
+              status.classList.toggle("pp-warning", !slot.disponivel);
+              status.classList.toggle("pp-slot-ok", slot.disponivel);
+            }
+            const avisoSlot = E(
+              "p",
+              data(slot.data) +
+                " às " +
+                slot.hora +
+                " — " +
+                (slot.disponivel ? "Disponível" : slot.motivo),
+              { class: slot.disponivel ? "pp-slot-ok" : "pp-warning" },
+            );
+            avisoPrevia.append(avisoSlot);
+          }
+          if (!preview)
+            avisoPrevia.append(
+              E(
+                "strong",
+                "Ajuste os atendimentos com conflito e confira novamente.",
+              ),
+            );
         }),
         avisoPrevia,
         botao(
@@ -771,6 +1063,74 @@
           "primary",
         ),
       );
+      const main = E("div", null, { class: "pp-contract-main" }),
+        side = E("aside", null, { class: "pp-contract-side" }),
+        footer = E("div", null, {
+          class: "pp-modal-footer pp-contract-footer",
+        });
+      const children = [...form.children];
+      let secao;
+      function novaSecao(titulo) {
+        secao = E("section", null, { class: "pp-contract-section" });
+        secao.append(E("h3", titulo));
+        main.append(secao);
+      }
+      for (const child of children) {
+        if (child.classList.contains("pp-contract-agenda")) side.append(child);
+        else if (child === avisoPrevia) side.append(child);
+        else if (child.tagName === "BUTTON") footer.append(child);
+        else {
+          const labels = [...child.querySelectorAll(".pp-field > span")].map(
+            (x) => x.textContent,
+          );
+          if (
+            child.querySelector('[aria-label="Pesquisar cliente"]') ||
+            (!secao && anterior)
+          )
+            novaSecao("Cliente e pet");
+          else if (labels.includes("Plano")) novaSecao("Informações do plano");
+          else if (labels.includes("Forma de pagamento"))
+            novaSecao("Pagamento");
+          else if (
+            child.matches(".pp-field") &&
+            child.firstChild?.textContent === "Frequência de agendamento"
+          )
+            novaSecao("Agendamento recorrente");
+          if (!secao) novaSecao("Contratação");
+          secao.append(child);
+        }
+      }
+      if (!side.querySelector(".pp-contract-agenda")) {
+        const resumo = card(
+            "Resumo da contratação",
+            "Sem agendamentos automáticos. O saldo poderá ser utilizado dentro da validade.",
+          ),
+          detalhes = E("div", null, { class: "pp-contract-summary" });
+        resumo.append(detalhes);
+        side.prepend(resumo);
+        recalcularAgenda = () => {
+          detalhes.replaceChildren(E("h3", plano()?.nome || "Plano"));
+          for (const [nome, valor] of [
+            ["Valor contratado", dinheiro(b.valor)],
+            ["Validade", data(b.inicio) + " a " + data(b.fim)],
+            [
+              "Ciclo de cobrança",
+              (plano()?.dados.cicloCobranca || plano()?.validade) + " dias",
+            ],
+            ...(plano()?.dados.itens || []).map((x) => [
+              x.nome,
+              x.quantidade + " serviços",
+            ]),
+            ["Agendamentos previstos", 0],
+          ]) {
+            const linha = E("div");
+            linha.append(E("span", nome), E("strong", valor));
+            detalhes.append(linha);
+          }
+        };
+      }
+      form.replaceChildren(main, side, footer);
+      recalcularAgenda();
     }
     render();
   }
@@ -782,7 +1142,11 @@
       E("span", r.situacao.replaceAll("_", " "), { class: "pp-badge" }),
       E("p", "Validade: " + data(r.inicio) + " a " + data(r.fim)),
       barras(r.dados.itens),
-      E("a", "Extrato atualizado, envio e histórico", { href:"/integracoes/relacionamento.html?contrato="+encodeURIComponent(c.id) }),
+      E("a", "Extrato atualizado, envio e histórico", {
+        href:
+          "/integracoes/relacionamento.html?contrato=" +
+          encodeURIComponent(c.id),
+      }),
     );
     const fin = card(
       "Financeiro",
@@ -991,7 +1355,12 @@
     n.append(
       E(
         "small",
-        usado + " utilizados · " + Math.max(0, total - usado) + " restantes",
+        usado +
+          " utilizados · " +
+          Math.max(0, total - usado) +
+          " restantes · " +
+          (total ? Math.round((usado / total) * 100) : 0) +
+          "%",
       ),
       E("progress", null, {
         max: Math.max(total, 1),
@@ -999,6 +1368,17 @@
         "aria-label": "Serviços consumidos de " + c.dados.pet,
       }),
     );
+    n.title = items
+      .map(
+        (x) =>
+          x.nome +
+          ": " +
+          Number(x.consumida || 0) +
+          " de " +
+          x.quantidade +
+          " utilizados",
+      )
+      .join(" · ");
     return n;
   }
   async function visao(dest, query) {
@@ -1668,26 +2048,7 @@
     try {
       cfg = await api("config");
       if (n !== seq) return;
-      const breadcrumb = E("div", null, { class: "pp-breadcrumb" }),
-        link = E("a", "Atendimento", { href: "/atendimento/atendimento.html" });
-      breadcrumb.append(
-        U.icone("home"),
-        link,
-        E("span", "/"),
-        E("span", "Planos e Pacotes"),
-      );
-      const head = E("div", null, { class: "pp-page-head" }),
-        title = E("div");
-      title.append(
-        E("h1", "Planos e Pacotes"),
-        E("p", "Gerencie cuidados recorrentes e acompanhe seus resultados.", {
-          class: "pp-muted",
-        }),
-      );
-      head.append(title);
-      if (cfg.liberado && cfg.ativo)
-        head.append(U.acao("Novo plano", () => planoForm(), "plus", "primary"));
-      root.replaceChildren(breadcrumb, head);
+      root.replaceChildren();
       if (!cfg.liberado) {
         root.append(
           card(
@@ -1718,7 +2079,13 @@
         b.setAttribute("aria-current", aba === s ? "page" : "false");
         tabs.append(b);
       });
-      root.append(tabs);
+      const toolbar = E("div", null, { class: "pp-page-toolbar" });
+      toolbar.append(tabs);
+      if (cfg.liberado && cfg.ativo)
+        toolbar.append(
+          U.acao("Novo plano", () => planoForm(), "plus", "primary"),
+        );
+      root.append(toolbar);
       if (!cfg.ativo && aba !== "Configurações") {
         root.append(
           card(

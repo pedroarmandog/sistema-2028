@@ -39,7 +39,7 @@ test("interface real consulta APIs: visão geral, novo plano, contrato, configur
       ...o,
       headers: { ...o.headers, Authorization: "Bearer " + f.tokens[1] },
     });
-  for (const n of ["ui", "atendimento", "gestor"])
+  for (const n of ["recorrencia", "ui", "atendimento", "gestor"])
     await w.eval(
       fs.readFileSync(
         path.join(

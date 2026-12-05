@@ -283,8 +283,18 @@ function criar(s, { authUser, authAdmin }) {
   gestor.post(
     "/previa",
     wrap(async (req, res) => {
-      const r = await s.previa(emp(req), req.body);
-      res.json({ datas: r.datas, inicio: r.inicio, fim: r.fim });
+      const r = await s.previa(emp(req), req.body, undefined, {
+        detalhada: req.body.recorrencia?.automatico === true,
+      });
+      res.json({
+        datas: r.datas,
+        inicio: r.inicio,
+        fim: r.fim,
+        disponibilidade: r.disponibilidade,
+        disponivel: r.disponivel,
+        resumo: r.resumo,
+        previaHash: r.previaHash,
+      });
     }),
   );
   gestor.get(

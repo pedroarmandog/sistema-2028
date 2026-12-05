@@ -170,6 +170,7 @@ function criar({
         normal: V.moeda(itens.reduce((a, x) => a + x.quantidade * x.preco, 0)),
         instrucoes: V.texto(b.instrucoes, 4000),
         frequencia: V.texto(b.frequencia || "semanal", 40),
+        cicloCobranca: V.inteiro(b.cicloCobranca || b.validade, 1, 3650),
       };
       const values = {
         nome,
@@ -181,6 +182,8 @@ function criar({
         dados,
       };
       const row = id ? await proprio(m.Plano, emp, id, t) : null;
+      if (row && b.cicloCobranca == null && V.json(row.dados).cicloCobranca)
+        values.dados.cicloCobranca = V.json(row.dados).cicloCobranca;
       const out = row
         ? await row.update(values, opts(t))
         : await m.Plano.create(
@@ -198,7 +201,7 @@ function criar({
       return out;
     });
   }
-  async function previa(emp, b, t) {
+  async function previa(emp, b, t, opcoes = {}) {
     const cfg = await config(emp, t),
       p = await proprio(m.Plano, emp, b.planoId, t);
     if (!p.ativo) throw V.falha("Plano inativo.");
@@ -211,23 +214,123 @@ function criar({
     if (fim < inicio || fim > V.somar(inicio, 3650))
       throw V.falha("Validade inválida.");
     const dados = V.json(p.dados),
-      datas = V.recorrencia(b.recorrencia, inicio, fim),
-      it = dados.itens.find((x) => x.servicoId === b.recorrencia?.servicoId);
+      it = dados.itens.find((x) => x.servicoId === b.recorrencia?.servicoId),
+      datas = V.recorrencia(b.recorrencia, inicio, fim, {
+        saldo: it?.quantidade,
+      });
     if (datas.length && (!it || datas.length > it.quantidade))
       throw V.falha("Ocorrências excedem o saldo contratado.");
     const prof = await profissional(emp, b.recorrencia?.profissionalId, t);
-    for (const dt of datas)
-      await conflito(
-        emp,
-        pet.id,
-        dt.data,
-        dt.hora,
-        it.duracao,
-        prof,
-        cfg,
-        null,
-        t,
-      );
+    const disponibilidade = [];
+    // Reaproveita as regras da agenda quando a empresa já as configurou.
+    // Limites comerciais do portal (antecedência/horizonte) não limitam o ERP.
+    let expediente;
+    const PortalConfig = db.models.ClientePortalConfig;
+    if (
+      b.recorrencia?.automatico &&
+      PortalConfig &&
+      db.__clientePortalDisponivel !== false
+    ) {
+      try {
+        const row = await PortalConfig.findByPk(emp, opts(t));
+        const regras = V.json(row?.regras);
+        if (row?.ativo && regras.dias?.length && regras.duracaoPadrao)
+          expediente = {
+            ...row.get({ plain: true }),
+            regras: { ...regras, antecedencia: 0, horizonte: 3650 },
+          };
+      } catch (e) {
+        if (
+          e.original?.code !== "ER_NO_SUCH_TABLE" &&
+          !/no such table/i.test(e.original?.message || "")
+        )
+          throw e;
+      }
+    }
+    for (const dt of datas) {
+      try {
+        if (expediente) {
+          try {
+            await agenda
+              .criarAgenda({
+                ERP,
+                m: {},
+                agora: () => new Date(dt.data + "T00:00:00-03:00"),
+              })
+              .validar(
+                expediente,
+                {
+                  petId: pet.id,
+                  data: dt.data,
+                  hora: dt.hora,
+                  servicoId: it.servicoId,
+                  profissionalId: b.recorrencia?.profissionalId,
+                },
+                {
+                  ...opts(t),
+                  portalServico: {
+                    id: it.servicoId,
+                    duracao: it.duracao,
+                    profissionalNome: prof,
+                    profissional: b.recorrencia?.profissionalId,
+                  },
+                  portalAgenda: [],
+                },
+              );
+          } catch (e) {
+            if ([400, 409].includes(e.status)) e.publica = true;
+            throw e;
+          }
+        }
+        await conflito(
+          emp,
+          pet.id,
+          dt.data,
+          dt.hora,
+          it.duracao,
+          prof,
+          cfg,
+          null,
+          t,
+        );
+        disponibilidade.push({ ...dt, disponivel: true });
+      } catch (e) {
+        if (!opcoes.detalhada || ![400, 409].includes(e.status)) throw e;
+        disponibilidade.push({ ...dt, disponivel: false, motivo: e.message });
+      }
+    }
+    const resumo = {
+      totalServicos: dados.itens.reduce((n, x) => n + Number(x.quantidade), 0),
+      servicoRecorrente: it?.nome || null,
+      quantidadeServico: Number(it?.quantidade || 0),
+      agendamentos: datas.length,
+      limitadoPeloSaldo: !!(
+        b.recorrencia?.automatico &&
+        it &&
+        b.recorrencia.tipo !== "personalizada" &&
+        V.recorrencia({ ...b.recorrencia, ajustes: undefined }, inicio, fim, {
+          saldo: 1000,
+        }).length > Number(it.quantidade)
+      ),
+      saldoSemAgendar: Math.max(0, Number(it?.quantidade || 0) - datas.length),
+      valor: b.valor == null ? Number(p.valor) : V.moeda(b.valor),
+      cicloCobranca: dados.cicloCobranca || p.validade,
+      referenciaCobranca: V.somar(inicio, dados.cicloCobranca || p.validade),
+      proximaRenovacao: p.renovavel ? V.somar(fim, 1) : null,
+    };
+    const previaHash = crypto
+      .createHash("sha256")
+      .update(
+        JSON.stringify({
+          plano: p.id,
+          itens: dados.itens,
+          inicio,
+          fim,
+          datas,
+          resumo,
+        }),
+      )
+      .digest("hex");
     return {
       plano: p,
       cliente: cli,
@@ -237,6 +340,10 @@ function criar({
       itens: dados.itens.map((x) => ({ ...x, consumida: 0 })),
       datas,
       profissional: prof,
+      disponibilidade,
+      resumo,
+      previaHash,
+      disponivel: disponibilidade.every((x) => x.disponivel),
     };
   }
   async function conflito(
@@ -345,6 +452,11 @@ function criar({
       if (ant && (ant.estado !== "ativo" || !V.json(ant.dados).renovavel))
         throw V.falha("Contrato indisponível para renovação.", 409);
       const pr = await previa(emp, b, t);
+      if (b.previaHash && b.previaHash !== pr.previaHash)
+        throw V.falha(
+          "O plano ou as datas mudaram. Confira novamente a prévia.",
+          409,
+        );
       if (ant && pr.inicio <= ant.fim && b.encerrarAnterior !== true)
         throw V.falha(
           "Para renovar antes do vencimento, confirme o encerramento antecipado do ciclo anterior.",
@@ -370,6 +482,11 @@ function criar({
               descricao: pr.plano.descricao,
               instrucoes: V.json(pr.plano.dados).instrucoes,
               frequencia: V.json(pr.plano.dados).frequencia,
+              cicloCobranca: pr.resumo.cicloCobranca,
+              referenciaCobranca: pr.resumo.referenciaCobranca,
+              proximaRenovacao: pr.resumo.proximaRenovacao,
+              recorrencia: b.recorrencia,
+
               cliente: pr.cliente.nome,
               pet: pr.pet.nome,
               renovavel: pr.plano.renovavel,

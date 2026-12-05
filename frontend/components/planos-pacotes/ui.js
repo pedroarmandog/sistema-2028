@@ -200,7 +200,15 @@
     return wrap;
   }
   const dinheiro = (n) =>
-      Number(n || 0).toLocaleString("pt-BR", {
+      Number(
+        typeof n === "string"
+          ? n
+              .trim()
+              .replace(/R\$|\s/g, "")
+              .replace(/\.(?=\d{3}(?:\D|$))/g, "")
+              .replace(",", ".")
+          : n || 0,
+      ).toLocaleString("pt-BR", {
         style: "currency",
         currency: "BRL",
       }),
@@ -506,7 +514,14 @@
         );
         b.setAttribute("aria-pressed", String(values.has(date)));
         b.disabled = date < inicio || date > fim;
-        if (values.has(date)) b.classList.add("selected");
+        if (values.has(date)) {
+          b.classList.add("selected");
+          b.classList.add(
+            date === [...values].sort()[0]
+              ? "pp-first-date"
+              : "pp-recurring-date",
+          );
+        }
         days.append(b);
       }
       const summary = E("div", null, {
@@ -518,7 +533,11 @@
           "small",
           multiplo
             ? values.size + " data(s) selecionada(s)"
-            : "Primeira data: " + data([...values][0]),
+            : "Primeiro atendimento: " +
+                data([...values].sort()[0]) +
+                " · " +
+                values.size +
+                " ocorrência(s)",
         ),
       );
       if (multiplo) {
@@ -533,7 +552,12 @@
           );
         summary.append(tags);
       }
-      box.append(head, days, summary);
+      const legend = E("div", null, { class: "pp-calendar-legend" });
+      legend.append(
+        E("span", "Primeiro atendimento"),
+        E("span", "Atendimentos recorrentes"),
+      );
+      box.append(head, days, legend, summary);
       if (focus)
         box
           .querySelector('[data-date="' + focus + '"]')
@@ -541,7 +565,6 @@
     }
     box.atualizarSelecao = (dates) => {
       values = new Set(dates);
-      if (dates[0]) month = dates[0].slice(0, 7);
       render();
     };
     render();

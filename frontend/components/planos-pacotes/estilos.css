@@ -1373,3 +1373,215 @@
   background: var(--pp-soft);
   color: var(--pp-primary);
 }
+
+/* Contratação: mesmos componentes, campos consistentes e prévia lado a lado. */
+.pp-page-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.pp-page-toolbar .pp-tabs {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.pp-contract-editor {
+  width: min(1320px, calc(100% - 32px));
+}
+.pp-contract-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(360px, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.pp-contract-main,
+.pp-contract-side {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+}
+.pp-contract-main .pp-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+.pp-contract-side .pp-card {
+  margin: 0;
+  padding: 18px;
+}
+.pp-contract-side .pp-calendar {
+  width: 100%;
+  max-width: none;
+  margin: 14px 0;
+  box-sizing: border-box;
+}
+.pp-contract-footer {
+  grid-column: 1 / -1;
+  position: sticky;
+  bottom: -24px;
+  background: var(--pp-surface);
+  z-index: 12;
+  margin: 0 -4px -24px;
+  padding: 16px 4px;
+  justify-content: flex-end;
+}
+.pp-modal.pp .pp-field input:not([type="checkbox"]),
+.pp-modal.pp .pp-field select,
+.pp-modal.pp .pp-field textarea {
+  border: 1px solid var(--pp-border) !important;
+  border-radius: 9px !important;
+  background: var(--pp-surface) !important;
+  color: var(--pp-ink) !important;
+  min-height: 42px;
+  padding: 10px 12px !important;
+  width: 100%;
+  box-shadow: none;
+}
+.pp-modal.pp .pp-field input:focus,
+.pp-modal.pp .pp-field select:focus,
+.pp-modal.pp .pp-field textarea:focus {
+  outline: 2px solid var(--pp-primary);
+  outline-offset: 1px;
+  border-color: var(--pp-primary) !important;
+}
+.pp-modal.pp .pp-field input[readonly] {
+  background: var(--pp-soft) !important;
+}
+.pp-occurrences {
+  display: grid;
+  gap: 9px;
+  max-height: 230px;
+  overflow: auto;
+  margin: 14px 0;
+}
+.pp-occurrences h3,
+.pp-contract-summary h3 {
+  font-size: 14px;
+  margin: 5px 0 9px;
+}
+.pp-occurrence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 0.65fr);
+  gap: 10px;
+  padding: 9px;
+  border: 1px solid var(--pp-border);
+  border-radius: 10px;
+}
+.pp-occurrence .pp-field > span {
+  font-size: 11px;
+}
+.pp-contract-summary {
+  border-top: 1px solid var(--pp-border);
+  padding-top: 12px;
+}
+.pp-contract-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 12px;
+}
+.pp-contract-summary strong {
+  text-align: right;
+}
+.pp-contract-summary small {
+  display: block;
+  color: var(--pp-muted);
+  line-height: 1.5;
+  margin-top: 10px;
+}
+.pp-warning {
+  color: #824b0a;
+  background: #fff5df;
+  border-left: 3px solid #eab052;
+  border-radius: 6px;
+  padding: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.pp-slot-ok {
+  color: #176b3e;
+  font-size: 12px;
+}
+.pp-calendar .pp-calendar-day.selected.pp-recurring-date {
+  background: color-mix(in srgb, var(--pp-primary) 14%, white);
+  color: var(--pp-primary);
+  border-color: transparent;
+}
+.pp-calendar .pp-calendar-day.selected.pp-first-date {
+  background: var(--pp-primary);
+  color: white;
+}
+@media (max-width: 960px) {
+  .pp-contract-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pp-contract-footer {
+    grid-column: 1;
+  }
+  .pp-page-toolbar {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+  .pp-page-toolbar .pp-tabs {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 560px) {
+  .pp-contract-editor {
+    width: calc(100% - 16px);
+    padding: 0 12px 18px;
+  }
+  .pp-contract-main .pp-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pp-contract-footer {
+    bottom: -18px;
+    flex-wrap: wrap;
+  }
+  .pp-contract-footer .pp-btn {
+    flex: 1 1 100%;
+  }
+}
+
+.pp-occurrence > small {
+  grid-column: 1 / -1;
+  color: var(--pp-muted);
+  overflow-wrap: anywhere;
+}
+
+.pp-contract-section {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  border-bottom: 1px solid var(--pp-border);
+  padding-bottom: 16px;
+}
+.pp-contract-section h3 {
+  margin: 0;
+  color: var(--pp-ink);
+  font-size: 14px;
+}
+.pp-contract-section:last-child {
+  border-bottom: 0;
+}
+.pp-calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--pp-muted);
+  margin-top: 12px;
+}
+.pp-calendar-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--pp-primary);
+  margin-right: 5px;
+}
+.pp-calendar-legend span:last-child::before {
+  background: color-mix(in srgb, var(--pp-primary) 18%, var(--pp-surface));
+}
