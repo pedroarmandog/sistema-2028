@@ -1,4 +1,4 @@
-﻿// ============================================
+// ============================================
 // Marketing.js — Módulo de Mensagens Automáticas via WhatsApp
 // --------------------------------------------
 // Dados 100% persistidos no banco (MySQL).
@@ -14,9 +14,7 @@ console.log("[Marketing] Módulo carregado");
 // ISOLAMENTO MULTI-TENANT: respeitar window.VPS_URL mesmo quando vazio (same-origin).
 // "" (string vazia) é intencional — nunca cair no fallback de produção.
 const VPS_URL =
-  window.VPS_URL !== undefined && window.VPS_URL !== null
-    ? window.VPS_URL
-    : "";
+  window.VPS_URL !== undefined && window.VPS_URL !== null ? window.VPS_URL : "";
 const API = VPS_URL + "/api/marketing";
 
 // Converte caminho relativo de imagem para URL absoluta da VPS
@@ -51,7 +49,11 @@ let _empresaIdPromise = (async function detectarEmpresaId() {
       );
     } else {
       if (sessRes.status === 401) loginNecessario = true;
-      console.warn("[Marketing] Sessão não autorizada (HTTP", sessRes.status, ")");
+      console.warn(
+        "[Marketing] Sessão não autorizada (HTTP",
+        sessRes.status,
+        ")",
+      );
     }
   } catch (e) {
     console.warn("[Marketing] Falha ao consultar /me:", e && e.message);
@@ -77,12 +79,15 @@ async function inicializarMarketing() {
   // Aguardar detecção do empresaId antes de buscar status/mensagens
   await _empresaIdPromise;
   if (!EMPRESA_ID) {
-    console.warn("[Marketing] Nenhuma empresa identificada. Página não será carregada.");
-    document.getElementById("listaMensagensAtivas").innerHTML =
-      loginNecessario ? '<p>Sua sessão do ERP expirou. <a href="/login/login.html">Entrar novamente</a></p>' : '<p>Não foi possível identificar a empresa. Atualize a página para tentar novamente.</p>';
+    console.warn(
+      "[Marketing] Nenhuma empresa identificada. Página não será carregada.",
+    );
+    document.getElementById("listaMensagensAtivas").innerHTML = loginNecessario
+      ? '<p>Sua sessão do ERP expirou. <a href="/login/login.html">Entrar novamente</a></p>'
+      : "<p>Não foi possível identificar a empresa. Atualize a página para tentar novamente.</p>";
     return;
   }
-  carregarStatusWhatsapp().catch(err => console.warn(err.message));
+  carregarStatusWhatsapp().catch((err) => avisarWhatsApp(err.message));
   carregarMensagens();
   conectarSSE();
   iniciarMonitorFilaPendente();
@@ -264,133 +269,267 @@ function mostrarNotificacaoFila(texto, tipo) {
 let revisaoWhatsapp = 0;
 let _qrPollingTimer = null;
 let pollEmAndamento = false;
-
-function exibirWhatsapp(data) {
+let _conexaoWhatsappPromise = null;
+let _ultimoWhatsapp = { status: "desconectado" };
+const elementoWhatsapp = (id) => document.getElementById(id);
+function avisarWhatsApp(mensagem) {
+  let aviso = elementoWhatsapp("wppErroConexao");
+  if (!aviso) {
+    const modal = elementoWhatsapp("modalQRCode");
+    const destino =
+      modal?.querySelector(".modal-content") ||
+      modal?.firstElementChild ||
+      modal;
+    if (!destino) return;
+    aviso = document.createElement("p");
+    aviso.id = "wppErroConexao";
+    aviso.setAttribute("role", "status");
+    aviso.setAttribute("aria-live", "polite");
+    aviso.style.cssText =
+      "color:#b91c1c;font-size:13px;margin:12px 0;white-space:pre-wrap";
+    destino.append(aviso);
+  }
+  aviso.textContent = String(mensagem || "");
+  aviso.hidden = !mensagem;
+}
+function exibirWhatsapp(data = {}) {
   revisaoWhatsapp++;
-  if (data.status !== "desconectado") avisarWhatsApp("");
-  const conectado = data.status === "conectado";
-  document.getElementById("modalQRCode").classList.toggle("whatsapp-online", conectado);
-  const aguardando = data.status === "aguardando_qr" && !!data.qrBase64;
-  const iniciando = data.status === "inicializando";
-  const visivel = (id, flag) => { document.getElementById(id).style.display = flag ? "block" : "none"; };
+  _ultimoWhatsapp = { ...data, status: data.status || "desconectado" };
+  const conectado = data.status === "conectado",
+    aguardando = data.status === "aguardando_qr" && !!data.qrBase64,
+    iniciando = data.status === "inicializando";
+  elementoWhatsapp("modalQRCode")?.classList.toggle(
+    "whatsapp-online",
+    conectado,
+  );
+  const visivel = (id, on) => {
+    const el = elementoWhatsapp(id);
+    if (el) el.style.display = on ? "block" : "none";
+  };
   visivel("qrStatusConectado", conectado);
   visivel("qrStatusAguardando", iniciando);
-  const textoConexao = document.querySelector("#qrStatusAguardando p");
-  if (textoConexao) textoConexao.textContent = data.reconectando
-    ? "Reconectando automaticamente. Não é necessário ler outro QR."
-    : "Conectando ao WhatsApp…";
   visivel("qrImageContainer", aguardando);
   visivel("qrStatusDesconectado", !conectado && !aguardando && !iniciando);
-  visivel("qrBtnDesconectar", conectado || aguardando || iniciando || !!data.requerAcao);
-  if(data.mensagem)avisarWhatsApp(data.mensagem);
-  const img = document.getElementById("qrCodeImg");
-  if (aguardando) img.src = data.qrBase64;
-  else img.removeAttribute("src");
-  const rotulo = conectado ? "Conectado" : aguardando ? "Aguardando QR" : iniciando ? (data.reconectando ? "Reconectando…" : "Conectando…") : "Desconectado";
-  const cor = conectado ? "#22c55e" : aguardando || iniciando ? "#b45309" : "#777";
-  const label = document.getElementById("wppStatusLabel");
-  label.textContent = rotulo;
-  label.style.color = cor;
-  document.getElementById("wppStatusIcon").style.color = cor;
-  document.getElementById("wppNumeroExibido").textContent = conectado && data.numero ? "+" + data.numero : rotulo;
-  document.getElementById("qrNumeroConectado").textContent = data.numero ? "+" + data.numero : "";
-  document.getElementById("btnIniciarConexao").disabled = conectado || aguardando || iniciando;
+  visivel(
+    "qrBtnDesconectar",
+    conectado || aguardando || iniciando || !!data.requerAcao,
+  );
+  const legenda = document.querySelector("#qrStatusAguardando p");
+  if (legenda)
+    legenda.textContent = data.reconectando
+      ? "Reconectando automaticamente com a sessão salva. Não é necessário ler outro QR."
+      : "Conectando ao WhatsApp…";
+  const img = elementoWhatsapp("qrCodeImg");
+  if (img) {
+    if (aguardando) img.src = data.qrBase64;
+    else img.removeAttribute("src");
+  }
+  const rotulo = conectado
+      ? "Conectado"
+      : aguardando
+        ? "Aguardando QR"
+        : iniciando
+          ? data.reconectando
+            ? "Reconectando…"
+            : "Conectando…"
+          : "Desconectado",
+    cor = conectado ? "#22c55e" : aguardando || iniciando ? "#b45309" : "#777";
+  const texto = (id, value) => {
+    const el = elementoWhatsapp(id);
+    if (el) el.textContent = value;
+  };
+  texto("wppStatusLabel", rotulo);
+  texto(
+    "wppNumeroExibido",
+    conectado && data.numero ? "+" + data.numero : rotulo,
+  );
+  texto("qrNumeroConectado", data.numero ? "+" + data.numero : "");
+  for (const id of ["wppStatusLabel", "wppStatusIcon"]) {
+    const el = elementoWhatsapp(id);
+    if (el) el.style.color = cor;
+  }
+  const btn = elementoWhatsapp("btnIniciarConexao");
+  if (btn)
+    btn.disabled =
+      !!_conexaoWhatsappPromise || conectado || aguardando || iniciando;
+  avisarWhatsApp(data.mensagem || "");
 }
-
-function avisarWhatsApp(mensagem) {
-  document.getElementById("wppErroConexao").textContent = mensagem;
+function atualizarUIWhatsapp(data) {
+  exibirWhatsapp(data);
 }
-
 async function carregarStatusWhatsapp() {
-  if (!EMPRESA_ID) return;
   const revisao = revisaoWhatsapp;
-  const res = await fetch(`${API}/whatsapp/status`, { credentials: "include", cache: "no-store" });
-  if (!res.ok) throw new Error("Sessão do ERP indisponível.");
+  const res = await fetch(`${API}/whatsapp/status`, {
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!res.ok)
+    throw Error(
+      "Não foi possível consultar a conexão. Atualize a página e verifique sua sessão.",
+    );
   const data = await res.json();
   if (revisao === revisaoWhatsapp) exibirWhatsapp(data);
+  return data;
 }
-
 function conectarSSE() {
   _sseSource?.close();
-  _sseSource = new EventSource(`${API}/whatsapp/eventos`, { withCredentials: true });
-  _sseSource.onmessage = event => {
-    const data = JSON.parse(event.data);
-    if (data.evento === "erro") avisarWhatsApp(data.mensagem || "Falha na conexão", "error");
-    exibirWhatsapp(data);
-  };
-  // O EventSource reconecta automaticamente e recebe novo snapshot.
-}
-
-async function abrirModalConexaoWhatsapp() {
-  document.getElementById("modalQRCode").style.display = "flex";
-  iniciarPollingQR();
-  try { await carregarStatusWhatsapp(); }
-  catch (err) { avisarWhatsApp(err.message, "error"); }
-}
-
-async function iniciarConexaoWhatsapp() {
-  const btn = document.getElementById("btnIniciarConexao");
-  if (btn.disabled) return;
-  exibirWhatsapp({ status: "inicializando" });
   try {
-    const res = await fetch(`${API}/whatsapp/conectar`, { method: "POST", credentials: "include" });
-    const data = await res.json();
-    if (!res.ok || !data.sucesso) throw new Error(data.erro || "Falha ao conectar.");
-    iniciarPollingQR();
-    await carregarStatusWhatsapp();
-  } catch (err) {
-    exibirWhatsapp({ status: "desconectado" });
-    avisarWhatsApp(err.message, "error");
+    const source = new EventSource(`${API}/whatsapp/eventos`, {
+      withCredentials: true,
+    });
+    _sseSource = source;
+    source.onmessage = (event) => {
+      if (_sseSource !== source) return;
+      try {
+        tratarEventoSSE(JSON.parse(event.data));
+      } catch (e) {
+        console.warn("[Marketing] Evento de conexão inválido.");
+      }
+    };
+    source.onerror = () => {
+      /* EventSource retoma a conexão; não criar outro cliente WhatsApp. */
+    };
+  } catch {
+    console.warn(
+      "[Marketing] Tempo real indisponível; consulta periódica permanece disponível.",
+    );
   }
 }
-
+function tratarEventoSSE(data) {
+  if (data.evento === "erro") {
+    exibirWhatsapp({
+      ...data,
+      status: data.status || "desconectado",
+      mensagem: data.mensagem || "Não foi possível conectar.",
+    });
+    return;
+  }
+  if (
+    ["qr", "conectado", "desconectado", "status", "status_inicial"].includes(
+      data.evento,
+    )
+  )
+    exibirWhatsapp(data);
+}
+function mostrarQRCodeImagem(qrBase64) {
+  exibirWhatsapp({ status: "aguardando_qr", qrBase64 });
+}
+function onWhatsappConectado(data) {
+  exibirWhatsapp({ ...data, status: "conectado" });
+}
+function onWhatsappDesconectado(data) {
+  exibirWhatsapp({ ...data, status: "desconectado" });
+}
+function onWhatsappErro(data) {
+  exibirWhatsapp({ ...data, status: "desconectado" });
+}
+function whatsappStatusAtual() {
+  return _ultimoWhatsapp.status;
+}
+function resetarModalQR() {
+  exibirWhatsapp(_ultimoWhatsapp);
+}
+async function abrirModalConexaoWhatsapp() {
+  const modal = elementoWhatsapp("modalQRCode");
+  if (!modal) return;
+  modal.style.display = "flex";
+  iniciarPollingQR();
+  try {
+    await carregarStatusWhatsapp();
+  } catch (e) {
+    avisarWhatsApp(e.message);
+  }
+}
+function iniciarConexaoWhatsapp() {
+  if (_conexaoWhatsappPromise) return _conexaoWhatsappPromise;
+  const btn = elementoWhatsapp("btnIniciarConexao");
+  if (
+    btn?.disabled ||
+    ["conectado", "aguardando_qr", "inicializando"].includes(
+      _ultimoWhatsapp.status,
+    )
+  )
+    return Promise.resolve();
+  _conexaoWhatsappPromise = (async () => {
+    try {
+      exibirWhatsapp({ status: "inicializando" });
+      const res = await fetch(`${API}/whatsapp/conectar`, {
+        method: "POST",
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (!res.ok || data.sucesso === false || data.erro)
+        throw Error(data.erro || "Não foi possível iniciar a conexão.");
+      iniciarPollingQR();
+      await carregarStatusWhatsapp();
+    } catch (e) {
+      exibirWhatsapp({
+        status: "desconectado",
+        mensagem: e.message || "Falha ao conectar.",
+      });
+    } finally {
+      _conexaoWhatsappPromise = null;
+      const btn = elementoWhatsapp("btnIniciarConexao");
+      if (btn)
+        btn.disabled = ["conectado", "aguardando_qr", "inicializando"].includes(
+          _ultimoWhatsapp.status,
+        );
+    }
+  })();
+  return _conexaoWhatsappPromise;
+}
 function iniciarPollingQR() {
   if (_qrPollingTimer) return;
   _qrPollingTimer = setInterval(async () => {
+    const modal = elementoWhatsapp("modalQRCode");
+    if (!modal || modal.style.display === "none") {
+      pararPollingQR();
+      return;
+    }
     if (pollEmAndamento) return;
     pollEmAndamento = true;
     const revisao = revisaoWhatsapp;
     try {
-      const res = await fetch(`${API}/whatsapp/qr-status`, { credentials: "include", cache: "no-store" });
+      const res = await fetch(`${API}/whatsapp/qr-status`, {
+        credentials: "include",
+        cache: "no-store",
+      });
       if (res.ok) {
         const data = await res.json();
         if (revisao === revisaoWhatsapp) exibirWhatsapp(data);
       }
-    } catch { /* SSE e polling retomam com a rede. */ }
-    finally { pollEmAndamento = false; }
+    } catch {
+      /* Não limpar uma sessão por falha de rede ou de interface. */
+    } finally {
+      pollEmAndamento = false;
+    }
   }, 2500);
 }
-
 function pararPollingQR() {
   clearInterval(_qrPollingTimer);
   _qrPollingTimer = null;
 }
-
 async function desconectarWhatsapp() {
   if (!(await confirmar("Deseja desconectar o WhatsApp?"))) return;
-
   try {
-    await fetch(`${API}/whatsapp/desconectar`, {
+    const res = await fetch(`${API}/whatsapp/desconectar`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       credentials: "include",
     });
-  } catch (err) {
-    console.error("[Marketing] Erro ao desconectar:", err.message);
+    if (!res.ok) throw Error("Não foi possível desconectar.");
+    exibirWhatsapp({ status: "desconectado" });
+    pararPollingQR();
+    fecharModal("modalQRCode");
+  } catch (e) {
+    avisarWhatsApp(e.message);
   }
-
-  pararPollingQR();
-  fecharModal("modalQRCode");
 }
-
-// ─────────────────────────────────────────────────────────────────
-// MENSAGENS AUTOMÁTICAS
-// ─────────────────────────────────────────────────────────────────
 
 async function carregarMensagens() {
   if (!EMPRESA_ID) {
-    document.getElementById("listaMensagensAtivas").innerHTML =
-      loginNecessario ? '<p>Sua sessão do ERP expirou. <a href="/login/login.html">Entrar novamente</a></p>' : '<p>Não foi possível identificar a empresa. Atualize a página para tentar novamente.</p>';
+    document.getElementById("listaMensagensAtivas").innerHTML = loginNecessario
+      ? '<p>Sua sessão do ERP expirou. <a href="/login/login.html">Entrar novamente</a></p>'
+      : "<p>Não foi possível identificar a empresa. Atualize a página para tentar novamente.</p>";
     return;
   }
   try {
@@ -443,8 +582,9 @@ function renderCardAtiva(m) {
     : null;
 
   let configLabel = "Imediato";
-  if (mensagemImediata(m.tipo)) { configLabel = "Imediato após o evento"; }
-  else if (config) {
+  if (mensagemImediata(m.tipo)) {
+    configLabel = "Imediato após o evento";
+  } else if (config) {
     if (config.dias && Array.isArray(config.dias)) {
       const hora = config.hora || "09:00";
       const dias = [...config.dias].sort((a, b) => a - b);
@@ -630,7 +770,7 @@ async function avancarParaConfiguracao() {
       : null;
 
   configurarModoEnvio(msg);
-  document.getElementById("horaEnvio").value=config?.hora || "09:00";
+  document.getElementById("horaEnvio").value = config?.hora || "09:00";
   // Desmarcar todos os checkboxes primeiro
   document
     .querySelectorAll('input[name="diasEnvio"]')
@@ -669,10 +809,11 @@ function mensagemImediata(tipo) {
   return ["boas_vindas", "pet_pronto", "primeiro_banho"].includes(tipo);
 }
 function configurarModoEnvio(msg) {
-  const imediato=mensagemImediata(msg?.tipo);
-  const datas=document.getElementById("marketingConfigDatas"), aviso=document.getElementById("marketingConfigImediato");
-  if(datas)datas.style.display=imediato?"none":"block";
-  if(aviso)aviso.style.display=imediato?"block":"none";
+  const imediato = mensagemImediata(msg?.tipo);
+  const datas = document.getElementById("marketingConfigDatas"),
+    aviso = document.getElementById("marketingConfigImediato");
+  if (datas) datas.style.display = imediato ? "none" : "block";
+  if (aviso) aviso.style.display = imediato ? "block" : "none";
 }
 function atualizarOpcaoEnvio() {
   // Com checkboxes, o horário é sempre visível
@@ -694,8 +835,10 @@ async function ativarMensagemConfirmado() {
   const checkboxes = document.querySelectorAll(
     'input[name="diasEnvio"]:checked',
   );
-  const imediato=mensagemImediata(_mensagens.find(m=>m.id===id)?.tipo);
-  const dias = imediato ? [0] : Array.from(checkboxes).map((cb) => parseInt(cb.value, 10));
+  const imediato = mensagemImediata(_mensagens.find((m) => m.id === id)?.tipo);
+  const dias = imediato
+    ? [0]
+    : Array.from(checkboxes).map((cb) => parseInt(cb.value, 10));
 
   if (dias.length === 0) {
     alert("Selecione pelo menos um dia para envio.");
@@ -706,9 +849,12 @@ async function ativarMensagemConfirmado() {
 
   const hora = document.getElementById("horaEnvio").value || "09:00";
   if (!imediato && !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) {
-    alert("Informe um horário válido de Brasília."); btn.disabled=false; btn.textContent="Ativar"; return;
+    alert("Informe um horário válido de Brasília.");
+    btn.disabled = false;
+    btn.textContent = "Ativar";
+    return;
   }
-  const configuracaoEnvio = imediato ? {tipo:"imediato"} : { hora, dias };
+  const configuracaoEnvio = imediato ? { tipo: "imediato" } : { hora, dias };
 
   try {
     const res = await fetch(`${API}/mensagens/${id}/ativar`, {
@@ -718,7 +864,10 @@ async function ativarMensagemConfirmado() {
       credentials: "include",
     });
 
-    if (!res.ok) { const erro=await res.json().catch(()=>({})); throw new Error(erro.erro || `HTTP ${res.status}`); }
+    if (!res.ok) {
+      const erro = await res.json().catch(() => ({}));
+      throw new Error(erro.erro || `HTTP ${res.status}`);
+    }
 
     fecharModal("modalConfigurarEnvio");
     await carregarMensagens();
@@ -768,13 +917,12 @@ function escHtml(str) {
   var lt = "&" + "lt;";
   var gt = "&" + "gt;";
   var quot = "&" + "quot;";
-  return String(str)
-    .replace(/[&<>"]/g, function(m) {
-      if (m === "&") return amp;
-      if (m === "<") return lt;
-      if (m === ">") return gt;
-      return quot;
-    });
+  return String(str).replace(/[&<>"]/g, function (m) {
+    if (m === "&") return amp;
+    if (m === "<") return lt;
+    if (m === ">") return gt;
+    return quot;
+  });
 }
 
 function mostrarToast(mensagem, tipo = "info") {
@@ -864,10 +1012,9 @@ window.MarketingSystem = {
 async function carregarEstatisticasProdutoRecorrente() {
   if (!EMPRESA_ID) return;
   try {
-    const res = await fetch(
-      `${VPS_URL}/api/produto-lembrete/estatisticas`,
-      { credentials: "include" },
-    );
+    const res = await fetch(`${VPS_URL}/api/produto-lembrete/estatisticas`, {
+      credentials: "include",
+    });
     if (!res.ok) return;
     const data = await res.json();
     const elAtivos = document.getElementById("prTotalAtivos");
@@ -894,10 +1041,9 @@ async function carregarTabelaProdutoRecorrente() {
   tbody.innerHTML = "";
 
   try {
-    const res = await fetch(
-      `${VPS_URL}/api/produto-lembrete`,
-      { credentials: "include" },
-    );
+    const res = await fetch(`${VPS_URL}/api/produto-lembrete`, {
+      credentials: "include",
+    });
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
     const lista = data.lembretes || data || [];

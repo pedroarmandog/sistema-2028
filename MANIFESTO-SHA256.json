@@ -1,92 +1,42 @@
 [
   {
-    "arquivo": "LEIA-PRIMEIRO-v11.md",
-    "bytes": 7197,
-    "sha256": "1daf0efc3d03be689e5c01dd67925ac3ef7c16ea29eca10c74a9502650e376fd"
+    "arquivo": "LEIA-PRIMEIRO-v12.md",
+    "bytes": 5692,
+    "sha256": "de850d91c3430ceabace1d2f3f4b500116a664e4f8fb72e83613c3c331c73151"
   },
   {
-    "arquivo": "backend/controllers/marketingController.js",
-    "bytes": 28994,
-    "sha256": "341bda0a2a5a3802a2cfe6b960424eb2997e3518c9b24f3a3f9a7fbaf03492ab"
+    "arquivo": "backend/scripts/diagnosticar-whatsapp-restauracao.js",
+    "bytes": 3261,
+    "sha256": "ae33b107eb599fbe0c09db88c10e1b14007fa388dd6df5e74b5b4965d3853804"
   },
   {
-    "arquivo": "backend/controllers/produtoLembreteController.js",
-    "bytes": 33883,
-    "sha256": "c30a2f7dc24c334cfa2b038bd336dca94ee9a7644dfb166451b92b280da0d45a"
+    "arquivo": "frontend/marketing.html",
+    "bytes": 91625,
+    "sha256": "ca6a9f39d948a1f15491820c930ba48a24234b0120f74ca12188fa94035fe62b"
   },
   {
-    "arquivo": "backend/routes/pushNotificationRoutes.js",
-    "bytes": 9402,
-    "sha256": "2f9ccee6dfe39bdccf3a5203cdb3f159e6347f328c2ea8a81f1e34ee0e8f44ca"
+    "arquivo": "frontend/marketing.js",
+    "bytes": 43470,
+    "sha256": "148e1b7a0d82b632d8e728ad7039c2c26d630c3d9629ce68cbc6a1c3c1dadf86"
   },
   {
-    "arquivo": "backend/services/marketingDatas.js",
-    "bytes": 1089,
-    "sha256": "04aafb657ce2e3e9cd68f1844a4faafda8cc0e5fb254be06b0a50183554ab370"
+    "arquivo": "tests/correcoes-v12/modal.test.cjs",
+    "bytes": 4827,
+    "sha256": "bab81e4fb20084103c746a743e34f6d343e01cef439c8c20ea78f645b09cd09a"
   },
   {
-    "arquivo": "backend/services/marketingEnvios.js",
-    "bytes": 7023,
-    "sha256": "00ecd68fd82341907a25e7e4c8bfdbd74c1eb9e9a54419fbaa1e5c997999e3dd"
+    "arquivo": "tests/correcoes-v12/restauracao.test.cjs",
+    "bytes": 6710,
+    "sha256": "40793da7198f033854a5d06c3eac96c98ffc97d01516791d3c5f307fe7e3309e"
   },
   {
-    "arquivo": "backend/services/marketingRecorrencias.js",
-    "bytes": 3591,
-    "sha256": "aa82c1872537176d8e833478965e148ff23b66b8b39696699f61c9898bc42a9d"
+    "arquivo": "validacao/aceite-9.log",
+    "bytes": 1026,
+    "sha256": "de76c029014f10da387a886d5d9a2144d31c0f3235760522a37c5a4511b96e8a"
   },
   {
-    "arquivo": "backend/services/marketingScheduler.js",
-    "bytes": 5471,
-    "sha256": "284247a5b891d960deab1c2e0b3756f6401e6695a41931d931e3069473b3cc4f"
-  },
-  {
-    "arquivo": "backend/services/whatsappQueue.js",
-    "bytes": 13487,
-    "sha256": "d5ab7f71bb0078025593ecde497cb93081efdfcad84e90898c80603ff5023530"
-  },
-  {
-    "arquivo": "frontend/mobile/app.html",
-    "bytes": 12416,
-    "sha256": "7243f0181b3b989df1e3a97df1da385b9d786200ce3941b97cf4d489ca61f927"
-  },
-  {
-    "arquivo": "frontend/mobile/app.js",
-    "bytes": 14722,
-    "sha256": "6ca56f4993b79a1cad102ff503a4088411287c99652e8893f64a43d0eddf4e46"
-  },
-  {
-    "arquivo": "frontend/mobile/service-worker.js",
-    "bytes": 10775,
-    "sha256": "a6947c2850e69c3cd141063f1db1be4f8e8322b176189c5b116b420034d36ac1"
-  },
-  {
-    "arquivo": "frontend/mobile/services/push.js",
-    "bytes": 8976,
-    "sha256": "a61dddc64eedabcf6d74086542533b5956868fef5ab946aec579df5b3b0fbd9a"
-  },
-  {
-    "arquivo": "tests/correcoes-v11/mensagens.test.cjs",
-    "bytes": 10219,
-    "sha256": "364a67c0fc55ada4efc2f6d4472975f9035e755aa81a4965d990469e0a22d0cc"
-  },
-  {
-    "arquivo": "tests/correcoes-v11/push.test.cjs",
-    "bytes": 4108,
-    "sha256": "9d0e48f3864eb83c78a0e1f950cce5123d39d019c12b44bf110af1c0c626899e"
-  },
-  {
-    "arquivo": "validacao/aceite-11.log",
-    "bytes": 1921,
-    "sha256": "46b62110a13ecfe8e16c2a940c918335c14ed3c1df0edde6750013e5a223b5aa"
-  },
-  {
-    "arquivo": "validacao/regressao-122.log",
-    "bytes": 15789,
-    "sha256": "ca99f8f6672ad248a9fb4f1a0510eaf806701a1aaa452b70aa118c8a58614a4c"
-  },
-  {
-    "arquivo": "validacao/revisao-12.log",
-    "bytes": 2082,
-    "sha256": "f20daecccc26d72db33da18b020b72dca02c0efdcbb50ba1bfd3fdea53b483e0"
+    "arquivo": "validacao/regressao-58.log",
+    "bytes": 6580,
+    "sha256": "e6721556a2e9fba2b492328e1d271fbed9424a4d3b3a64bda9b8fcc70256e237"
   }
 ]
