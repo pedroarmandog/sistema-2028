@@ -40,74 +40,150 @@ window.MobilePush = (function () {
    * Solicita permissão e registra a subscription no backend.
    * @returns {Promise<{ok: boolean, message: string}>}
    */
-  async function ativarNotificacoes() {
-    if (!isSupported()) {
+  let _ativacao = null;
+  function ativarNotificacoes() {
+    if (_ativacao) return _ativacao;
+    _ativacao = ativar().finally(() => {
+      _ativacao = null;
+    });
+    return _ativacao;
+  }
+  async function ativa(reg) {
+    if (reg?.active && reg.active.state !== "redundant") return reg;
+    const worker = reg?.installing || reg?.waiting;
+    if (!worker)
+      throw Object.assign(
+        Error("Service Worker ainda não está ativo. Reabra o aplicativo."),
+        { code: "PUSH_SW_INACTIVE" },
+      );
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        worker.removeEventListener("statechange", check);
+        reject(
+          Object.assign(
+            Error(
+              "O aplicativo ainda está atualizando. Reabra e tente novamente.",
+            ),
+            { code: "PUSH_SW_TIMEOUT" },
+          ),
+        );
+      }, 10000);
+      function check() {
+        if (reg.active) {
+          clearTimeout(timer);
+          worker.removeEventListener("statechange", check);
+          resolve();
+        }
+      }
+      worker.addEventListener("statechange", check);
+      check();
+    });
+    return reg;
+  }
+  const mesmosBytes = (a, b) => {
+    if (!a) return false;
+    const x = ArrayBuffer.isView(a)
+      ? new Uint8Array(a.buffer, a.byteOffset, a.byteLength)
+      : new Uint8Array(a);
+    return x.length === b.length && x.every((n, i) => n === b[i]);
+  };
+  async function ativar() {
+    if (!isSupported())
       return {
         ok: false,
-        message: "Notificações push não suportadas neste dispositivo",
+        code: "PUSH_UNSUPPORTED",
+        message:
+          "Notificações não suportadas neste navegador. No iPhone, abra o app instalado na Tela de Início.",
       };
-    }
-
-    if (!_swRegistration) {
-      return { ok: false, message: "Service Worker não inicializado" };
-    }
-
+    if (window.isSecureContext === false)
+      return {
+        ok: false,
+        code: "PUSH_HTTPS_REQUIRED",
+        message: "Abra o aplicativo usando HTTPS para ativar notificações.",
+      };
+    if (navigator.onLine === false)
+      return {
+        ok: false,
+        code: "PUSH_OFFLINE",
+        message: "Conecte-se à internet e tente novamente.",
+      };
+    let etapa = "permissao";
     try {
-      // Solicitar permissão ainda durante o gesto do usuário.
-      const permission = await Notification.requestPermission();
-      if (permission !== "granted") return { ok: false, message: "Permissão de notificação negada" };
-      const registro = _swRegistration.active ? _swRegistration : await navigator.serviceWorker.ready;
-      // Buscar chave pública VAPID do servidor
-      console.log("[Push Front] 🔄 Buscando VAPID key...");
+      if (
+        Notification.permission !== "granted" &&
+        (await Notification.requestPermission()) !== "granted"
+      )
+        return {
+          ok: false,
+          code: "PUSH_PERMISSION_DENIED",
+          message:
+            "Permita notificações nas configurações deste navegador para o PetHub.",
+        };
+      etapa = "service-worker";
+      const reg = await ativa(_swRegistration);
+      etapa = "vapid";
       const { vapidPublicKey } = await MobileApi.get(
         "/api/push/vapid-public-key",
       );
-      if (!vapidPublicKey) throw new Error("VAPID key não disponível");
-      console.log("[Push Front] ✅ VAPID key recebida:", vapidPublicKey.substring(0, 20) + "...");
-
-      // Converter chave VAPID de Base64 para Uint8Array
-      console.log("[Push Front] 🔄 Convertendo VAPID key...");
-      const applicationServerKey = urlBase64ToUint8Array(vapidPublicKey);
-      console.log("[Push Front] ✅ VAPID convertida:", applicationServerKey.length, "bytes");
-
-      // Criar subscription
-      console.log("[Push Front] 🔄 Chamando pushManager.subscribe()...");
-      let subscription = await registro.pushManager.getSubscription();
-      const chaveAnterior = subscription?.options?.applicationServerKey;
-      if (chaveAnterior) {
-        const bytes = new Uint8Array(chaveAnterior);
-        if (bytes.length !== applicationServerKey.length || !bytes.every((v, i) => v === applicationServerKey[i])) {
-          if (!await subscription.unsubscribe()) throw new Error("Não foi possível renovar o vínculo push deste aparelho.");
-          subscription = null;
+      const key = urlBase64ToUint8Array(String(vapidPublicKey || "").trim());
+      if (key.length !== 65 || key[0] !== 4)
+        throw Object.assign(
+          Error(
+            "A chave pública de notificações do servidor é inválida. Verifique o par VAPID no Render.",
+          ),
+          { code: "PUSH_VAPID_INVALID" },
+        );
+      etapa = "inscricao";
+      let sub = await reg.pushManager.getSubscription();
+      // Reutilizar inscrições válidas; renovar somente a inscrição deste dispositivo ligada a outra chave.
+      if (
+        sub?.options?.applicationServerKey &&
+        !mesmosBytes(sub.options.applicationServerKey, key)
+      ) {
+        if (!(await sub.unsubscribe()))
+          throw Error(
+            "Não foi possível atualizar a inscrição antiga deste dispositivo.",
+          );
+        sub = null;
+      }
+      if (!sub) {
+        try {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: key,
+          });
+        } catch (e) {
+          if (e.name !== "AbortError") throw e;
+          await new Promise((r) => setTimeout(r, 600));
+          sub = await reg.pushManager.getSubscription();
+          if (!sub)
+            sub = await reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: key,
+            });
         }
       }
-      const criadaAgora = !subscription;
-      if (criadaAgora) subscription = await registro.pushManager.subscribe({
-        userVisibleOnly: true, applicationServerKey,
+      etapa = "salvar";
+      await MobileApi.post("/api/push/subscribe", {
+        ...sub.toJSON(),
+        plataforma: detectarPlataforma(),
       });
-
-      // Detectar plataforma
-      const plataforma = detectarPlataforma();
-      console.log("[Push Front] ✅ Plataforma:", plataforma);
-
-      // Enviar subscription para o backend
-      console.log("[Push Front] 🔄 Enviando subscription para backend...");
-      try {
-        await MobileApi.post("/api/push/subscribe", {
-          ...subscription.toJSON(), plataforma,
-        });
-      } catch (erro) {
-        if (criadaAgora) await subscription.unsubscribe().catch(() => {});
-        throw erro;
-      }
-      console.log("[Push Front] ✅ Subscription salva no backend");
-
       return { ok: true, message: "Notificações ativadas com sucesso" };
-    } catch (err) {
-      console.warn("[Push Front] Ativação não concluída:", err.message);
+    } catch (e) {
+      console.warn("[Push] Ativação não concluída:", etapa, e.code || e.name);
+      const servico =
+        etapa === "inscricao" &&
+        (e.name === "AbortError" ||
+          /push service|registration failed/i.test(e.message));
       return {
         ok: false,
-        message: err.message || "Erro ao ativar notificações",
+        code: servico
+          ? "PUSH_SERVICE_UNAVAILABLE"
+          : e.code || "PUSH_ACTIVATION_FAILED",
+        etapa,
+        message: servico
+          ? "O serviço de notificações do navegador não conseguiu registrar este dispositivo. Tente novamente em outra rede, verifique se notificações estão liberadas e se VPN ou bloqueadores estão impedindo o serviço push. As demais funções do app continuam disponíveis."
+          : e.message || "Não foi possível ativar notificações.",
       };
     }
   }
@@ -139,7 +215,11 @@ window.MobilePush = (function () {
     if (!_swRegistration) return false;
     try {
       const sub = await _swRegistration.pushManager.getSubscription();
-      return !!sub;
+      if (!sub || Notification.permission !== "granted") return false;
+      const status = await MobileApi.post("/api/push/status", {
+        endpoint: sub.endpoint,
+      });
+      return status.ativo === true;
     } catch (_) {
       return false;
     }

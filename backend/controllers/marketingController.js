@@ -327,7 +327,8 @@ exports.listarMensagens = async (req, res) => {
       mensagens = seeds;
     }
 
-    const novos = require('../relacionamento/automacoes').modelos;
+    let novos=[];
+    try { novos=require('../relacionamento/automacoes').modelos; } catch(e) { if(e.code!=='MODULE_NOT_FOUND')throw e; }
     for (const d of novos) if (!mensagens.some(m => m.tipo === d.tipo)) {
       const [m] = await MensagemAutomatica.findOrCreate({ where: { empresaId:Number(empresaId),tipo:d.tipo }, defaults:{...d,empresaId:Number(empresaId)} });
       mensagens.push(m);
@@ -681,6 +682,7 @@ async function dispararMensagemAutomatica(
   dataAgendada,
   contexto,
   empresaId,
+  opcoes = {},
 ) {
   try {
     const { MensagemAutomatica } = require("../models");
@@ -725,32 +727,6 @@ async function dispararMensagemAutomatica(
       return null;
     }
 
-    // ── Verificação de duplicidade ──────────────────────────────────────
-    // Evita que a mesma mensagem seja enviada mais de uma vez para o mesmo
-    // agendamento (ex: quando há múltiplos triggers ou chamadas concorrentes).
-    if (contexto?.agendamentoId) {
-      const { EnvioAgendado } = require("../models");
-      const { Op } = require("sequelize");
-      const sequelize = MensagemAutomatica.sequelize;
-      const jaExiste = await EnvioAgendado.findOne({
-        where: {
-          mensagemAutomaticaId: mensagem.id,
-          telefoneDestino: String(telefone).replace(/\D/g, ""),
-          status: { [Op.in]: ["pendente", "enviado", "enviando"] },
-          [Op.and]: sequelize.literal(
-            `JSON_EXTRACT(contexto, '$.agendamentoId') = ${Number(contexto.agendamentoId)}`,
-          ),
-        },
-      });
-      if (jaExiste) {
-        console.log(
-          `[Marketing] Envio duplicado ignorado: já existe envio #${jaExiste.id} para agendamento #${contexto.agendamentoId}`,
-        );
-        return null;
-      }
-    }
-    // ── Fim da verificação de duplicidade ───────────────────────────────
-
     // Substituir variáveis no template
     const nomeEmpresa = await obterNomeEmpresa(empresaId);
     const conteudoFinal = whatsappService.substituirVariaveis(
@@ -765,66 +741,18 @@ async function dispararMensagemAutomatica(
       ? path.join(__dirname, "../..", mensagem.imagemPath)
       : null;
 
-    const config = normalizarConfig(mensagem.configuracaoEnvio);
-
-    // Se contexto já tem diasAntes (chamada do cron), agendar UMA vez para hoje na hora configurada
-    if (contexto && contexto.diasAntes !== undefined) {
-      const agora = new Date();
-      const [hora, min] = (config.hora || "09:00").split(":").map(Number);
-      const dataEnvio = criarDataHoraLocal(hora, min);
-      // Se o horário já passou hoje, enviar imediatamente
-      const dataFinal = dataEnvio <= agora ? agora : dataEnvio;
-
-      const envio = await agendarEnvio({
-        empresaId,
-        mensagemAutomaticaId: mensagem.id,
-        telefone,
-        conteudoFinal,
-        imagemPath: imagemPathFull,
-        dataAgendada: dataFinal,
-        contexto,
-      });
-      return envio;
+    const config=normalizarConfig(mensagem.configuracaoEnvio),D=require('../services/marketingDatas'),agora=new Date();
+    const ctx={...contexto,tipoMensagem:tipo};
+    const montar=(quando,c)=>agendarEnvio({empresaId:empId,mensagemAutomaticaId:mensagem.id,telefone,conteudoFinal,imagemPath:imagemPathFull,dataAgendada:quando,contexto:c},opcoes);
+    if(tipo==='lembrete_agendamento'&&dataAgendada){
+      if(ctx.agendamentoId){const ag=await require('../models').Agendamento.findOne({where:{id:ctx.agendamentoId,empresa_id:empId}});if(!ag)return null;ctx.agendamentoVersao=new Date(ag.dataAgendamento).toISOString()+':'+ag.horario;dataAgendada=new Date(ag.dataAgendamento);}
+      const envios=[];for(const dia of D.agenda(dataAgendada,config,agora)){
+        const e=await montar(dia.quando,{...ctx,diasAntes:dia.dia,disparoData:dia.data});if(e)envios.push(e);
+      }return envios.length?envios:null;
     }
+    if(ctx.diasAntes!==undefined){const data=ctx.disparoData||D.hoje(agora);const quando=D.instante(data,config.hora||'09:00');return montar(new Date(Math.max(+quando,+agora)),{...ctx,disparoData:data});}
+    return montar(dataAgendada||agora,ctx);
 
-    // Sem dataReferencia (ex: boas_vindas) → enviar imediatamente
-    if (!dataAgendada) {
-      const envio = await agendarEnvio({
-        empresaId,
-        mensagemAutomaticaId: mensagem.id,
-        telefone,
-        conteudoFinal,
-        imagemPath: imagemPathFull,
-        dataAgendada: new Date(),
-        contexto: { ...contexto, diasAntes: 0 },
-      });
-      return envio;
-    }
-
-    // Com dataReferencia (ex: lembrete_agendamento) → criar envio para CADA dia configurado
-    const agora = new Date();
-    const envios = [];
-
-    for (const dia of config.dias) {
-      const ref = new Date(dataAgendada);
-      ref.setDate(ref.getDate() - dia);
-      const [hora, min] = (config.hora || "09:00").split(":").map(Number);
-      const dataHoraLocal = criarDataHoraLocal(hora, min, ref);
-      const dataEnvio = dataHoraLocal <= agora ? agora : dataHoraLocal;
-
-      const envio = await agendarEnvio({
-        empresaId,
-        mensagemAutomaticaId: mensagem.id,
-        telefone,
-        conteudoFinal,
-        imagemPath: imagemPathFull,
-        dataAgendada: dataEnvio,
-        contexto: { ...contexto, diasAntes: dia },
-      });
-      if (envio) envios.push(envio);
-    }
-
-    return envios.length > 0 ? envios : null;
   } catch (err) {
     console.error(
       `[Marketing] Erro ao disparar mensagem "${tipo}":`,

@@ -89,6 +89,9 @@ router.post("/test", authUser, async (req, res) => {
   }
 });
 
+// Conferir somente a inscrição deste usuário e empresa, sem devolver chaves ou endpoints.
+router.post('/status',async(req,res)=>{try{const endpoint=req.body?.endpoint;if(typeof endpoint!=='string'||endpoint.length>4096)return res.status(400).json({erro:'Inscrição inválida.'});const row=await require('../models').PushSubscription.findOne({where:{endpoint,usuario_id:req.user.id,empresa_id:req.user.empresaId,ativo:true},attributes:['id']});res.json({ativo:!!row});}catch{res.status(503).json({erro:'Não foi possível verificar a inscrição.'});}});
+
 // ── POST /api/push/subscribe ──────────────────────────────
 // Registra ou atualiza uma subscription de push notifications.
 router.post("/subscribe", async (req, res) => {

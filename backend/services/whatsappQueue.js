@@ -38,6 +38,7 @@ function iniciarAgendador() {
     }
     processando = true;
     try {
+      try { await require('./marketingScheduler').executarCiclo(); } catch(e) { console.warn('[Marketing] Planejamento pendente:', e.name); }
       await processarFila();
     } catch (err) {
       console.error("[Queue] Erro no processamento da fila:", err.message);
@@ -55,7 +56,9 @@ function iniciarAgendador() {
 /**
  * Processa todos os envios pendentes que já passaram da data agendada.
  */
-async function processarFila() {
+async function processarFila(empresaFiltro) {
+  const empresa = empresaFiltro===undefined?null:Number(empresaFiltro);
+  if(empresaFiltro!==undefined&&(!Number.isSafeInteger(empresa)||empresa<1))throw Error("Empresa inválida.");
   const { EnvioAgendado, LogEnvio } = require("../models");
   const { Op } = require("sequelize");
 
@@ -65,7 +68,8 @@ async function processarFila() {
 
   // Recuperar envios presos em "enviando" há mais de 5 minutos
   const cincoMinAtras = new Date(agora.getTime() - 5 * 60 * 1000);
-  try { await require('../relacionamento/fila').recuperar({ EnvioAgendado }, cincoMinAtras); } catch(e) { console.warn('[Relacionamento] Revisão de envio pendente:', e.name); }
+  try { if(!empresa) await require('../relacionamento/fila').recuperar({ EnvioAgendado }, cincoMinAtras); } catch(e) { console.warn('[Relacionamento] Revisão de envio pendente:', e.name); }
+  await require('./marketingEnvios').recuperarAutomaticos({EnvioAgendado}, cincoMinAtras, empresa);
   // recuperar envios que ficaram presos (1 query)
   try {
     queriesThisRun.count++;
@@ -74,37 +78,14 @@ async function processarFila() {
       {
         where: {
           status: "enviando",
+          ...(empresa?{empresaId:empresa}:{}),
           updatedAt: { [Op.lt]: cincoMinAtras },
         },
       },
     );
   } catch (_) {}
 
-  // Buscar em lote apenas quando o buffer estiver vazio
-  let pendentes = [];
-  if (queueBuffer.length === 0) {
-    queriesThisRun.count++;
-    const fetched = await EnvioAgendado.findAll({
-      where: {
-        status: "pendente",
-        dataAgendada: { [Op.lte]: agora },
-        tentativas: { [Op.lt]: MAX_TENTATIVAS },
-      },
-      order: [["dataAgendada", "ASC"]],
-      limit: BATCH_SIZE,
-    });
-    if (!fetched || fetched.length === 0) {
-      console.log("[Queue] Nenhum envio pendente encontrado.");
-      console.log(
-        `[Queue] Queries estimadas nesta execução: ${queriesThisRun.count}`,
-      );
-      return;
-    }
-    queueBuffer = fetched;
-  }
-
-  // Processar o lote atual (até BATCH_SIZE) sem consultar o DB novamente
-  pendentes = queueBuffer.splice(0, BATCH_SIZE);
+  const pendentes=await EnvioAgendado.findAll({where:{status:'pendente',...(empresa?{empresaId:empresa}:{}),dataAgendada:{[Op.lte]:agora},tentativas:{[Op.lt]:MAX_TENTATIVAS}},order:[['dataAgendada','ASC'],['id','ASC']],limit:BATCH_SIZE});
   if (pendentes.length === 0) return;
 
   console.log(`[Queue] Processando lote de ${pendentes.length} envio(s)`);
@@ -121,7 +102,7 @@ async function processarFila() {
     console.log(
       `[Queue] Iniciando processamento do envio #${envio.id} (empresa ${empId})`,
     );
-    await processarEnvio(envio, LogEnvio, queriesThisRun);
+    try { await processarEnvio(envio, LogEnvio, queriesThisRun); } catch(e) { console.warn('[Queue] Envio preservado:', envio.id, e.name); }
     // Delay mínimo entre envios para evitar bursts
     await new Promise((r) => setTimeout(r, 2000));
   }
@@ -198,14 +179,20 @@ async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
     return;
   }
 
+  let ctxAutomatico=envio.contexto;
+  if(typeof ctxAutomatico==='string'){try{ctxAutomatico=JSON.parse(ctxAutomatico);}catch{ctxAutomatico=null;}}
+  if(ctxAutomatico?.agendamentoId||ctxAutomatico?.lembreteId){
+    if(!await require('./marketingEnvios').reservar(require('../models'),envio))return;
+  } else {
   // Marcar como "enviando" para evitar processamento duplicado
   try {
     queriesCounter.count++;
-    await envio.update({
-      status: "enviando",
-      tentativas: envio.tentativas + 1,
-    });
-  } catch (_) {}
+    if(typeof envio.constructor?.update==='function'){
+      const [claim]=await envio.constructor.update({status:'enviando',tentativas:envio.tentativas+1},{where:{id:envio.id,empresaId:envio.empresaId,status:'pendente',tentativas:envio.tentativas}});
+      if(!claim)return;await envio.reload();
+    }else await envio.update({status:'enviando',tentativas:envio.tentativas+1});
+  } catch (e) { return; }
+  }
 
   try {
     // Registrar log de início (não-crítico)
@@ -238,6 +225,11 @@ async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
         if (!(await require('../planosPacotes').validarEnvio(envio))) throw Error('Envio do plano perdeu a validade.');
       },
     });
+    if((ctxAutomatico?.agendamentoId||ctxAutomatico?.lembreteId)&&!contextoPacote?.pacoteSaida){
+      const validar=()=>require('./marketingEnvios').validarAutomatico(require('../models'),envio);
+      if(!await validar()){await envio.update({status:'cancelado',erroMensagem:'Lembrete não está mais autorizado.'});return;}
+      argumentosEnvio.push({mensagemId:'MA'+require('node:crypto').createHash('sha256').update(String(envio.empresaId)+':'+envio.id).digest('hex').slice(0,24).toUpperCase(),autorizar:async()=>{if(!await validar())throw Error('Lembrete perdeu a validade.');}});
+    }
     const resultado = await whatsappService.enviarMensagem(...argumentosEnvio);
     if (contextoPacote?.pacoteSaida && !resultado.sucesso && !(await require('../planosPacotes').validarEnvio(envio))) {
       await envio.update({ status: 'cancelado', erroMensagem: 'Envio do plano perdeu a validade.' });
@@ -267,7 +259,7 @@ async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
     } else {
       // Verificar se deve cancelar (máximo de tentativas)
       const novoStatus =
-        envio.tentativas >= MAX_TENTATIVAS ? "erro" : "pendente";
+        (ctxAutomatico?.agendamentoId||ctxAutomatico?.lembreteId)&&resultado.incerto ? "erro" : envio.tentativas >= MAX_TENTATIVAS ? "erro" : "pendente";
       try {
         queriesCounter.count++;
         await envio.update({
@@ -292,7 +284,7 @@ async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
       );
     }
   } catch (err) {
-    const novoStatus = envio.tentativas >= MAX_TENTATIVAS ? "erro" : "pendente";
+    const novoStatus = (ctxAutomatico?.agendamentoId||ctxAutomatico?.lembreteId) ? "erro" : envio.tentativas >= MAX_TENTATIVAS ? "erro" : "pendente";
     try {
       queriesCounter.count++;
       await envio.update({ status: novoStatus, erroMensagem: err.message });
@@ -324,125 +316,14 @@ async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
  * @param {Date} params.dataAgendada
  * @param {object} params.contexto - { clienteId, petId, agendamentoId }
  */
-async function agendarEnvio(params) {
+async function agendarEnvio(params, opcoes={}) {
   try {
-    // ISOLAMENTO MULTI-TENANT: a empresa é obrigatória — nunca usar fallback || 1
-    if (!params.empresaId) {
-      console.error(
-        "[Queue] agendarEnvio rejeitado: empresaId ausente (telefone:",
-        params && params.telefone,
-        ")",
-      );
-      return null;
-    }
-    const { EnvioAgendado } = require("../models");
-
-    // Evitar duplicata: checar se já existe envio pendente/enviado para o mesmo contexto + mensagem
-    if (params.contexto && params.mensagemAutomaticaId) {
-      const { Op } = require("sequelize");
-      const sequelize = require("../models").sequelize;
-
-      // Montar WHERE incluindo o contexto (clienteId/petId/agendamentoId) para
-      // permitir envios do mesmo tipo para telefones iguais de clientes diferentes.
-      const whereClause = {
-        mensagemAutomaticaId: params.mensagemAutomaticaId,
-        telefoneDestino: String(params.telefone).replace(/\D/g, ""),
-        status: { [Op.in]: ["enviado", "pendente", "enviando"] },
-      };
-
-      // Se o contexto contiver clienteId ou agendamentoId, usar para diferenciar
-      const ctx =
-        typeof params.contexto === "string"
-          ? JSON.parse(params.contexto)
-          : params.contexto;
-
-      const conditions = [];
-
-      if (ctx.clienteId) {
-        conditions.push(
-          sequelize.literal(
-            `JSON_EXTRACT(contexto, '$.clienteId') = ${Number(ctx.clienteId)}`,
-          ),
-        );
-      } else if (ctx.agendamentoId) {
-        conditions.push(
-          sequelize.literal(
-            `JSON_EXTRACT(contexto, '$.agendamentoId') = ${Number(ctx.agendamentoId)}`,
-          ),
-        );
-      }
-
-      // Diferenciar envios de dias distintos (multi-day)
-      if (ctx.diasAntes !== undefined && ctx.diasAntes !== null) {
-        conditions.push(
-          sequelize.literal(
-            `JSON_EXTRACT(contexto, '$.diasAntes') = ${Number(ctx.diasAntes)}`,
-          ),
-        );
-      }
-
-      // Lembretes recorrentes: cada ciclo tem data única — não bloquear ciclos futuros
-      if (ctx.cicloData) {
-        conditions.push(
-          sequelize.literal(
-            `JSON_EXTRACT(contexto, '$.cicloData') = '${ctx.cicloData}'`,
-          ),
-        );
-      }
-
-      if (conditions.length > 0) {
-        whereClause[Op.and] = conditions;
-      }
-
-      const jaExiste = await EnvioAgendado.findOne({ where: whereClause });
-
-      if (jaExiste) {
-        console.log(
-          `[Queue] Envio duplicado ignorado para ${params.telefone} (mensagem #${params.mensagemAutomaticaId})`,
-        );
-        return null;
-      }
-    }
-
-    const envio = await EnvioAgendado.create({
-      empresaId: params.empresaId,
-      mensagemAutomaticaId: params.mensagemAutomaticaId,
-      telefoneDestino: String(params.telefone).replace(/\D/g, ""),
-      conteudoFinal: params.conteudoFinal,
-      imagemPath: params.imagemPath || null,
-      status: "pendente",
-      dataAgendada: params.dataAgendada || new Date(),
-      contexto: params.contexto || null,
-    });
-
-    console.log(
-      `[Queue] Envio #${envio.id} agendado para ${params.telefone} em ${params.dataAgendada}`,
-    );
-
-    // Tentar processar imediatamente (respeitando o lock global)
-    if (envio.dataAgendada <= new Date()) {
-      setImmediate(async () => {
-        if (processando) return; // ciclo já em andamento
-        processando = true;
-        try {
-          await processarFila();
-        } catch (e) {
-          console.warn(
-            `[Queue] Falha no disparo imediato #${envio.id}:`,
-            e.message,
-          );
-        } finally {
-          processando = false;
-          lastRunAt = Date.now();
-        }
-      });
-    }
-
+    const ERP=require('../models');
+    const envio=await require('./marketingEnvios').agendar(ERP,params,opcoes);
+    const acordar=()=>setImmediate(async()=>{if(processando)return;processando=true;try{await processarFila();}catch(e){console.warn('[Queue] Envio mantido na fila:',e.name);}finally{processando=false;}});
+    if(+new Date(envio.dataAgendada)<=Date.now()) {if(opcoes.transaction)opcoes.transaction.afterCommit(acordar);else acordar();}
     return envio;
-  } catch (err) {
-    console.error("[Queue] Erro ao agendar envio:", err.message);
-    return null;
-  }
+  }catch(e){console.error('[Queue] Não foi possível agendar:',e.message);return null;}
 }
 
 /**
@@ -461,4 +342,5 @@ module.exports = {
   agendarEnvio,
   pararAgendador,
   processarFila,
+  processarEnvio: async (envio,...args)=>{await processarEnvio(envio,...args);await envio.reload();return{sucesso:envio.status==='enviado',erro:envio.erroMensagem||(envio.status==='enviado'?null:'Envio ainda não concluído.'),status:envio.status};},
 };

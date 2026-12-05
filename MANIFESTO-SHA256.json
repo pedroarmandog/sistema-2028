@@ -1,227 +1,92 @@
 [
   {
-    "arquivo": "LEIA-PRIMEIRO.md",
-    "bytes": 5587,
-    "sha256": "b86bd77f481a7858a69d1b1896ac616c486782b82b7c5a05f2d6adbeda996fe7"
-  },
-  {
-    "arquivo": "RELATORIO.md",
-    "bytes": 9585,
-    "sha256": "f6c8383a29206b7c019455fe95293c3cb8a35b46225576df19f12e95fea2e39c"
-  },
-  {
-    "arquivo": "backend/app.js",
-    "bytes": 47431,
-    "sha256": "e3194532c0692ee846a0543c07952c4202f7726ac05ae0083d49089fe705fa5b"
-  },
-  {
-    "arquivo": "backend/connect/ferramentas.js",
-    "bytes": 2804,
-    "sha256": "71115c44388337b0c47fdf3e156a74d872ad1bc55e2b384fd398e3273a3bac77"
-  },
-  {
-    "arquivo": "backend/connect/index.js",
-    "bytes": 4433,
-    "sha256": "3b7792e47bfedcae5bc0d6f4e205a440759e724e883201f471c921fe69f40694"
-  },
-  {
-    "arquivo": "backend/connect/rotas.js",
-    "bytes": 20191,
-    "sha256": "b1dd6b7a20ecf9b631dadb0d60dc6ab86fc3f0a1cfdec7ffdc541e1ed2dbdcf1"
-  },
-  {
-    "arquivo": "backend/connect/servico.js",
-    "bytes": 18938,
-    "sha256": "a3d9df8275d1bc24ce832fe56ee7a045423b7121410d5fd772477ebf863ac100"
-  },
-  {
-    "arquivo": "backend/controllers/disparadorController.js",
-    "bytes": 33684,
-    "sha256": "c38164b6dc6a234c4adc948129b91c03c5efa2de313281982cf5fae5210d487f"
+    "arquivo": "LEIA-PRIMEIRO-v11.md",
+    "bytes": 7197,
+    "sha256": "1daf0efc3d03be689e5c01dd67925ac3ef7c16ea29eca10c74a9502650e376fd"
   },
   {
     "arquivo": "backend/controllers/marketingController.js",
-    "bytes": 31041,
-    "sha256": "52ca543e0b6946be041b56e20b3c4b63788a54d11190648c442890711d43cd01"
+    "bytes": 28994,
+    "sha256": "341bda0a2a5a3802a2cfe6b960424eb2997e3518c9b24f3a3f9a7fbaf03492ab"
   },
   {
-    "arquivo": "backend/relacionamento/automacoes.js",
-    "bytes": 14908,
-    "sha256": "8e75c318b9eac3eb70310eac0937534daab1f806c6dfe1737e9dbcdaa45fa38d"
+    "arquivo": "backend/controllers/produtoLembreteController.js",
+    "bytes": 33883,
+    "sha256": "c30a2f7dc24c334cfa2b038bd336dca94ee9a7644dfb166451b92b280da0d45a"
   },
   {
-    "arquivo": "backend/relacionamento/campanhas.js",
-    "bytes": 17281,
-    "sha256": "48d5ee5ff289b22a7d93c820abfe04b5015c156d2008cdc8129724b782c56241"
+    "arquivo": "backend/routes/pushNotificationRoutes.js",
+    "bytes": 9402,
+    "sha256": "2f9ccee6dfe39bdccf3a5203cdb3f159e6347f328c2ea8a81f1e34ee0e8f44ca"
   },
   {
-    "arquivo": "backend/relacionamento/extrato.js",
-    "bytes": 6771,
-    "sha256": "62185482ad429bc074c2ddebb8468675a3cf00ce66043474c92991bfd26d6a80"
+    "arquivo": "backend/services/marketingDatas.js",
+    "bytes": 1089,
+    "sha256": "04aafb657ce2e3e9cd68f1844a4faafda8cc0e5fb254be06b0a50183554ab370"
   },
   {
-    "arquivo": "backend/relacionamento/fila.js",
-    "bytes": 4445,
-    "sha256": "f5c161a10f3ba3f9bef1329045323478365afe50ed39a3f956866320acb16bc6"
+    "arquivo": "backend/services/marketingEnvios.js",
+    "bytes": 7023,
+    "sha256": "00ecd68fd82341907a25e7e4c8bfdbd74c1eb9e9a54419fbaa1e5c997999e3dd"
   },
   {
-    "arquivo": "backend/relacionamento/index.js",
-    "bytes": 2189,
-    "sha256": "a2c297dc91925eac2d92092e1a6efc4efc0d032baf15c15ed718618712274a6a"
+    "arquivo": "backend/services/marketingRecorrencias.js",
+    "bytes": 3591,
+    "sha256": "aa82c1872537176d8e833478965e148ff23b66b8b39696699f61c9898bc42a9d"
   },
   {
-    "arquivo": "backend/relacionamento/mcp.js",
-    "bytes": 8645,
-    "sha256": "ba1db54b39f248217efcfc818b86cd92cc441f7d3eb34012f3bae29793c2d242"
-  },
-  {
-    "arquivo": "backend/relacionamento/modelos.js",
-    "bytes": 3768,
-    "sha256": "24d019f90189910358c56346083991b9ce31ba2e67e7aa05fd6b6fef7627356e"
-  },
-  {
-    "arquivo": "backend/relacionamento/rotas.js",
-    "bytes": 12304,
-    "sha256": "d86d32a8cd1364dcbe3702e30e6e042142ba3846934c5754c91a50874ac31b9e"
-  },
-  {
-    "arquivo": "backend/relacionamento/segmentacao.js",
-    "bytes": 12932,
-    "sha256": "e4f1e4418f7a29102a17556f70f8448d1348e28c11b31c1fa8830b610949accb"
-  },
-  {
-    "arquivo": "backend/relacionamento/servico.js",
-    "bytes": 7504,
-    "sha256": "91fa3dd6f6129bee2cc26c39426268807dff43e0fa6bb169987596306506588a"
-  },
-  {
-    "arquivo": "backend/relacionamento/validacao.js",
-    "bytes": 2250,
-    "sha256": "349b78bec32f14bc2cc686d85e180769acad7ccc067f31b71325f44488939160"
-  },
-  {
-    "arquivo": "backend/relacionamento/vendas.js",
-    "bytes": 6760,
-    "sha256": "f261c6bdf1587baac642830783c0458b425edf7802c1972a0ecac5ec2fb9e4f2"
-  },
-  {
-    "arquivo": "backend/scripts/diagnosticar-relacionamento.js",
-    "bytes": 1876,
-    "sha256": "a6fb726e71942d0d9ad5c5575651571f8d27a6676a77b0ac742f20fe2c34381e"
-  },
-  {
-    "arquivo": "backend/scripts/preparar-relacionamento.js",
-    "bytes": 647,
-    "sha256": "16fff89b2b756d98c56c9b6f6f7e1c88860aa45e33db3e15c8997eda9938c40b"
-  },
-  {
-    "arquivo": "backend/services/clientePortal/agenda.js",
-    "bytes": 13618,
-    "sha256": "34dc90bc7cba1efb41d8ee604cd58360319d72679c4d99cae67b963c7d558ef1"
-  },
-  {
-    "arquivo": "backend/services/pethubIA/ferramentas.js",
-    "bytes": 18024,
-    "sha256": "e41f2989c6994878abcfcd9670efe2aee28acfb7946e6684eb531c8ab0218933"
+    "arquivo": "backend/services/marketingScheduler.js",
+    "bytes": 5471,
+    "sha256": "284247a5b891d960deab1c2e0b3756f6401e6695a41931d931e3069473b3cc4f"
   },
   {
     "arquivo": "backend/services/whatsappQueue.js",
-    "bytes": 15079,
-    "sha256": "cfe6325633586f2bac5a8c2a6d5364e12b2072f517f5b963b365a081eb2accda"
+    "bytes": 13487,
+    "sha256": "d5ab7f71bb0078025593ecde497cb93081efdfcad84e90898c80603ff5023530"
   },
   {
-    "arquivo": "frontend/atendimento/planos-pacotes.html",
-    "bytes": 26509,
-    "sha256": "de6e00dcc1de1c56286a5afcddea5196bc3330a3b6400826e4334ffa4ac5ff2f"
+    "arquivo": "frontend/mobile/app.html",
+    "bytes": 12416,
+    "sha256": "7243f0181b3b989df1e3a97df1da385b9d786200ce3941b97cf4d489ca61f927"
   },
   {
-    "arquivo": "frontend/components/planos-pacotes/atendimento.js",
-    "bytes": 11791,
-    "sha256": "dbdba135c0ec2981585e64d670b498c91fd8b4f0fc6152ceee82b8041bae8ad9"
+    "arquivo": "frontend/mobile/app.js",
+    "bytes": 14722,
+    "sha256": "6ca56f4993b79a1cad102ff503a4088411287c99652e8893f64a43d0eddf4e46"
   },
   {
-    "arquivo": "frontend/components/planos-pacotes/gestor.js",
-    "bytes": 55875,
-    "sha256": "718c11a22c89859e24fd4f3e300ff76d22eed531642001c896a53f43a0807481"
+    "arquivo": "frontend/mobile/service-worker.js",
+    "bytes": 10775,
+    "sha256": "a6947c2850e69c3cd141063f1db1be4f8e8322b176189c5b116b420034d36ac1"
   },
   {
-    "arquivo": "frontend/components/planos-pacotes/integracoes.js",
-    "bytes": 4158,
-    "sha256": "e66180cd7e96a98cdd888d02e6bd06167b73bc8e6e89fca48a5a8b9727230abb"
+    "arquivo": "frontend/mobile/services/push.js",
+    "bytes": 8976,
+    "sha256": "a61dddc64eedabcf6d74086542533b5956868fef5ab946aec579df5b3b0fbd9a"
   },
   {
-    "arquivo": "frontend/integracoes/admin.html",
-    "bytes": 1100,
-    "sha256": "34bda55a3ace74d7fae6b2896b5d73410b21af68fa3253cfc6d9a579378fd607"
+    "arquivo": "tests/correcoes-v11/mensagens.test.cjs",
+    "bytes": 10219,
+    "sha256": "364a67c0fc55ada4efc2f6d4472975f9035e755aa81a4965d990469e0a22d0cc"
   },
   {
-    "arquivo": "frontend/integracoes/autorizar.html",
-    "bytes": 1288,
-    "sha256": "c00e101f82d507d360db0bfa3532aa4f69f9493906d3c1f1e5a8cc281cc8beb7"
+    "arquivo": "tests/correcoes-v11/push.test.cjs",
+    "bytes": 4108,
+    "sha256": "9d0e48f3864eb83c78a0e1f950cce5123d39d019c12b44bf110af1c0c626899e"
   },
   {
-    "arquivo": "frontend/integracoes/index.html",
-    "bytes": 44053,
-    "sha256": "ffa8d2a04522b2b9c08e258d5083aeb9655098cba260317622ef144b9893a996"
+    "arquivo": "validacao/aceite-11.log",
+    "bytes": 1921,
+    "sha256": "46b62110a13ecfe8e16c2a940c918335c14ed3c1df0edde6750013e5a223b5aa"
   },
   {
-    "arquivo": "frontend/integracoes/relacionamento-admin.html",
-    "bytes": 725,
-    "sha256": "985029f57752f2fce895ebace0d5c737b4a0e1fa81cf2cdf7047c8022b0ee977"
+    "arquivo": "validacao/regressao-122.log",
+    "bytes": 15789,
+    "sha256": "ca99f8f6672ad248a9fb4f1a0510eaf806701a1aaa452b70aa118c8a58614a4c"
   },
   {
-    "arquivo": "frontend/integracoes/relacionamento.css",
-    "bytes": 1414,
-    "sha256": "a4f6083cc66f1078d8d01ce6f372aa7483e3c2d3e0806ffc56fc961f3d0e7f7b"
-  },
-  {
-    "arquivo": "frontend/integracoes/relacionamento.html",
-    "bytes": 41969,
-    "sha256": "104452edc30d4774987b7dba1f70dafce0414550779fdeb3663393d48dfb6499"
-  },
-  {
-    "arquivo": "frontend/integracoes/relacionamento.js",
-    "bytes": 20878,
-    "sha256": "787b617b8c12577dda739488816bb841d9cb25dcd1c99e2eebbd649c7891d648"
-  },
-  {
-    "arquivo": "frontend/integracoes/ui.js",
-    "bytes": 27507,
-    "sha256": "dbf97f2e6a4583995f18bb845f89e9f54e2f090b2f8f1b765ffe3873e02386a5"
-  },
-  {
-    "arquivo": "frontend/marketing.html",
-    "bytes": 91454,
-    "sha256": "c65139770521f842c330e3559c8735bb34f4f2f5a0aa8965affa6495c408bff3"
-  },
-  {
-    "arquivo": "tests/relacionamento/fluxos.test.cjs",
-    "bytes": 17490,
-    "sha256": "5c30506e91d196f3784771b7030bbc081404077e5eb372c47539fac6290d4c39"
-  },
-  {
-    "arquivo": "tests/relacionamento/oauth.test.cjs",
-    "bytes": 2457,
-    "sha256": "2c78c906e138a5e06c89d762c49b5d5bdb266f415288b16927a00dfe77b06769"
-  },
-  {
-    "arquivo": "validacao/aceite-14.log",
-    "bytes": 2578,
-    "sha256": "5d1f164bdb4c7a918513b18cd2d329b196c4a4e57e9e8c12abbde154b3848eea"
-  },
-  {
-    "arquivo": "validacao/baseline-48.log",
-    "bytes": 6520,
-    "sha256": "bca8c27a27b8d9f9164b3363b36da910ebd6f44817889921f7d54d47ebd2a650"
-  },
-  {
-    "arquivo": "validacao/regressao-140.log",
-    "bytes": 19147,
-    "sha256": "d884bb0adba51f25bbae1e7aec9dbf4cb1d776568917f0bf2fcce8b43d6134fd"
-  },
-  {
-    "arquivo": "validacao/revisao-20.log",
-    "bytes": 3594,
-    "sha256": "3bed4b9897280c058c941450c892470b08baf2ed868011e520d7861dbc1dfdd2"
+    "arquivo": "validacao/revisao-12.log",
+    "bytes": 2082,
+    "sha256": "f20daecccc26d72db33da18b020b72dca02c0efdcbb50ba1bfd3fdea53b483e0"
   }
 ]

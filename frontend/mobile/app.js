@@ -163,16 +163,9 @@
         console.log("[App] SW já está ativo");
       } else {
         console.log("[App] Aguardando SW ficar ativo...");
-        await new Promise((resolve) => {
-          const checkController = () => {
-            if (navigator.serviceWorker.controller) {
-              console.log("[App] SW ativado com sucesso");
-              resolve();
-            } else {
-              setTimeout(checkController, 100);
-            }
-          };
-          checkController();
+        await new Promise((resolve,reject)=>{
+          const timer=setTimeout(()=>{clearInterval(check);reject(Error('Service Worker ainda não ativou. Tente reabrir o app.'));},10000);
+          const check=setInterval(()=>{if(reg.active){clearTimeout(timer);clearInterval(check);resolve();}},100);
         });
       }
 
