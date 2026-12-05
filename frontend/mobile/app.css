@@ -1736,3 +1736,11 @@ a {
   background: rgba(255, 77, 109, 0.25);
   transform: scale(0.95);
 }
+
+.status-em_andamento {
+  background: #fff2df;
+  color: #c87512;
+}
+.status-em_andamento::before {
+  background: #ea8d20;
+}

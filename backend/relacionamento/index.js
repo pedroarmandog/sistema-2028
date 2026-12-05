@@ -1,11 +1,39 @@
 "use strict";
 let instancia;
+const pendentes = new Set();
+let acordando = false;
+function acordar(empresa) {
+  if (!instancia) return;
+  pendentes.add(Number(empresa));
+  if (acordando) return;
+  acordando = true;
+  setImmediate(async () => {
+    try {
+      while (pendentes.size) {
+        const emp = pendentes.values().next().value;
+        pendentes.delete(emp);
+        try {
+          await instancia.automacoes.processar({ empresa: emp });
+          await require("../services/whatsappQueue").processarFila(emp);
+        } catch (e) {
+          console.warn(
+            "[Relacionamento] Processamento imediato pendente:",
+            e.name,
+          );
+        }
+      }
+    } finally {
+      acordando = false;
+    }
+  });
+}
 function obter() {
   return instancia;
 }
 function usar(opcoes) {
   if (!instancia || instancia.ERP !== opcoes.ERP)
     instancia = require("./servico").criar(opcoes);
+  instancia.acordar = acordar;
   if (opcoes.verificarOAuth) instancia.verificarOAuth = opcoes.verificarOAuth;
   return instancia;
 }

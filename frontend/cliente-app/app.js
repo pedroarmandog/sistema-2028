@@ -67,6 +67,7 @@
     EXPIRADA: "Expirada",
     agendado: "Confirmado",
     checkin: "No estabelecimento",
+    em_andamento: "Em andamento",
     pronto: "Pronto para retirada",
     concluido: "Concluído",
     cancelado: "Cancelado",
@@ -75,7 +76,7 @@
     '<span class="pill ' +
     (["CONFIRMADA", "agendado", "pronto", "concluido"].includes(s)
       ? "ok"
-      : ["PENDENTE", "PROPOSTA", "checkin"].includes(s)
+      : ["PENDENTE", "PROPOSTA", "checkin", "em_andamento"].includes(s)
         ? "wait"
         : ["RECUSADA", "CANCELADA", "cancelado", "EXPIRADA"].includes(s)
           ? "bad"
@@ -385,7 +386,9 @@
     return appointments.filter(
       (a) =>
         a.data <= today() &&
-        (!["agendado", "checkin", "pronto"].includes(a.status) ||
+        (!["agendado", "checkin", "em_andamento", "pronto"].includes(
+          a.status,
+        ) ||
           a.data < today()),
     );
   }
@@ -393,8 +396,9 @@
     return appointments
       .filter(
         (a) =>
-          ["agendado", "checkin", "pronto"].includes(a.status) &&
-          a.data >= today(),
+          ["agendado", "checkin", "em_andamento", "pronto"].includes(
+            a.status,
+          ) && a.data >= today(),
       )
       .sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora))[0];
   }
@@ -412,7 +416,9 @@
             (a) =>
               a.petId === p.id &&
               a.data >= today() &&
-              ["agendado", "checkin", "pronto"].includes(a.status),
+              ["agendado", "checkin", "em_andamento", "pronto"].includes(
+                a.status,
+              ),
           )),
     );
     return (
@@ -894,16 +900,35 @@
       ?.focus();
   }
 
-  const nomesDados = { "/pets": "pets", "/agendamentos": "histórico e agendamentos", "/solicitacoes": "solicitações", "/servicos": "serviços", "/notificacoes": "avisos", "/sessao": "dados da conta" };
+  const nomesDados = {
+    "/pets": "pets",
+    "/agendamentos": "histórico e agendamentos",
+    "/solicitacoes": "solicitações",
+    "/servicos": "serviços",
+    "/notificacoes": "avisos",
+    "/sessao": "dados da conta",
+  };
   function avisoDados() {
-    const nomes = Object.keys(falhasDados).map(p => nomesDados[p]);
-    return nomes.length ? '<div class="note" role="status"><strong>Alguns dados não puderam ser atualizados</strong><p>Não foi possível carregar: ' + esc(nomes.join(", ")) + '. Os dados já carregados foram mantidos.</p><button class="btn secondary small" type="button" data-retry-dados>Tentar novamente</button></div>' : "";
+    const nomes = Object.keys(falhasDados).map((p) => nomesDados[p]);
+    return nomes.length
+      ? '<div class="note" role="status"><strong>Alguns dados não puderam ser atualizados</strong><p>Não foi possível carregar: ' +
+          esc(nomes.join(", ")) +
+          '. Os dados já carregados foram mantidos.</p><button class="btn secondary small" type="button" data-retry-dados>Tentar novamente</button></div>'
+      : "";
   }
   function render() {
     if (!session) return;
     nav();
-    const essenciais = { home: ["/pets", "/agendamentos"], pets: ["/pets"], history: ["/pets", "/agendamentos"], booking: ["/pets", "/servicos"], requests: ["/pets", "/solicitacoes"], notifications: ["/notificacoes"] }[tab] || [];
-    if (essenciais.some(p => falhasDados[p] && !dadosCarregados.has(p))) {
+    const essenciais =
+      {
+        home: ["/pets", "/agendamentos"],
+        pets: ["/pets"],
+        history: ["/pets", "/agendamentos"],
+        booking: ["/pets", "/servicos"],
+        requests: ["/pets", "/solicitacoes"],
+        notifications: ["/notificacoes"],
+      }[tab] || [];
+    if (essenciais.some((p) => falhasDados[p] && !dadosCarregados.has(p))) {
       main.innerHTML = avisoDados();
       return;
     }
@@ -933,22 +958,45 @@
     refreshing = true;
     try {
       const atual = session;
-      const caminhos = ["/pets", "/agendamentos", "/solicitacoes", "/servicos", "/notificacoes", "/sessao"];
-      const resultados = await Promise.allSettled(caminhos.map(async path => {
-        const data = await api(path);
-        if (path === "/notificacoes" ? !Array.isArray(data?.itens) : path === "/sessao" ? !data?.loja || !data?.perfil : !Array.isArray(data))
-          throw new Error("Resposta inválida.");
-        return data;
-      }));
+      const caminhos = [
+        "/pets",
+        "/agendamentos",
+        "/solicitacoes",
+        "/servicos",
+        "/notificacoes",
+        "/sessao",
+      ];
+      const resultados = await Promise.allSettled(
+        caminhos.map(async (path) => {
+          const data = await api(path);
+          if (
+            path === "/notificacoes"
+              ? !Array.isArray(data?.itens)
+              : path === "/sessao"
+                ? !data?.loja || !data?.perfil
+                : !Array.isArray(data)
+          )
+            throw new Error("Resposta inválida.");
+          return data;
+        }),
+      );
       // Uma resposta atrasada de outra sessão nunca deve preencher esta tela.
       if (session !== atual) return;
-      if (resultados.some(r => r.status === "rejected" && [401, 403].includes(r.reason?.status))) {
+      if (
+        resultados.some(
+          (r) =>
+            r.status === "rejected" && [401, 403].includes(r.reason?.status),
+        )
+      ) {
         loggedOut();
         return;
       }
       resultados.forEach((r, i) => {
         const path = caminhos[i];
-        if (r.status === "rejected") { falhasDados[path] = true; return; }
+        if (r.status === "rejected") {
+          falhasDados[path] = true;
+          return;
+        }
         delete falhasDados[path];
         dadosCarregados.add(path);
         if (path === "/pets") pets = r.value;
@@ -1754,7 +1802,9 @@
               (a) =>
                 a.petId === p.id &&
                 a.data >= today() &&
-                ["agendado", "checkin", "pronto"].includes(a.status),
+                ["agendado", "checkin", "em_andamento", "pronto"].includes(
+                  a.status,
+                ),
             )),
       );
       $("#pet-cards").innerHTML = petCards(rows);

@@ -327,12 +327,20 @@ exports.listarMensagens = async (req, res) => {
       mensagens = seeds;
     }
 
-    let novos=[];
-    try { novos=require('../relacionamento/automacoes').modelos; } catch(e) { if(e.code!=='MODULE_NOT_FOUND')throw e; }
-    for (const d of novos) if (!mensagens.some(m => m.tipo === d.tipo)) {
-      const [m] = await MensagemAutomatica.findOrCreate({ where: { empresaId:Number(empresaId),tipo:d.tipo }, defaults:{...d,empresaId:Number(empresaId)} });
-      mensagens.push(m);
+    let novos = [];
+    try {
+      novos = require("../relacionamento/automacoes").modelos;
+    } catch (e) {
+      if (e.code !== "MODULE_NOT_FOUND") throw e;
     }
+    for (const d of novos)
+      if (!mensagens.some((m) => m.tipo === d.tipo)) {
+        const [m] = await MensagemAutomatica.findOrCreate({
+          where: { empresaId: Number(empresaId), tipo: d.tipo },
+          defaults: { ...d, empresaId: Number(empresaId) },
+        });
+        mensagens.push(m);
+      }
     // Sincronizar títulos com MENSAGENS_PADRAO (corrige títulos antigos/errados)
     const tituloMap = new Map(MENSAGENS_PADRAO.map((m) => [m.tipo, m.titulo]));
     for (const m of mensagens) {
@@ -345,6 +353,7 @@ exports.listarMensagens = async (req, res) => {
 
     // Ocultar tipos removidos do sistema
     const TIPOS_REMOVIDOS = [
+      "atendimento_finalizado",
       "pet_liberado_portal",
       "plano_banhos_concluido",
       "lembrete_produtos",
@@ -449,11 +458,57 @@ exports.ativarMensagem = async (req, res) => {
         .json({ erro: "Mensagem não pertence à sua empresa" });
     }
 
+    if (require("../services/marketingPolitica").suprimida(mensagem.tipo))
+      return res
+        .status(409)
+        .json({ erro: "Automação Atendimento finalizado suspensa." });
     const { configuracaoEnvio } = req.body;
 
+    const tiposEvento = [
+      "pet_chegou",
+      "atendimento_iniciado",
+      "extrato_pacote",
+      "pacote_proximo_acabar",
+      "pacote_finalizado",
+      "pacote_renovado",
+    ];
+    let configuracaoValidada = configuracaoEnvio || mensagem.configuracaoEnvio;
+    if (
+      tiposEvento.includes(mensagem.tipo) ||
+      mensagem.tipo === "renovacao_pacote_proxima"
+    ) {
+      const V = require("../relacionamento/validacao");
+      configuracaoValidada = {
+        ...V.json(mensagem.configuracaoEnvio),
+        ...V.json(configuracaoEnvio),
+      };
+      if (tiposEvento.includes(mensagem.tipo)) {
+        configuracaoValidada.tipo = "imediato";
+        configuracaoValidada.atrasoMinutos = 0;
+      }
+      if (mensagem.tipo === "pacote_proximo_acabar")
+        configuracaoValidada.limiar = V.inteiro(
+          configuracaoValidada.limiar ?? 1,
+          1,
+          1000,
+        );
+      if (mensagem.tipo === "renovacao_pacote_proxima") {
+        configuracaoValidada.diasAntes = V.inteiro(
+          configuracaoValidada.diasAntes ?? 3,
+          0,
+          90,
+        );
+        if (
+          !/^([01]\d|2[0-3]):[0-5]\d$/.test(
+            configuracaoValidada.hora || "09:00",
+          )
+        )
+          return res.status(400).json({ erro: "Horário inválido." });
+      }
+    }
     await mensagem.update({
       ativo: true,
-      configuracaoEnvio: configuracaoEnvio || mensagem.configuracaoEnvio,
+      configuracaoEnvio: configuracaoValidada,
     });
 
     // Registrar log
@@ -466,7 +521,7 @@ exports.ativarMensagem = async (req, res) => {
 
     return res.json({ sucesso: true, mensagem });
   } catch (err) {
-    return res.status(500).json({ erro: err.message });
+    return res.status(err.status || 500).json({ erro: err.message });
   }
 };
 
@@ -684,6 +739,7 @@ async function dispararMensagemAutomatica(
   empresaId,
   opcoes = {},
 ) {
+  if (require("../services/marketingPolitica").suprimida(tipo)) return null;
   try {
     const { MensagemAutomatica } = require("../models");
     const { agendarEnvio } = require("../services/whatsappQueue");
@@ -741,18 +797,53 @@ async function dispararMensagemAutomatica(
       ? path.join(__dirname, "../..", mensagem.imagemPath)
       : null;
 
-    const config=normalizarConfig(mensagem.configuracaoEnvio),D=require('../services/marketingDatas'),agora=new Date();
-    const ctx={...contexto,tipoMensagem:tipo};
-    const montar=(quando,c)=>agendarEnvio({empresaId:empId,mensagemAutomaticaId:mensagem.id,telefone,conteudoFinal,imagemPath:imagemPathFull,dataAgendada:quando,contexto:c},opcoes);
-    if(tipo==='lembrete_agendamento'&&dataAgendada){
-      if(ctx.agendamentoId){const ag=await require('../models').Agendamento.findOne({where:{id:ctx.agendamentoId,empresa_id:empId}});if(!ag)return null;ctx.agendamentoVersao=new Date(ag.dataAgendamento).toISOString()+':'+ag.horario;dataAgendada=new Date(ag.dataAgendamento);}
-      const envios=[];for(const dia of D.agenda(dataAgendada,config,agora)){
-        const e=await montar(dia.quando,{...ctx,diasAntes:dia.dia,disparoData:dia.data});if(e)envios.push(e);
-      }return envios.length?envios:null;
+    const config = normalizarConfig(mensagem.configuracaoEnvio),
+      D = require("../services/marketingDatas"),
+      agora = new Date();
+    const ctx = { ...contexto, tipoMensagem: tipo };
+    const montar = (quando, c) =>
+      agendarEnvio(
+        {
+          empresaId: empId,
+          mensagemAutomaticaId: mensagem.id,
+          telefone,
+          conteudoFinal,
+          imagemPath: imagemPathFull,
+          dataAgendada: quando,
+          contexto: c,
+        },
+        opcoes,
+      );
+    if (tipo === "lembrete_agendamento" && dataAgendada) {
+      if (ctx.agendamentoId) {
+        const ag = await require("../models").Agendamento.findOne({
+          where: { id: ctx.agendamentoId, empresa_id: empId },
+        });
+        if (!ag) return null;
+        ctx.agendamentoVersao =
+          new Date(ag.dataAgendamento).toISOString() + ":" + ag.horario;
+        dataAgendada = new Date(ag.dataAgendamento);
+      }
+      const envios = [];
+      for (const dia of D.agenda(dataAgendada, config, agora)) {
+        const e = await montar(dia.quando, {
+          ...ctx,
+          diasAntes: dia.dia,
+          disparoData: dia.data,
+        });
+        if (e) envios.push(e);
+      }
+      return envios.length ? envios : null;
     }
-    if(ctx.diasAntes!==undefined){const data=ctx.disparoData||D.hoje(agora);const quando=D.instante(data,config.hora||'09:00');return montar(new Date(Math.max(+quando,+agora)),{...ctx,disparoData:data});}
-    return montar(dataAgendada||agora,ctx);
-
+    if (ctx.diasAntes !== undefined) {
+      const data = ctx.disparoData || D.hoje(agora);
+      const quando = D.instante(data, config.hora || "09:00");
+      return montar(new Date(Math.max(+quando, +agora)), {
+        ...ctx,
+        disparoData: data,
+      });
+    }
+    return montar(dataAgendada || agora, ctx);
   } catch (err) {
     console.error(
       `[Marketing] Erro ao disparar mensagem "${tipo}":`,

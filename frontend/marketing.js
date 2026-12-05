@@ -545,8 +545,11 @@ async function carregarMensagens() {
 }
 
 function renderizarMensagens() {
-  const ativas = _mensagens.filter((m) => m.ativo);
-  const inativas = _mensagens.filter((m) => !m.ativo);
+  const visiveis = _mensagens.filter(
+    (m) => m.tipo !== "atendimento_finalizado",
+  );
+  const ativas = visiveis.filter((m) => m.ativo);
+  const inativas = visiveis.filter((m) => !m.ativo);
 
   document.getElementById("badgeMensagensAtivas").textContent =
     `${ativas.length} mensage${ativas.length !== 1 ? "ns ativas" : "m ativa"}`;
@@ -583,7 +586,13 @@ function renderCardAtiva(m) {
 
   let configLabel = "Imediato";
   if (mensagemImediata(m.tipo)) {
-    configLabel = "Imediato após o evento";
+    configLabel =
+      {
+        pet_chegou: "Ao realizar o check-in",
+        atendimento_iniciado: "Ao iniciar o atendimento",
+      }[m.tipo] || "Imediato após o evento";
+  } else if (m.tipo === "renovacao_pacote_proxima" && config) {
+    configLabel = `${config.diasAntes ?? 3} dia(s) antes da renovação, às ${config.hora || "09:00"}h`;
   } else if (config) {
     if (config.dias && Array.isArray(config.dias)) {
       const hora = config.hora || "09:00";
@@ -806,7 +815,17 @@ async function avancarParaConfiguracao() {
 }
 
 function mensagemImediata(tipo) {
-  return ["boas_vindas", "pet_pronto", "primeiro_banho"].includes(tipo);
+  return [
+    "boas_vindas",
+    "pet_pronto",
+    "primeiro_banho",
+    "pet_chegou",
+    "atendimento_iniciado",
+    "extrato_pacote",
+    "pacote_finalizado",
+    "pacote_proximo_acabar",
+    "pacote_renovado",
+  ].includes(tipo);
 }
 function configurarModoEnvio(msg) {
   const imediato = mensagemImediata(msg?.tipo);
@@ -814,6 +833,52 @@ function configurarModoEnvio(msg) {
     aviso = document.getElementById("marketingConfigImediato");
   if (datas) datas.style.display = imediato ? "none" : "block";
   if (aviso) aviso.style.display = imediato ? "block" : "none";
+  let extra = document.getElementById("marketingConfigPacote");
+  if (!extra && datas?.parentElement) {
+    extra = document.createElement("div");
+    extra.id = "marketingConfigPacote";
+    datas.after(extra);
+  }
+  if (extra) {
+    extra.replaceChildren();
+    const cfg =
+      typeof msg?.configuracaoEnvio === "string"
+        ? JSON.parse(msg.configuracaoEnvio)
+        : msg?.configuracaoEnvio || {};
+    const campo = (texto, id, valor, max) => {
+      const label = document.createElement("label"),
+        input = document.createElement("input");
+      label.textContent = texto;
+      input.id = id;
+      input.type = "number";
+      input.min = id === "marketingLimiarPacote" ? 1 : 0;
+      input.max = max;
+      input.value = valor;
+      label.append(input);
+      extra.append(label);
+    };
+    if (msg?.tipo === "pacote_proximo_acabar")
+      campo(
+        "Avisar quando restarem até quantos serviços?",
+        "marketingLimiarPacote",
+        cfg.limiar ?? 1,
+        1000,
+      );
+    if (msg?.tipo === "renovacao_pacote_proxima") {
+      campo(
+        "Dias antes da renovação",
+        "marketingDiasRenovacao",
+        cfg.diasAntes ?? 3,
+        90,
+      );
+      // O horário existente continua visível. Os dias de antecedência vêm do campo acima.
+      if (datas)
+        for (const checkbox of datas.querySelectorAll('input[type="checkbox"]'))
+          checkbox.closest("label")?.setAttribute("hidden", "");
+    } else if (datas)
+      for (const checkbox of datas.querySelectorAll('input[type="checkbox"]'))
+        checkbox.closest("label")?.removeAttribute("hidden");
+  }
 }
 function atualizarOpcaoEnvio() {
   // Com checkboxes, o horário é sempre visível
@@ -840,7 +905,10 @@ async function ativarMensagemConfirmado() {
     ? [0]
     : Array.from(checkboxes).map((cb) => parseInt(cb.value, 10));
 
-  if (dias.length === 0) {
+  if (
+    dias.length === 0 &&
+    _mensagens.find((m) => m.id === id)?.tipo !== "renovacao_pacote_proxima"
+  ) {
     alert("Selecione pelo menos um dia para envio.");
     btn.disabled = false;
     btn.textContent = "Ativar";
@@ -854,7 +922,23 @@ async function ativarMensagemConfirmado() {
     btn.textContent = "Ativar";
     return;
   }
-  const configuracaoEnvio = imediato ? { tipo: "imediato" } : { hora, dias };
+  const msg = _mensagens.find((m) => m.id === id),
+    antigo =
+      typeof msg?.configuracaoEnvio === "string"
+        ? JSON.parse(msg.configuracaoEnvio)
+        : msg?.configuracaoEnvio || {};
+  const configuracaoEnvio = {
+    ...antigo,
+    ...(imediato ? { tipo: "imediato", atrasoMinutos: 0 } : { hora, dias }),
+  };
+  if (msg?.tipo === "pacote_proximo_acabar")
+    configuracaoEnvio.limiar = Number(
+      document.getElementById("marketingLimiarPacote")?.value || 1,
+    );
+  if (msg?.tipo === "renovacao_pacote_proxima")
+    configuracaoEnvio.diasAntes = Number(
+      document.getElementById("marketingDiasRenovacao")?.value || 0,
+    );
 
   try {
     const res = await fetch(`${API}/mensagens/${id}/ativar`, {

@@ -76,7 +76,11 @@ function criar(s) {
     }
   }
   async function registrar(emp, tipo, ref, chave, dados = {}, t) {
-    if (!modelos.some((x) => x.tipo === tipo) || !(await habilitada(emp, t)))
+    if (
+      require("../services/marketingPolitica").suprimida(tipo) ||
+      !modelos.some((x) => x.tipo === tipo) ||
+      !(await habilitada(emp, t))
+    )
       return null;
     const template = await ERP.MensagemAutomatica.findOne({
       where: { empresaId: emp, tipo, ativo: true },
@@ -84,19 +88,29 @@ function criar(s) {
     });
     if (!template) return null;
     const cfg = V.json(template.configuracaoEnvio);
-    return (
-      await m.Evento.findOrCreate({
-        where: { empresa_id: emp, chave: tipo + ":" + chave },
-        defaults: {
-          tipo,
-          referencia: String(ref),
-          dados: { ...dados, template_id: template.id },
-          estado: "pendente",
-        },
-        transaction: t,
-      })
-    )[0];
+    const [evento, criado] = await m.Evento.findOrCreate({
+      where: { empresa_id: emp, chave: tipo + ":" + chave },
+      defaults: {
+        tipo,
+        referencia: String(ref),
+        dados: { ...dados, template_id: template.id },
+        estado: "pendente",
+      },
+      transaction: t,
+    });
+    const acordar = () => {
+      if (s.acordar) s.acordar(emp);
+    };
+    if (criado) {
+      if (t)
+        t.afterCommit(() => {
+          setImmediate(acordar);
+        });
+      else setImmediate(acordar);
+    }
+    return evento;
   }
+
   async function agenda(ag, values, t) {
     const status = values.status;
     if (!status || status === ag.status) return;
@@ -148,7 +162,10 @@ function criar(s) {
     if (!a || a.status === "cancelado")
       throw V.erro("Atendimento indisponível.", 409);
     const pet = await ERP.Pet.findOne({
-      where: { id: a.petId, empresa_id: emp },
+      where: {
+        id: a.petId,
+        [Op.or]: [{ empresa_id: emp }, { empresa_id: null }],
+      },
       transaction: t,
     });
     if (!pet) throw V.erro("Pet indisponível.", 409);
@@ -177,7 +194,15 @@ function criar(s) {
     const audits = await p.m.Evento.findAll({
       where: {
         empresa_id: emp,
-        acao: { [Op.in]: ["checkin", "checkout", "renovacao"] },
+        acao: {
+          [Op.in]: [
+            "checkin",
+            "checkout",
+            "renovacao",
+            "chegada_agenda",
+            "inicio_agenda",
+          ],
+        },
         ...(cursor
           ? {
               [Op.or]: [
@@ -193,7 +218,10 @@ function criar(s) {
       ],
       limit: 500,
     });
+    let ultimoProcessado = null;
     for (const a of audits) {
+      const anterior = ultimoProcessado;
+      ultimoProcessado = a;
       try {
         if (a.acao === "renovacao") {
           await registrar(emp, "pacote_renovado", a.referencia, a.referencia, {
@@ -205,7 +233,17 @@ function criar(s) {
           where: { empresa_id: emp, id: a.referencia },
         });
         if (!at) continue;
-        if (a.acao === "checkin") {
+        if (a.acao === "inicio_agenda") {
+          await registrar(
+            emp,
+            "atendimento_iniciado",
+            at.agendamento_id,
+            String(at.agendamento_id),
+            { agendamento_id: at.agendamento_id },
+          );
+          continue;
+        }
+        if (["checkin", "chegada_agenda"].includes(a.acao)) {
           await registrar(
             emp,
             "pet_chegou",
@@ -256,12 +294,14 @@ function criar(s) {
             { contrato_id: v.contrato_id, limiar },
           );
       } catch (e) {
+        ultimoProcessado = anterior;
         await s.auditar({ empresa: emp }, "evento_revisao", a.id, {
           erro: e.status ? e.message : "Consulta indisponível.",
         });
+        break;
       }
     }
-    if (audits.length)
+    if (ultimoProcessado)
       await s.trans(emp, async (t) => {
         const cfg = await s.config(emp, t);
         await cfg.update(
@@ -269,8 +309,8 @@ function criar(s) {
             dados: {
               ...V.json(cfg.dados),
               cursor_pacotes: {
-                em: audits.at(-1).createdAt.toISOString(),
-                id: audits.at(-1).id,
+                em: ultimoProcessado.createdAt.toISOString(),
+                id: ultimoProcessado.id,
               },
             },
           },
@@ -286,21 +326,51 @@ function criar(s) {
         +s.agora() + V.inteiro(cfg.diasAntes ?? 3, 0, 90) * 86400000,
       ),
       fim = V.hoje(data);
-    const contratos = await p.m.Contrato.findAll({
-      where: { empresa_id: emp, estado: "ativo", fim },
-      limit: 500,
-    });
     const pc = await p.config(emp, undefined, false);
-    if ((pc.lembretes || []).length) return;
-    for (const c of contratos)
-      if (V.json(c.dados).renovavel)
-        await registrar(emp, "renovacao_pacote_proxima", c.id, c.id, {
-          contrato_id: c.id,
-        });
+    if ((pc.lembretes || []).some((x) => /^-?\d+$/.test(String(x)))) return;
+    let ultimo = "";
+    for (;;) {
+      const contratos = await p.m.Contrato.findAll({
+        where: {
+          empresa_id: emp,
+          estado: "ativo",
+          ...(ultimo ? { id: { [Op.gt]: ultimo } } : {}),
+        },
+        order: [["id", "ASC"]],
+        limit: 250,
+      });
+      if (!contratos.length) break;
+      for (const c of contratos)
+        if (
+          V.json(c.dados).renovavel &&
+          (V.json(c.dados).proximaRenovacao || c.fim) === fim
+        )
+          await registrar(emp, "renovacao_pacote_proxima", c.id, c.id, {
+            contrato_id: c.id,
+          });
+      ultimo = contratos.at(-1).id;
+    }
   }
-  async function processar() {
+
+  async function processar({ empresa } = {}) {
     await s.pronto();
-    const configs = await m.Config.findAll({ where: { ativo: true } });
+    await require("../services/marketingPolitica").cancelarPendentes(
+      ERP,
+      empresa,
+    );
+    await m.Evento.update(
+      { estado: "cancelado" },
+      {
+        where: {
+          tipo: "atendimento_finalizado",
+          estado: "pendente",
+          ...(empresa ? { empresa_id: empresa } : {}),
+        },
+      },
+    );
+    const configs = await m.Config.findAll({
+      where: { ativo: true, ...(empresa ? { empresa_id: empresa } : {}) },
+    });
     for (const cfg of configs) {
       const emp = cfg.empresa_id;
       if (!V.json(cfg.dados).automacoes) continue;
@@ -318,7 +388,10 @@ function criar(s) {
       }
     }
     const eventos = await m.Evento.findAll({
-      where: { estado: "pendente" },
+      where: {
+        estado: "pendente",
+        ...(empresa ? { empresa_id: empresa } : {}),
+      },
       order: [["createdAt", "ASC"]],
       limit: 50,
     });
@@ -360,7 +433,9 @@ function criar(s) {
             return;
           }
           const cfg = V.json(tpl.configuracaoEnvio),
-            atraso = V.inteiro(cfg.atrasoMinutos ?? 0, 0, 43200),
+            atraso = ["pet_chegou", "atendimento_iniciado"].includes(e.tipo)
+              ? 0
+              : V.inteiro(cfg.atrasoMinutos ?? 0, 0, 43200),
             quando = new Date(+e.createdAt + atraso * 60000);
           if (e.tipo === "renovacao_pacote_proxima") {
             if (!/^\d{2}:\d{2}$/.test(cfg.hora || "09:00"))
@@ -424,6 +499,7 @@ function criar(s) {
       });
       if (
         !e ||
+        require("../services/marketingPolitica").suprimida(e.tipo) ||
         e.estado !== "enfileirado" ||
         !(await habilitada(envio.empresaId))
       )

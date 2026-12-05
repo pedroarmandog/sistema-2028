@@ -1958,7 +1958,8 @@ function preencherDadosAgendamento(agendamento) {
 
     // Preenche informações do cabeçalho
     const titulo = document.getElementById("atendimentoTitulo");
-    if (titulo) titulo.textContent = `Atendimento ${agendamento.id || ""}`;
+    if (titulo)
+      titulo.textContent = `Atendimento ${agendamento.codigoComercial ?? agendamento.id ?? ""}`;
 
     // Dados do Pet - API retorna petNome diretamente ou Pet.nome
     const petNome = document.getElementById("petNome");
@@ -2040,6 +2041,7 @@ function preencherDadosAgendamento(agendamento) {
         const s = String(agendamento.status || "agendado").toLowerCase();
         const classMap = {
           checkin: "check-in",
+          em_andamento: "em-andamento",
           checkout: "check-out",
           concluido: "check-out",
         };
@@ -2047,6 +2049,7 @@ function preencherDadosAgendamento(agendamento) {
         const labelMap = {
           agendado: "Agendado",
           "check-in": "Check-in",
+          "em-andamento": "Em andamento",
           pronto: "Pronto",
           "check-out": "Check-out",
           cancelado: "Cancelado",
@@ -4148,6 +4151,12 @@ function atualizarClasseStatus(selectElement) {
       selectElement.style.border = "2px solid #6c757d";
       selectElement.style.boxShadow = "none";
       break;
+    case "em_andamento":
+    case "em-andamento":
+      selectElement.style.background = "#EA8D20";
+      selectElement.style.color = "#fff";
+      selectElement.style.border = "none";
+      break;
     case "checkin":
     case "check-in":
       // filled blue
@@ -4531,6 +4540,7 @@ function atualizarLinhaListaStatus(id, status) {
     const s = String(status || "").toLowerCase();
     const classMap = {
       checkin: "check-in",
+      em_andamento: "em-andamento",
       "check-in": "check-in",
       checkout: "check-out",
       "check-out": "check-out",
@@ -4541,6 +4551,7 @@ function atualizarLinhaListaStatus(id, status) {
     const labelMap = {
       agendado: "Agendado",
       "check-in": "Check-in",
+      "em-andamento": "Em andamento",
       pronto: "Pronto",
       "check-out": "Check-out",
       cancelado: "Cancelado",
@@ -7644,6 +7655,7 @@ function setupStatusDropdown() {
     const options = [
       { label: "Agendado", value: "agendado", dot: "#6c757d" },
       { label: "Check-in", value: "checkin", dot: "#1e88e5" },
+      { label: "Iniciar", value: "em_andamento", dot: "#EA8D20" },
       { label: "Pronto", value: "pronto", dot: "#7b1fa2" },
       { label: "Check-out", value: "concluido", dot: "#2e7d32" },
       { label: "Cancelado", value: "cancelado", dot: "#c12b2b" },
@@ -7867,6 +7879,7 @@ function listenForExternalStatusUpdates() {
           if (statusBadge) {
             const classMap = {
               checkin: "check-in",
+              em_andamento: "em-andamento",
               checkout: "check-out",
               concluido: "check-out",
             };
@@ -7875,6 +7888,7 @@ function listenForExternalStatusUpdates() {
             const labelMap = {
               agendado: "Agendado",
               "check-in": "Check-in",
+              "em-andamento": "Em andamento",
               pronto: "Pronto",
               "check-out": "Check-out",
               cancelado: "Cancelado",
@@ -7918,6 +7932,7 @@ function listenForExternalStatusUpdates() {
         if (statusBadge) {
           const classMap = {
             checkin: "check-in",
+            em_andamento: "em-andamento",
             checkout: "check-out",
             concluido: "check-out",
           };
@@ -7926,6 +7941,7 @@ function listenForExternalStatusUpdates() {
           const labelMap = {
             agendado: "Agendado",
             "check-in": "Check-in",
+            "em-andamento": "Em andamento",
             pronto: "Pronto",
             "check-out": "Check-out",
             cancelado: "Cancelado",
@@ -8359,7 +8375,7 @@ function carregarDadosAgendamento() {
       // Atualizar título do atendimento
       const titulo = document.getElementById("atendimentoTitulo");
       if (titulo) {
-        titulo.textContent = `Atendimento ${agendamento.id}`;
+        titulo.textContent = `Atendimento ${agendamento.codigoComercial ?? agendamento.id}`;
       }
 
       // Atualizar dados do pet
@@ -8957,7 +8973,11 @@ async function salvarTaxidog(valor) {
     } catch (e) {}
     renderizarTaxidog(agendamentoAtual);
     window.notificarTaxidog?.();
-    window.dispatchEvent(new CustomEvent('agendamento-updated', {detail: {id: agendamentoAtual.id, taxidog: valor}}));
+    window.dispatchEvent(
+      new CustomEvent("agendamento-updated", {
+        detail: { id: agendamentoAtual.id, taxidog: valor },
+      }),
+    );
     console.log("✅ Taxidog salvo:", valor ? "Sim" : "Não");
   } catch (e) {
     console.error("Erro salvando taxidog:", e);

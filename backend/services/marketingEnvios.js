@@ -168,7 +168,7 @@ async function validarAutomatico(ERP, e) {
       !ag ||
       ag.status === "cancelado" ||
       (m.tipo === "lembrete_agendamento" &&
-        ["concluido", "pronto"].includes(ag.status))
+        ["concluido", "em_andamento", "pronto"].includes(ag.status))
     )
       return false;
     if (

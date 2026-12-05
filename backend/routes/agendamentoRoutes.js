@@ -15,7 +15,7 @@ console.log("DEBUG CANCELAMENTO: Entrou no endpoint de cancelamento");
 
 // Aplicar auth em toda a rota
 router.use(authUser);
-router.use(require('../planosPacotes/agendaGuarda').interceptar());
+router.use(require("../planosPacotes/agendaGuarda").interceptar());
 router.use((req, res, next) => {
   if (req.path.endsWith("/pdf") || req.path.endsWith("/comprovante"))
     res.set("Cache-Control", "private, no-store");
@@ -192,14 +192,17 @@ router.get("/", async (req, res) => {
       dataAgendamento: agendamento.dataAgendamento,
     }));
 
+    await require("../services/agendaOperacao").anexar(
+      require("../models"),
+      req.user.empresaId,
+      agendamentosFormatted,
+    );
     res.json(agendamentosFormatted);
   } catch (error) {
     console.error("[AGENDAMENTOS ERROR] Erro ao buscar agendamentos:", error);
-    res
-      .status(error.status || 500)
-      .json({
-        error: error.status ? error.message : "Erro interno do servidor",
-      });
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno do servidor",
+    });
   }
 });
 
@@ -291,14 +294,17 @@ router.get("/:id", async (req, res) => {
       );
     }
 
+    await require("../services/agendaOperacao").anexar(
+      require("../models"),
+      req.user.empresaId,
+      [agendamentoFormatted],
+    );
     res.json(agendamentoFormatted);
   } catch (error) {
     console.error("[AGENDAMENTOS ERROR] Erro ao buscar agendamento:", error);
-    res
-      .status(error.status || 500)
-      .json({
-        error: error.status ? error.message : "Erro interno do servidor",
-      });
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno do servidor",
+    });
   }
 });
 
@@ -538,11 +544,9 @@ router.post("/", async (req, res) => {
     });
   } catch (error) {
     console.error("[AGENDAMENTOS ERROR] Erro ao criar agendamento:", error);
-    res
-      .status(error.status || 500)
-      .json({
-        error: error.status ? error.message : "Erro interno do servidor",
-      });
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno do servidor",
+    });
   }
 });
 
@@ -750,6 +754,11 @@ router.put("/:id", async (req, res) => {
       dataAgendamento: agendamentoAtualizado.dataAgendamento,
     };
 
+    await require("../services/agendaOperacao").anexar(
+      require("../models"),
+      req.user.empresaId,
+      [agendamentoFormatted],
+    );
     res.json(agendamentoFormatted);
   } catch (error) {
     console.error("❌ Erro ao atualizar agendamento:", error);
@@ -901,11 +910,9 @@ router.delete("/:id", async (req, res) => {
     res.json({ message: "Agendamento cancelado com sucesso" });
   } catch (error) {
     console.error("Erro ao cancelar agendamento:", error);
-    res
-      .status(error.status || 500)
-      .json({
-        error: error.status ? error.message : "Erro interno do servidor",
-      });
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno do servidor",
+    });
   }
 });
 
@@ -926,6 +933,7 @@ router.patch("/:id/status", async (req, res) => {
     const validStatuses = [
       "agendado",
       "checkin",
+      "em_andamento",
       "pronto",
       "concluido",
       "cancelado",
@@ -1208,11 +1216,9 @@ router.patch("/:id/status", async (req, res) => {
     }
   } catch (error) {
     console.error("Erro ao atualizar status:", error);
-    res
-      .status(error.status || 500)
-      .json({
-        error: error.status ? error.message : "Erro interno do servidor",
-      });
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno do servidor",
+    });
   }
 });
 
@@ -1253,11 +1259,9 @@ router.patch("/:id/prontuario", async (req, res) => {
     });
   } catch (error) {
     console.error("Erro ao salvar prontuário:", error);
-    res
-      .status(error.status || 500)
-      .json({
-        error: error.status ? error.message : "Erro interno do servidor",
-      });
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : "Erro interno do servidor",
+    });
   }
 });
 

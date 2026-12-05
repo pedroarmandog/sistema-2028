@@ -41,7 +41,8 @@ window.PageAgenda = (function () {
         <div class="pill-tabs" id="agenda-filtro-tabs" style="margin-bottom:12px">
           <button class="pill-tab active" data-status="todos">Todos</button>
           <button class="pill-tab" data-status="agendado">Agendados</button>
-          <button class="pill-tab" data-status="checkin">Em atend.</button>
+          <button class="pill-tab" data-status="checkin">Check-in</button>
+<button class="pill-tab" data-status="em_andamento">Em andamento</button>
           <button class="pill-tab" data-status="pronto">Prontos</button>
           <button class="pill-tab" data-status="concluido">Concluídos</button>
           <button class="pill-tab" data-status="cancelado">Cancelados</button>
@@ -284,7 +285,8 @@ window.PageAgenda = (function () {
   function _labelStatus(s) {
     const labels = {
       agendado: "Agendado",
-      checkin: "Em Atend.",
+      checkin: "Check-in",
+      em_andamento: "Em andamento",
       pronto: "Pronto",
       concluido: "Concluído",
       cancelado: "Cancelado",

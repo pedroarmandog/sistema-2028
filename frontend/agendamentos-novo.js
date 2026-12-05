@@ -48,7 +48,9 @@ class AgendamentosManager {
   init() {
     console.log("⚙️ Inicializando AgendamentosManager...");
     this.setupEventListeners();
-    window.addEventListener('pethub:portal-atualizado',()=>this.loadAgendamentos());
+    window.addEventListener("pethub:portal-atualizado", () =>
+      this.loadAgendamentos(),
+    );
     this.updateDateDisplay();
     this.setupModalEvents();
     this.setupNovoAgendamentoSidebar();
@@ -588,15 +590,18 @@ class AgendamentosManager {
   // Atualizar linha específica ao receber evento de agendamento atualizado
   setupUpdateListener() {
     try {
-      window.addEventListener('storage', e => {
-        if (e.key === 'pethub-taxidog-updated') this.loadAgendamentos();
+      window.addEventListener("storage", (e) => {
+        if (e.key === "pethub-taxidog-updated") this.loadAgendamentos();
       });
-      window.addEventListener('focus', () => this.loadAgendamentos());
+      window.addEventListener("focus", () => this.loadAgendamentos());
       window.addEventListener("agendamento-updated", (e) => {
         try {
           const d = e.detail || {};
           if (!d || !d.id) return;
-          if (Object.prototype.hasOwnProperty.call(d, 'taxidog')) { this.loadAgendamentos(); return; }
+          if (Object.prototype.hasOwnProperty.call(d, "taxidog")) {
+            this.loadAgendamentos();
+            return;
+          }
           const row = document.querySelector(
             `.agendamento-row[data-agendamento-id="${d.id}"]`,
           );
@@ -682,6 +687,7 @@ class AgendamentosManager {
         const statusClassMap = {
           agendado: "agendado",
           checkin: "check-in",
+          em_andamento: "em-andamento",
           pronto: "pronto",
           concluido: "check-out",
           checkout: "check-out",
@@ -718,10 +724,10 @@ class AgendamentosManager {
                 <div class="agendamento-columns">
                     <div class="agendamento-horario">${this.formatTimeBR(agendamento.horario)}</div>
                     <div class="agendamento-pet-cliente">
-                        <strong>${agendamento.petNome}${window.taxidogIcone?.(agendamento) || ""}</strong><br>
+                        <strong>${escapeHtml(agendamento.petNome)}${agendamento.planoVinculado ? '<span class="plano-badge">Plano</span>' : ""}${window.taxidogIcone?.(agendamento) || ""}</strong><br>
                         <small>${agendamento.clienteNome}</small>
                     </div>
-                    <div class="agendamento-detalhes">${escapeHtml(agendamento.servico || '')}${Array.isArray(agendamento.servicos) && agendamento.servicos.some(s=>s?.meta?.pacoteContrato) ? '<span class="pp-agenda-label">Cliente de plano</span>' : ''}
+                    <div class="agendamento-detalhes">${escapeHtml(agendamento.servico || "")}
                         ${agendamento.petObservacao ? `<div class="agendamento-pet-observacao" style="color:#c12b2b;font-size:12px;margin-top:4px;display:flex;align-items:flex-start;gap:6px;"><i class="fas fa-paw" style="font-size:12px;line-height:1;opacity:0.9;margin-top:2px;flex-shrink:0"></i><div style="line-height:1.4;word-break:break-word;overflow-wrap:anywhere;min-width:0">${escapeHtml(agendamento.petObservacao)}</div></div>` : ""}
                         ${agendamento.observacoes ? `<div class="agendamento-observacao" style="color:#c12b2b;font-size:12px;margin-top:4px;display:flex;align-items:flex-start;gap:6px;"><i class="fas fa-sticky-note" style="font-size:12px;line-height:1;opacity:0.9;margin-top:2px;flex-shrink:0"></i><div style="line-height:1.4;word-break:break-word;overflow-wrap:anywhere;min-width:0">${escapeHtml(agendamento.observacoes)}</div></div>` : ""}
                     </div>
@@ -827,6 +833,7 @@ class AgendamentosManager {
       const s = String(status || "").toLowerCase();
       const classMap = {
         checkin: "check-in",
+        em_andamento: "em-andamento",
         "check-in": "check-in",
         checkout: "check-out",
         "check-out": "check-out",
@@ -837,6 +844,7 @@ class AgendamentosManager {
       const labelMap = {
         agendado: "Agendado",
         "check-in": "Check-in",
+        "em-andamento": "Em andamento",
         pronto: "Pronto",
         "check-out": "Check-out",
         cancelado: "Cancelado",
@@ -945,6 +953,7 @@ class AgendamentosManager {
         const statusClassMap = {
           agendado: "agendado",
           checkin: "check-in",
+          em_andamento: "em-andamento",
           pronto: "pronto",
           concluido: "check-out",
           checkout: "check-out",
@@ -964,10 +973,10 @@ class AgendamentosManager {
                         <div class="agendamento-columns">
                             <div class="agendamento-horario">${this.formatTimeBR(agendamento.horario)}</div>
                             <div class="agendamento-pet-cliente">
-                                <strong>${agendamento.petNome}${window.taxidogIcone?.(agendamento) || ""}</strong><br>
+                                <strong>${escapeHtml(agendamento.petNome)}${agendamento.planoVinculado ? '<span class="plano-badge">Plano</span>' : ""}${window.taxidogIcone?.(agendamento) || ""}</strong><br>
                                 <small>${agendamento.clienteNome}</small>
                             </div>
-                            <div class="agendamento-detalhes">${escapeHtml(agendamento.servico || '')}${Array.isArray(agendamento.servicos) && agendamento.servicos.some(s=>s?.meta?.pacoteContrato) ? '<span class="pp-agenda-label">Cliente de plano</span>' : ''}
+                            <div class="agendamento-detalhes">${escapeHtml(agendamento.servico || "")}
                                 ${agendamento.petObservacao ? `<div class="agendamento-pet-observacao" style="color:#c12b2b;font-size:12px;margin-top:4px;display:flex;align-items:flex-start;gap:6px;"><i class="fas fa-paw" style="font-size:12px;line-height:1;opacity:0.9;margin-top:2px;flex-shrink:0"></i><div style="line-height:1.4;word-break:break-word;overflow-wrap:anywhere;min-width:0">${escapeHtml(agendamento.petObservacao)}</div></div>` : ""}
                                 ${agendamento.observacoes ? `<div class="agendamento-observacao" style="color:#c12b2b;font-size:12px;margin-top:4px;display:flex;align-items:flex-start;gap:6px;"><i class="fas fa-sticky-note" style="font-size:12px;line-height:1;opacity:0.9;margin-top:2px;flex-shrink:0"></i><div style="line-height:1.4;word-break:break-word;overflow-wrap:anywhere;min-width:0">${escapeHtml(agendamento.observacoes)}</div></div>` : ""}
                             </div>
@@ -1121,6 +1130,12 @@ class AgendamentosManager {
             value: "checkin",
             className: "check-in",
             dot: "#1e88e5",
+          },
+          {
+            label: "Iniciar",
+            value: "em_andamento",
+            className: "em-andamento",
+            dot: "#EA8D20",
           },
           {
             label: "Pronto",
@@ -1329,6 +1344,12 @@ class AgendamentosManager {
             value: "checkin",
             className: "check-in",
             dot: "#1e88e5",
+          },
+          {
+            label: "Iniciar",
+            value: "em_andamento",
+            className: "em-andamento",
+            dot: "#EA8D20",
           },
           {
             label: "Pronto",
@@ -1612,6 +1633,7 @@ class AgendamentosManager {
     const labels = {
       agendado: "Agendado",
       checkin: "Check-in",
+      em_andamento: "Em andamento",
       pronto: "Pronto",
       checkout: "Check-out",
       concluido: "Check-out",
@@ -1739,6 +1761,8 @@ class AgendamentosManager {
       .map((tag) => {
         if (tag.classList.contains("status-agendado")) return "agendado";
         if (tag.classList.contains("status-checkin")) return "checkin";
+        if (tag.classList.contains("status-em_andamento"))
+          return "em_andamento";
         if (tag.classList.contains("status-pronto")) return "pronto";
         if (tag.classList.contains("status-checkout")) return "checkout";
         if (tag.classList.contains("status-cancelado")) return "cancelado";

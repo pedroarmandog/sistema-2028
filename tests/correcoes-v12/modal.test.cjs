@@ -135,5 +135,5 @@ test("reconexão automática mostra estado correto e não inicia outra conexão 
 test("HTML entregue contém o aviso e troca a versão do script para impedir cache antigo", () => {
   const html = fs.readFileSync("frontend/marketing.html", "utf8");
   assert.equal((html.match(/id="wppErroConexao"/g) || []).length, 1);
-  assert.match(html, /marketing\.js\?v=20261205-whatsapp12/);
+  assert.match(html, /marketing\.js\?v=20261205-agenda15/);
 });

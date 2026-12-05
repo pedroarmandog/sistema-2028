@@ -757,12 +757,10 @@ exports.periodicos = async (req, res) => {
       /(unknown column|no such column)/i.test(detalhe) &&
       /empresa_id/i.test(detalhe)
     )
-      return res
-        .status(503)
-        .json({
-          erro: "Preparação multiempresa pendente no banco. Execute a migração de segurança já entregue antes de publicar.",
-          code: "MULTIEMPRESA_SCHEMA_PENDING",
-        });
+      return res.status(503).json({
+        erro: "Preparação multiempresa pendente no banco. Execute a migração de segurança já entregue antes de publicar.",
+        code: "MULTIEMPRESA_SCHEMA_PENDING",
+      });
     return handleError(res, "Erro ao buscar periódicos", error);
   }
 };
@@ -820,7 +818,7 @@ exports.petsNoEstabelecimento = async (req, res) => {
     // Contagens por status
     const sql = `SELECT 
       SUM(CASE WHEN status='agendado'  THEN 1 ELSE 0 END) AS agendados,
-      SUM(CASE WHEN status='checkin'   THEN 1 ELSE 0 END) AS checkin,
+      SUM(CASE WHEN status IN ('checkin','em_andamento')   THEN 1 ELSE 0 END) AS checkin,
       SUM(CASE WHEN status='pronto'    THEN 1 ELSE 0 END) AS pronto,
       SUM(CASE WHEN status='concluido' THEN 1 ELSE 0 END) AS concluido
       FROM ${table}
@@ -839,7 +837,7 @@ exports.petsNoEstabelecimento = async (req, res) => {
       where: {
         dataAgendamento: { [Op.gte]: start, [Op.lt]: next },
         empresa_id: empresaId,
-        status: { [Op.in]: ["checkin", "pronto"] },
+        status: { [Op.in]: ["checkin", "em_andamento", "pronto"] },
       },
       include: [
         {
@@ -1080,7 +1078,7 @@ exports.indicadoresAtendimento = async (req, res) => {
         : "agendamentos";
     const sql = `SELECT 
       SUM(CASE WHEN status='agendado' THEN 1 ELSE 0 END) AS agendados,
-      SUM(CASE WHEN status='checkin' THEN 1 ELSE 0 END) AS checkin,
+      SUM(CASE WHEN status IN ('checkin','em_andamento') THEN 1 ELSE 0 END) AS checkin,
       SUM(CASE WHEN status='pronto' THEN 1 ELSE 0 END) AS prontos
       FROM ${table}
       WHERE dataAgendamento >= :start

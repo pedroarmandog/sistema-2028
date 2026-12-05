@@ -124,8 +124,8 @@ function criar({
     if (!r) throw V.falha("Registro não encontrado nesta empresa.", 404);
     return r;
   }
-  const audit = (emp, ator, acao, ref, dados, t) =>
-    m.Evento.create(
+  const audit = async (emp, ator, acao, ref, dados, t) => {
+    const row = await m.Evento.create(
       {
         id: uuid(),
         empresa_id: emp,
@@ -136,6 +136,14 @@ function criar({
       },
       opts(t),
     );
+    if (["checkin", "checkout", "renovacao"].includes(acao) && t)
+      t.afterCommit(() => {
+        setImmediate(() =>
+          require("../relacionamento").obter()?.acordar?.(emp),
+        );
+      });
+    return row;
+  };
   async function profissional(emp, id, t) {
     if (!id) return "";
     const p = await proprio(ERP.Profissional, emp, V.inteiro(id), t);
@@ -832,6 +840,13 @@ function criar({
           checkin: { ...V.json(a.checkin), ...dados },
         },
         opts(t),
+      );
+      await require("../services/agendaOperacao").registrar(
+        ERP,
+        ag,
+        { status: "checkin" },
+        t,
+        agora,
       );
       await ag.update(
         { status: "checkin", ...(prof ? { profissional: prof } : {}) },

@@ -244,23 +244,13 @@ function criar(s, { authUser, authAdmin }) {
           where: { id, empresa_id: req.rel.empresa },
         });
       if (!ag) throw V.erro("Atendimento não encontrado.", 404);
-      if (ag.status !== "checkin")
-        throw V.erro("Confirme a chegada antes de iniciar o atendimento.", 409);
-      await s.automacoes.seed(req.rel.empresa);
-      const e = await s.automacoes.registrar(
-        req.rel.empresa,
-        "atendimento_iniciado",
-        id,
-        String(id),
-        { agendamento_id: id },
+      await require("../services/clientePortal/agenda").atualizarOficial(
+        s.ERP,
+        ag,
+        { status: "em_andamento" },
+        req.rel.usuario,
       );
-      if (!e)
-        throw V.erro(
-          "Ative a automação Atendimento iniciado em Marketing.",
-          409,
-        );
-      await s.auditar(req.rel, "atendimento_iniciado", String(id));
-      res.json({ id: e.id, estado: e.estado });
+      res.json({ id: ag.id, status: ag.status });
     }),
   );
   r.get(
@@ -319,7 +309,9 @@ function criar(s, { authUser, authAdmin }) {
     run(async (req, res) => {
       await s.permitir(req.rel, "consultar", "automacoes");
       await s.automacoes.seed(req.rel.empresa);
-      const modelos = require("./automacoes").modelos;
+      const modelos = require("./automacoes").modelos.filter(
+        (x) => !require("../services/marketingPolitica").suprimida(x.tipo),
+      );
       res.json({
         modelos: await s.ERP.MensagemAutomatica.findAll({
           where: {
@@ -359,12 +351,16 @@ function criar(s, { authUser, authAdmin }) {
           (x) => x.tipo === tpl?.tipo,
         );
       if (!padrao) throw V.erro("Automação não encontrada.", 404);
+      if (require("../services/marketingPolitica").suprimida(tpl.tipo))
+        throw V.erro("Automação Atendimento finalizado suspensa.", 409);
       const b = req.body,
         cfg = b.configuracaoEnvio || V.json(tpl.configuracaoEnvio);
-      V.chaves(cfg, ["atrasoMinutos", "diasAntes", "hora", "limiar"]);
+      V.chaves(cfg, ["tipo", "atrasoMinutos", "diasAntes", "hora", "limiar"]);
+      if (["pet_chegou", "atendimento_iniciado"].includes(tpl.tipo))
+        cfg.atrasoMinutos = 0;
       V.inteiro(cfg.atrasoMinutos ?? 0, 0, 43200);
       V.inteiro(cfg.diasAntes ?? 3, 0, 90);
-      V.inteiro(cfg.limiar ?? 1, 1, 100);
+      V.inteiro(cfg.limiar ?? 1, 1, 1000);
       if (cfg.hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(cfg.hora))
         throw V.erro("Horário inválido.");
       if (b.ativo !== undefined && typeof b.ativo !== "boolean")

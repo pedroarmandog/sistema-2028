@@ -19,6 +19,10 @@ async function recuperar(ERP, antes) {
       });
 }
 async function processar(s, envio, whatsapp, LogEnvio, validarInjetado) {
+  if (
+    await require("../services/marketingPolitica").bloquearEnvio(s.ERP, envio)
+  )
+    return;
   if (!whatsapp.isConectado(String(envio.empresaId))) return;
   const M = s.ERP.EnvioAgendado;
   const [claim] = await M.update(

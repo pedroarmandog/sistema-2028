@@ -38,7 +38,11 @@ function iniciarAgendador() {
     }
     processando = true;
     try {
-      try { await require('./marketingScheduler').executarCiclo(); } catch(e) { console.warn('[Marketing] Planejamento pendente:', e.name); }
+      try {
+        await require("./marketingScheduler").executarCiclo();
+      } catch (e) {
+        console.warn("[Marketing] Planejamento pendente:", e.name);
+      }
       await processarFila();
     } catch (err) {
       console.error("[Queue] Erro no processamento da fila:", err.message);
@@ -57,8 +61,12 @@ function iniciarAgendador() {
  * Processa todos os envios pendentes que já passaram da data agendada.
  */
 async function processarFila(empresaFiltro) {
-  const empresa = empresaFiltro===undefined?null:Number(empresaFiltro);
-  if(empresaFiltro!==undefined&&(!Number.isSafeInteger(empresa)||empresa<1))throw Error("Empresa inválida.");
+  const empresa = empresaFiltro === undefined ? null : Number(empresaFiltro);
+  if (
+    empresaFiltro !== undefined &&
+    (!Number.isSafeInteger(empresa) || empresa < 1)
+  )
+    throw Error("Empresa inválida.");
   const { EnvioAgendado, LogEnvio } = require("../models");
   const { Op } = require("sequelize");
 
@@ -68,8 +76,20 @@ async function processarFila(empresaFiltro) {
 
   // Recuperar envios presos em "enviando" há mais de 5 minutos
   const cincoMinAtras = new Date(agora.getTime() - 5 * 60 * 1000);
-  try { if(!empresa) await require('../relacionamento/fila').recuperar({ EnvioAgendado }, cincoMinAtras); } catch(e) { console.warn('[Relacionamento] Revisão de envio pendente:', e.name); }
-  await require('./marketingEnvios').recuperarAutomaticos({EnvioAgendado}, cincoMinAtras, empresa);
+  try {
+    if (!empresa)
+      await require("../relacionamento/fila").recuperar(
+        { EnvioAgendado },
+        cincoMinAtras,
+      );
+  } catch (e) {
+    console.warn("[Relacionamento] Revisão de envio pendente:", e.name);
+  }
+  await require("./marketingEnvios").recuperarAutomaticos(
+    { EnvioAgendado },
+    cincoMinAtras,
+    empresa,
+  );
   // recuperar envios que ficaram presos (1 query)
   try {
     queriesThisRun.count++;
@@ -78,14 +98,26 @@ async function processarFila(empresaFiltro) {
       {
         where: {
           status: "enviando",
-          ...(empresa?{empresaId:empresa}:{}),
+          ...(empresa ? { empresaId: empresa } : {}),
           updatedAt: { [Op.lt]: cincoMinAtras },
         },
       },
     );
   } catch (_) {}
 
-  const pendentes=await EnvioAgendado.findAll({where:{status:'pendente',...(empresa?{empresaId:empresa}:{}),dataAgendada:{[Op.lte]:agora},tentativas:{[Op.lt]:MAX_TENTATIVAS}},order:[['dataAgendada','ASC'],['id','ASC']],limit:BATCH_SIZE});
+  const pendentes = await EnvioAgendado.findAll({
+    where: {
+      status: "pendente",
+      ...(empresa ? { empresaId: empresa } : {}),
+      dataAgendada: { [Op.lte]: agora },
+      tentativas: { [Op.lt]: MAX_TENTATIVAS },
+    },
+    order: [
+      ["dataAgendada", "ASC"],
+      ["id", "ASC"],
+    ],
+    limit: BATCH_SIZE,
+  });
   if (pendentes.length === 0) return;
 
   console.log(`[Queue] Processando lote de ${pendentes.length} envio(s)`);
@@ -102,7 +134,11 @@ async function processarFila(empresaFiltro) {
     console.log(
       `[Queue] Iniciando processamento do envio #${envio.id} (empresa ${empId})`,
     );
-    try { await processarEnvio(envio, LogEnvio, queriesThisRun); } catch(e) { console.warn('[Queue] Envio preservado:', envio.id, e.name); }
+    try {
+      await processarEnvio(envio, LogEnvio, queriesThisRun);
+    } catch (e) {
+      console.warn("[Queue] Envio preservado:", envio.id, e.name);
+    }
     // Delay mínimo entre envios para evitar bursts
     await new Promise((r) => setTimeout(r, 2000));
   }
@@ -165,11 +201,37 @@ async function tentarReconectar(empresaId) {
  * Processa um único envio da fila.
  */
 async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
+  if (
+    await require("./marketingPolitica").bloquearEnvio(
+      require("../models"),
+      envio,
+    )
+  )
+    return;
   let contextoRelacionamento = envio.contexto;
-  if (typeof contextoRelacionamento === 'string') { try { contextoRelacionamento=JSON.parse(contextoRelacionamento); } catch { contextoRelacionamento=null; } }
-  if (contextoRelacionamento?.relacionamentoCampanha || contextoRelacionamento?.relacionamentoEvento) {
-    const s = require('../relacionamento').obter();
-    try { if (s) await require('../relacionamento/fila').processar(s, envio, whatsappService, LogEnvio); } catch(e) { console.warn('[Relacionamento] Envio preservado para revisão:', e.name); }
+  if (typeof contextoRelacionamento === "string") {
+    try {
+      contextoRelacionamento = JSON.parse(contextoRelacionamento);
+    } catch {
+      contextoRelacionamento = null;
+    }
+  }
+  if (
+    contextoRelacionamento?.relacionamentoCampanha ||
+    contextoRelacionamento?.relacionamentoEvento
+  ) {
+    const s = require("../relacionamento").obter();
+    try {
+      if (s)
+        await require("../relacionamento/fila").processar(
+          s,
+          envio,
+          whatsappService,
+          LogEnvio,
+        );
+    } catch (e) {
+      console.warn("[Relacionamento] Envio preservado para revisão:", e.name);
+    }
     return;
   }
   const empresaId = String(envio.empresaId || 1);
@@ -179,19 +241,48 @@ async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
     return;
   }
 
-  let ctxAutomatico=envio.contexto;
-  if(typeof ctxAutomatico==='string'){try{ctxAutomatico=JSON.parse(ctxAutomatico);}catch{ctxAutomatico=null;}}
-  if(ctxAutomatico?.agendamentoId||ctxAutomatico?.lembreteId){
-    if(!await require('./marketingEnvios').reservar(require('../models'),envio))return;
+  let ctxAutomatico = envio.contexto;
+  if (typeof ctxAutomatico === "string") {
+    try {
+      ctxAutomatico = JSON.parse(ctxAutomatico);
+    } catch {
+      ctxAutomatico = null;
+    }
+  }
+  if (ctxAutomatico?.agendamentoId || ctxAutomatico?.lembreteId) {
+    if (
+      !(await require("./marketingEnvios").reservar(
+        require("../models"),
+        envio,
+      ))
+    )
+      return;
   } else {
-  // Marcar como "enviando" para evitar processamento duplicado
-  try {
-    queriesCounter.count++;
-    if(typeof envio.constructor?.update==='function'){
-      const [claim]=await envio.constructor.update({status:'enviando',tentativas:envio.tentativas+1},{where:{id:envio.id,empresaId:envio.empresaId,status:'pendente',tentativas:envio.tentativas}});
-      if(!claim)return;await envio.reload();
-    }else await envio.update({status:'enviando',tentativas:envio.tentativas+1});
-  } catch (e) { return; }
+    // Marcar como "enviando" para evitar processamento duplicado
+    try {
+      queriesCounter.count++;
+      if (typeof envio.constructor?.update === "function") {
+        const [claim] = await envio.constructor.update(
+          { status: "enviando", tentativas: envio.tentativas + 1 },
+          {
+            where: {
+              id: envio.id,
+              empresaId: envio.empresaId,
+              status: "pendente",
+              tentativas: envio.tentativas,
+            },
+          },
+        );
+        if (!claim) return;
+        await envio.reload();
+      } else
+        await envio.update({
+          status: "enviando",
+          tentativas: envio.tentativas + 1,
+        });
+    } catch (e) {
+      return;
+    }
   }
 
   try {
@@ -212,27 +303,86 @@ async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
 
     // Guarda autorizada: exclusiva dos envios de Planos e Pacotes. Outros contextos seguem intactos.
     let contextoPacote = envio.contexto;
-    if (typeof contextoPacote === 'string') { try { contextoPacote = JSON.parse(contextoPacote); } catch { contextoPacote = null; } }
-    if (contextoPacote?.pacoteSaida && !(await require('../planosPacotes').validarEnvio(envio))) {
-      await envio.update({ status: 'cancelado', erroMensagem: 'Lembrete ou relatório não está mais autorizado pelo plano.' });
+    if (typeof contextoPacote === "string") {
+      try {
+        contextoPacote = JSON.parse(contextoPacote);
+      } catch {
+        contextoPacote = null;
+      }
+    }
+    if (
+      contextoPacote?.pacoteSaida &&
+      !(await require("../planosPacotes").validarEnvio(envio))
+    ) {
+      await envio.update({
+        status: "cancelado",
+        erroMensagem:
+          "Lembrete ou relatório não está mais autorizado pelo plano.",
+      });
       return;
     }
     // Enviar mensagem
-    const argumentosEnvio = [empresaId, envio.telefoneDestino, envio.conteudoFinal, envio.imagemPath || null];
-    if (contextoPacote?.pacoteSaida) argumentosEnvio.push({
-      mensagemId: 'PP' + require('node:crypto').createHash('sha256').update(String(envio.id)).digest('hex').slice(0, 24).toUpperCase(),
-      autorizar: async () => {
-        if (!(await require('../planosPacotes').validarEnvio(envio))) throw Error('Envio do plano perdeu a validade.');
-      },
-    });
-    if((ctxAutomatico?.agendamentoId||ctxAutomatico?.lembreteId)&&!contextoPacote?.pacoteSaida){
-      const validar=()=>require('./marketingEnvios').validarAutomatico(require('../models'),envio);
-      if(!await validar()){await envio.update({status:'cancelado',erroMensagem:'Lembrete não está mais autorizado.'});return;}
-      argumentosEnvio.push({mensagemId:'MA'+require('node:crypto').createHash('sha256').update(String(envio.empresaId)+':'+envio.id).digest('hex').slice(0,24).toUpperCase(),autorizar:async()=>{if(!await validar())throw Error('Lembrete perdeu a validade.');}});
+    const argumentosEnvio = [
+      empresaId,
+      envio.telefoneDestino,
+      envio.conteudoFinal,
+      envio.imagemPath || null,
+    ];
+    if (contextoPacote?.pacoteSaida)
+      argumentosEnvio.push({
+        mensagemId:
+          "PP" +
+          require("node:crypto")
+            .createHash("sha256")
+            .update(String(envio.id))
+            .digest("hex")
+            .slice(0, 24)
+            .toUpperCase(),
+        autorizar: async () => {
+          if (!(await require("../planosPacotes").validarEnvio(envio)))
+            throw Error("Envio do plano perdeu a validade.");
+        },
+      });
+    if (
+      (ctxAutomatico?.agendamentoId || ctxAutomatico?.lembreteId) &&
+      !contextoPacote?.pacoteSaida
+    ) {
+      const validar = () =>
+        require("./marketingEnvios").validarAutomatico(
+          require("../models"),
+          envio,
+        );
+      if (!(await validar())) {
+        await envio.update({
+          status: "cancelado",
+          erroMensagem: "Lembrete não está mais autorizado.",
+        });
+        return;
+      }
+      argumentosEnvio.push({
+        mensagemId:
+          "MA" +
+          require("node:crypto")
+            .createHash("sha256")
+            .update(String(envio.empresaId) + ":" + envio.id)
+            .digest("hex")
+            .slice(0, 24)
+            .toUpperCase(),
+        autorizar: async () => {
+          if (!(await validar())) throw Error("Lembrete perdeu a validade.");
+        },
+      });
     }
     const resultado = await whatsappService.enviarMensagem(...argumentosEnvio);
-    if (contextoPacote?.pacoteSaida && !resultado.sucesso && !(await require('../planosPacotes').validarEnvio(envio))) {
-      await envio.update({ status: 'cancelado', erroMensagem: 'Envio do plano perdeu a validade.' });
+    if (
+      contextoPacote?.pacoteSaida &&
+      !resultado.sucesso &&
+      !(await require("../planosPacotes").validarEnvio(envio))
+    ) {
+      await envio.update({
+        status: "cancelado",
+        erroMensagem: "Envio do plano perdeu a validade.",
+      });
       return;
     }
 
@@ -259,7 +409,12 @@ async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
     } else {
       // Verificar se deve cancelar (máximo de tentativas)
       const novoStatus =
-        (ctxAutomatico?.agendamentoId||ctxAutomatico?.lembreteId)&&resultado.incerto ? "erro" : envio.tentativas >= MAX_TENTATIVAS ? "erro" : "pendente";
+        (ctxAutomatico?.agendamentoId || ctxAutomatico?.lembreteId) &&
+        resultado.incerto
+          ? "erro"
+          : envio.tentativas >= MAX_TENTATIVAS
+            ? "erro"
+            : "pendente";
       try {
         queriesCounter.count++;
         await envio.update({
@@ -284,7 +439,12 @@ async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
       );
     }
   } catch (err) {
-    const novoStatus = (ctxAutomatico?.agendamentoId||ctxAutomatico?.lembreteId) ? "erro" : envio.tentativas >= MAX_TENTATIVAS ? "erro" : "pendente";
+    const novoStatus =
+      ctxAutomatico?.agendamentoId || ctxAutomatico?.lembreteId
+        ? "erro"
+        : envio.tentativas >= MAX_TENTATIVAS
+          ? "erro"
+          : "pendente";
     try {
       queriesCounter.count++;
       await envio.update({ status: novoStatus, erroMensagem: err.message });
@@ -316,14 +476,35 @@ async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
  * @param {Date} params.dataAgendada
  * @param {object} params.contexto - { clienteId, petId, agendamentoId }
  */
-async function agendarEnvio(params, opcoes={}) {
+async function agendarEnvio(params, opcoes = {}) {
   try {
-    const ERP=require('../models');
-    const envio=await require('./marketingEnvios').agendar(ERP,params,opcoes);
-    const acordar=()=>setImmediate(async()=>{if(processando)return;processando=true;try{await processarFila();}catch(e){console.warn('[Queue] Envio mantido na fila:',e.name);}finally{processando=false;}});
-    if(+new Date(envio.dataAgendada)<=Date.now()) {if(opcoes.transaction)opcoes.transaction.afterCommit(acordar);else acordar();}
+    const ERP = require("../models");
+    const envio = await require("./marketingEnvios").agendar(
+      ERP,
+      params,
+      opcoes,
+    );
+    const acordar = () =>
+      setImmediate(async () => {
+        if (processando) return;
+        processando = true;
+        try {
+          await processarFila();
+        } catch (e) {
+          console.warn("[Queue] Envio mantido na fila:", e.name);
+        } finally {
+          processando = false;
+        }
+      });
+    if (+new Date(envio.dataAgendada) <= Date.now()) {
+      if (opcoes.transaction) opcoes.transaction.afterCommit(acordar);
+      else acordar();
+    }
     return envio;
-  }catch(e){console.error('[Queue] Não foi possível agendar:',e.message);return null;}
+  } catch (e) {
+    console.error("[Queue] Não foi possível agendar:", e.message);
+    return null;
+  }
 }
 
 /**
@@ -342,5 +523,15 @@ module.exports = {
   agendarEnvio,
   pararAgendador,
   processarFila,
-  processarEnvio: async (envio,...args)=>{await processarEnvio(envio,...args);await envio.reload();return{sucesso:envio.status==='enviado',erro:envio.erroMensagem||(envio.status==='enviado'?null:'Envio ainda não concluído.'),status:envio.status};},
+  processarEnvio: async (envio, ...args) => {
+    await processarEnvio(envio, ...args);
+    await envio.reload();
+    return {
+      sucesso: envio.status === "enviado",
+      erro:
+        envio.erroMensagem ||
+        (envio.status === "enviado" ? null : "Envio ainda não concluído."),
+      status: envio.status,
+    };
+  },
 };

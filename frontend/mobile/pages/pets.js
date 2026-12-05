@@ -344,7 +344,8 @@ window.PagePets = (function () {
   function _labelStatus(s) {
     const l = {
       agendado: "Aguardando",
-      checkin: "Em Atend.",
+      checkin: "Check-in",
+      em_andamento: "Em andamento",
       pronto: "Pronto",
       concluido: "Concluído",
       cancelado: "Cancelado",

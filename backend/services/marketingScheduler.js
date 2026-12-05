@@ -39,8 +39,11 @@ function criar({ ERP, disparar, agora = () => new Date(), recorrencias } = {}) {
         for (const e of rows) {
           const ctx = require("./marketingEnvios").json(e.contexto);
           if (
-            ["cancelado", "concluido", "pronto"].includes(ag.status) ||
-            (!ctx.agendamentoVersao || ctx.agendamentoVersao !== marca)
+            ["cancelado", "concluido", "em_andamento", "pronto"].includes(
+              ag.status,
+            ) ||
+            !ctx.agendamentoVersao ||
+            ctx.agendamentoVersao !== marca
           )
             await e.update(
               {
@@ -52,7 +55,10 @@ function criar({ ERP, disparar, agora = () => new Date(), recorrencias } = {}) {
         }
       },
     );
-    if (["cancelado", "concluido", "pronto"].includes(ag.status)) return;
+    if (
+      ["cancelado", "concluido", "em_andamento", "pronto"].includes(ag.status)
+    )
+      return;
     return disparar(
       "lembrete_agendamento",
       {
@@ -102,7 +108,9 @@ function criar({ ERP, disparar, agora = () => new Date(), recorrencias } = {}) {
       const rows = await ERP.Agendamento.findAll({
         where: {
           empresa_id: emp,
-          status: { [Op.notIn]: ["cancelado", "concluido", "pronto"] },
+          status: {
+            [Op.notIn]: ["cancelado", "concluido", "em_andamento", "pronto"],
+          },
           dataAgendamento: {
             [Op.gte]: D.instante(D.hoje(agora()), "00:00"),
             [Op.lt]: D.instante(

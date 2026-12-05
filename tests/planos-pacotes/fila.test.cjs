@@ -43,13 +43,17 @@ function fila({
       "utf8",
     ) + "\nmodule.exports.teste=processarEnvio;";
   const req = (id) =>
-    id === "./whatsappService"
-      ? service
-      : id === "../planosPacotes"
-        ? { validarEnvio: async () => valida }
-        : id === "node-cron"
-          ? {}
-          : require(id);
+    id === "./marketingPolitica"
+      ? require("../../backend/services/marketingPolitica")
+      : id === "../models"
+        ? {}
+        : id === "./whatsappService"
+          ? service
+          : id === "../planosPacotes"
+            ? { validarEnvio: async () => valida }
+            : id === "node-cron"
+              ? {}
+              : require(id);
   vm.runInNewContext(source, {
     module: mod,
     exports: mod.exports,

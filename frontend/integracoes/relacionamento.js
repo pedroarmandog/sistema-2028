@@ -458,7 +458,9 @@
         "Variáveis: " + data.variaveis.map((v) => "{" + v + "}").join(", "),
       ),
     );
-    for (const m of data.modelos) {
+    for (const m of data.modelos.filter(
+      (m) => m.tipo !== "atendimento_finalizado",
+    )) {
       const c = box(m.titulo),
         ativo = campo(c, "Ativar automação", m.ativo, "checkbox"),
         texto = campo(c, "Mensagem", m.conteudo, "textarea"),
@@ -474,7 +476,7 @@
         ),
         dias = campo(
           c,
-          "Dias antes do vencimento",
+          "Dias antes da renovação",
           cfg.diasAntes ?? 3,
           "number",
         ),
@@ -485,6 +487,22 @@
           cfg.limiar || 1,
           "number",
         );
+      const imediato = ["pet_chegou", "atendimento_iniciado"].includes(m.tipo);
+      if (imediato) {
+        atraso.value = 0;
+        atraso.disabled = true;
+        c.append(
+          el(
+            "p",
+            m.tipo === "pet_chegou"
+              ? "Ao realizar o check-in"
+              : "Ao iniciar o atendimento",
+          ),
+        );
+      }
+      dias.closest("label").hidden = m.tipo !== "renovacao_pacote_proxima";
+      hora.closest("label").hidden = m.tipo !== "renovacao_pacote_proxima";
+      limiar.closest("label").hidden = m.tipo !== "pacote_proximo_acabar";
       c.append(
         btn("Salvar automação", async () => {
           await api(

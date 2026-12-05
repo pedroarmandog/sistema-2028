@@ -23,7 +23,11 @@ async function consultar(s, emp, id, { clienteId, transaction } = {}) {
       ...o,
     }),
     s.ERP.Pet.findOne({
-      where: { id: c.pet_id, cliente_id: c.cliente_id, empresa_id: emp },
+      where: {
+        id: c.pet_id,
+        cliente_id: c.cliente_id,
+        [Op.or]: [{ empresa_id: emp }, { empresa_id: null }],
+      },
       attributes: ["id", "nome"],
       ...o,
     }),
@@ -114,6 +118,13 @@ async function consultar(s, emp, id, { clienteId, transaction } = {}) {
       hora: a.horario,
       estado: a.status,
     }));
+  const venda =
+    c.venda_id && s.ERP.Venda
+      ? await s.ERP.Venda.findOne({
+          where: { id: c.venda_id, empresa_id: emp },
+          ...o,
+        })
+      : null;
   return {
     contrato_id: c.id,
     cliente: { id: cli.id, nome: cli.nome },
@@ -124,6 +135,7 @@ async function consultar(s, emp, id, { clienteId, transaction } = {}) {
     validade: c.fim,
     estado: c.estado,
     valor: Number(c.valor),
+    situacao_pagamento: venda?.status || "Não informado",
     servicos: itens,
     total_servicos: itens.reduce((n, i) => n + i.total, 0),
     utilizados: itens.reduce((n, i) => n + i.utilizados, 0),
@@ -135,7 +147,9 @@ async function consultar(s, emp, id, { clienteId, transaction } = {}) {
       ? { contrato_id: renovado.id, data: renovado.inicio }
       : null,
     renovacao_prevista:
-      snapshot.renovavel && c.estado === "ativo" ? c.fim : null,
+      snapshot.renovavel && c.estado === "ativo"
+        ? snapshot.proximaRenovacao || c.fim
+        : null,
     limitacoes: [],
   };
 }
@@ -151,6 +165,7 @@ function variaveis(x) {
     nome_pet: x.pet.nome,
     nome_empresa: x.empresa.nome,
     nome_plano: x.plano,
+    situacao_pagamento: x.situacao_pagamento || "Não informado",
     total_banhos: total,
     banhos_utilizados: usados,
     banhos_restantes: total - usados,

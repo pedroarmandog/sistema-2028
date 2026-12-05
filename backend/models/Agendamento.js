@@ -1,4 +1,4 @@
-﻿const { DataTypes } = require("sequelize");
+const { DataTypes } = require("sequelize");
 const { sequelize } = require("./Cliente");
 
 const Agendamento = sequelize.define(
@@ -75,6 +75,7 @@ const Agendamento = sequelize.define(
       type: DataTypes.ENUM(
         "agendado",
         "checkin",
+        "em_andamento",
         "pronto",
         "concluido",
         "cancelado",
@@ -121,5 +122,4 @@ const Agendamento = sequelize.define(
   },
 );
 
-require('../services/pushEventoService').registrarAgendamento(Agendamento);
 module.exports = { Agendamento };
