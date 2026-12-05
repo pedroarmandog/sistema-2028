@@ -166,7 +166,9 @@ function criarAgenda({
     if (!cfg.ativo)
       throw V.falha("O estabelecimento não está recebendo solicitações.", 409);
     const r = V.json(cfg.regras);
-    if (!r.dias?.length || !r.duracaoPadrao)
+    // Somente o fluxo interno de contraproposta habilita esta política.
+    const propostaGestor = o.propostaGestor === true;
+    if (!propostaGestor && (!r.dias?.length || !r.duracaoPadrao))
       throw V.falha(
         "O estabelecimento precisa configurar a disponibilidade antes de confirmar.",
         409,
@@ -194,20 +196,21 @@ function criarAgenda({
       min = V.minHora(hora),
       fim = min + s.duracao,
       dia = new Date(data + "T12:00:00Z").getUTCDay();
-    if (
+    if (dt <= agora()) throw V.falha("Escolha uma data e um horário futuros para a proposta.", 409);
+    if (!propostaGestor && (
       dt < new Date(+agora() + r.antecedencia * 60000) ||
       dt > new Date(+agora() + r.horizonte * 86400000) ||
       !r.dias.includes(dia) ||
       r.feriados.includes(data) ||
       min < V.minHora(r.inicio) ||
       fim > V.minHora(r.fim)
-    )
+    ))
       throw V.falha(
         "Este horário não está disponível. Escolha outra opção.",
         409,
       );
     if (
-      r.bloqueios.some(
+      (r.bloqueios || []).some(
         (b) =>
           b.data === data &&
           (!b.profissional || b.profissional === profId) &&
@@ -258,7 +261,7 @@ function criarAgenda({
     let n = 0;
     for (const [, dif] of pontos.sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
       n += dif;
-      if (n > r.capacidade)
+      if (!propostaGestor && n > r.capacidade)
         throw V.falha(
           "Capacidade de atendimento atingida neste intervalo.",
           409,
@@ -342,7 +345,7 @@ function criarAgenda({
     const s = await validar(
       cfg,
       { petId: p.pet_id, servicoId: p.servico_id, ...slot },
-      o,
+      { ...o, propostaGestor: slot.origem === "gestor" },
     );
     const ag = await ERP.Agendamento.create(
       payload({

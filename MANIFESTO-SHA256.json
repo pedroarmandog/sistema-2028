@@ -1,42 +1,8 @@
-[
-  {
-    "arquivo": "LEIA-PRIMEIRO-v12.md",
-    "bytes": 5692,
-    "sha256": "de850d91c3430ceabace1d2f3f4b500116a664e4f8fb72e83613c3c331c73151"
-  },
-  {
-    "arquivo": "backend/scripts/diagnosticar-whatsapp-restauracao.js",
-    "bytes": 3261,
-    "sha256": "ae33b107eb599fbe0c09db88c10e1b14007fa388dd6df5e74b5b4965d3853804"
-  },
-  {
-    "arquivo": "frontend/marketing.html",
-    "bytes": 91625,
-    "sha256": "ca6a9f39d948a1f15491820c930ba48a24234b0120f74ca12188fa94035fe62b"
-  },
-  {
-    "arquivo": "frontend/marketing.js",
-    "bytes": 43470,
-    "sha256": "148e1b7a0d82b632d8e728ad7039c2c26d630c3d9629ce68cbc6a1c3c1dadf86"
-  },
-  {
-    "arquivo": "tests/correcoes-v12/modal.test.cjs",
-    "bytes": 4827,
-    "sha256": "bab81e4fb20084103c746a743e34f6d343e01cef439c8c20ea78f645b09cd09a"
-  },
-  {
-    "arquivo": "tests/correcoes-v12/restauracao.test.cjs",
-    "bytes": 6710,
-    "sha256": "40793da7198f033854a5d06c3eac96c98ffc97d01516791d3c5f307fe7e3309e"
-  },
-  {
-    "arquivo": "validacao/aceite-9.log",
-    "bytes": 1026,
-    "sha256": "de76c029014f10da387a886d5d9a2144d31c0f3235760522a37c5a4511b96e8a"
-  },
-  {
-    "arquivo": "validacao/regressao-58.log",
-    "bytes": 6580,
-    "sha256": "e6721556a2e9fba2b492328e1d271fbed9424a4d3b3a64bda9b8fcc70256e237"
-  }
-]
+{
+  "backend/services/clientePortal/agenda.js": "538c14f2babea4ad52f445c5bb0c51da71d3a5154aea458072fbaad80a39afc4",
+  "backend/services/clientePortal/pedidos.js": "673d28ea1fefb49b819149fcfdad1a8d8918451c85984f19573d8ca9a76a33a2",
+  "frontend/components/cliente-portal-alertas-core.js": "590c1a1e5ee452f8cca1beaebcf58525602c0ee430affeb92813864c3acf0779",
+  "frontend/components/cliente-portal-widget.js": "a0d14032823b43dfe4aa883730c59e3e0927473391e780116fd588157d1aa813",
+  "tests/reagendamento-v18/conflito.test.cjs": "38893cf87f4d83072469b1d6b1c8716b7a59f7258431a900a4e2a64d0ae65635",
+  "tests/reagendamento-v18/popup.test.cjs": "6885c541e0dba9b2bade5a0818a68c04dbfca652de339c93e2aa64fa5348b63b"
+}

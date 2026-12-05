@@ -67,9 +67,9 @@ function criarPedidos({ ERP, m, agenda, eventos, agora = () => new Date() }) {
             }
             if (acao === 'propor') {
                 const slot = { data: V.data(b.data), hora: V.hora(b.hora), profissionalId: b.profissionalId ? V.inteiro(b.profissionalId) : null };
-                await agenda.validar(cfg, { petId: p.pet_id, servicoId: p.servico_id, ...slot }, o);
+                await agenda.validar(cfg, { petId: p.pet_id, servicoId: p.servico_id, ...slot }, { ...o, propostaGestor: true });
                 const expiraEm = new Date(Math.min(+agora() + 24 * 3600000, +V.instante(slot.data, slot.hora))).toISOString();
-                values = { ...values, estado: 'PROPOSTA', proposta: { ...slot, id: crypto.randomUUID(), expiraEm, observacao: V.texto(b.motivo, 500) } };
+                values = { ...values, estado: 'PROPOSTA', proposta: { ...slot, origem: 'gestor', id: crypto.randomUUID(), expiraEm, observacao: V.texto(b.motivo, 500) } };
                 titulo = 'Novo horário sugerido';
                 texto = 'O pet shop enviou uma proposta. Sua aceitação é necessária.';
             }
