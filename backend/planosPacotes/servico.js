@@ -609,9 +609,20 @@ function criar({
           [{ servicoId: it.servicoId, quantidade: 1 }],
           t,
         );
-        t.afterCommit(() =>
-          Promise.resolve(aposAgenda(ag, emp)).catch(() => {}),
-        );
+        t.afterCommit(() => {
+          // O agendamento já está persistido. Não retornar a Promise do Marketing:
+          // ele usa a mesma fila por empresa e aguardaria esta contratação terminar.
+          setImmediate(() => {
+            Promise.resolve()
+              .then(() => aposAgenda(ag, emp))
+              .catch((e) => {
+                console.warn(
+                  "[Planos e Pacotes] Sincronização de lembrete pendente:",
+                  e.name,
+                );
+              });
+          });
+        });
       }
       if (ant) {
         await ant.update(

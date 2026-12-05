@@ -298,6 +298,22 @@ function criar(s, { authUser, authAdmin }) {
     }),
   );
   gestor.get(
+    "/operacoes/:chave",
+    wrap(async (req, res) => {
+      const id = emp(req);
+      await s.config(id);
+      const chave = V.texto(req.params.chave, 100);
+      if (!/^[a-z0-9_-]{8,100}$/i.test(chave))
+        throw V.falha("Identificador inválido.");
+      const c = await s.m.Contrato.findOne({
+        where: { empresa_id: id, chave },
+        attributes: ["id", "estado"],
+      });
+      if (!c) throw V.falha("Contratação ainda não confirmada.", 404);
+      res.json({ id: c.id, estado: c.estado });
+    }),
+  );
+  gestor.get(
     "/contratos",
     wrap(async (req, res) => res.json(await s.listar(emp(req), req.query))),
   );

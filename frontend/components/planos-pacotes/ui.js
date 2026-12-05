@@ -96,7 +96,10 @@
     n.append(...nodes);
     return n;
   };
-  async function api(path, { method = "GET", body, admin = false } = {}) {
+  async function api(
+    path,
+    { method = "GET", body, admin = false, timeout = 30000 } = {},
+  ) {
     let base = String(window.__API_BASE__ || window.VPS_URL || "/api").replace(
       /\/$/,
       "",
@@ -112,30 +115,62 @@
           ?.slice(12);
       if (token) h.Authorization = "Bearer " + decodeURIComponent(token);
     }
-    const r = await fetch(
-      base + (admin ? "/admin/planos-pacotes/" : "/planos-pacotes/") + path,
-      {
-        method,
-        headers: h,
-        credentials: "include",
-        cache: "no-store",
-        signal: AbortSignal.timeout(30000),
-        body: body === undefined ? undefined : JSON.stringify(body),
-      },
-    );
-    let d;
+    const payload = body === undefined ? undefined : JSON.stringify(body),
+      contratacao =
+        !admin &&
+        method === "POST" &&
+        /^contratos(?:\/[^/]+\/renovar)?$/.test(path) &&
+        body?.chave;
     try {
-      d = await r.json();
-    } catch {
-      throw Error("Não foi possível ler a resposta do módulo.");
-    }
-    if (!r.ok)
-      throw Object.assign(
-        Error(d.erro || d.error || "Operação indisponível."),
-        { status: r.status },
+      const r = await fetch(
+        base + (admin ? "/admin/planos-pacotes/" : "/planos-pacotes/") + path,
+        {
+          method,
+          headers: h,
+          credentials: "include",
+          cache: "no-store",
+          signal: AbortSignal.timeout(timeout),
+          body: payload,
+        },
       );
-    return d;
+      let d;
+      try {
+        d = await r.json();
+      } catch {
+        throw Error("Não foi possível ler a resposta do módulo.");
+      }
+      if (!r.ok)
+        throw Object.assign(
+          Error(d.erro || d.error || "Operação indisponível."),
+          { status: r.status },
+        );
+      return d;
+    } catch (e) {
+      if (e.status) throw e;
+      if (contratacao) {
+        // Consulta a operação já enviada, sem repetir a escrita nem gerar outra chave.
+        try {
+          return await api("operacoes/" + encodeURIComponent(body.chave), {
+            timeout: 10000,
+          });
+        } catch (consulta) {
+          if ([401, 403].includes(consulta.status)) throw consulta;
+        }
+        throw Object.assign(
+          Error(
+            "Não foi possível confirmar a resposta. O contrato pode ter sido salvo. Confira Planos contratados antes de abrir outra contratação. Se tentar novamente neste modal, mantenha os mesmos dados para reutilizar a operação e evitar duplicidade.",
+          ),
+          { resultadoIncerto: true },
+        );
+      }
+      if (["TimeoutError", "AbortError"].includes(e.name))
+        throw Error(
+          "A operação demorou mais que o esperado. Tente novamente em instantes.",
+        );
+      throw e;
+    }
   }
+
   function busca(label, tipo, selecionar, extra = () => "", inicial = "") {
     const box = E("div", null, { class: "pp-field" }),
       inp = E("input", null, {
