@@ -1136,7 +1136,7 @@
     } else if (section === "config") {
       head(
         "Configurações clínicas",
-        "Vincule profissionais, permissões e automações por empresa.",
+        "Configure a identificação profissional e as automações da empresa.",
       );
       await C.configuracoes(view);
     }

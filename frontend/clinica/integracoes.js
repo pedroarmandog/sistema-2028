@@ -32,6 +32,7 @@
     else link.style.setProperty("display", "none", "important");
   }
   function montarMenus() {
+    if (typeof document === "undefined" || !document?.documentElement) return;
     for (const side of document.querySelectorAll(".sidebar")) {
       // Remover somente o grupo gerado pela integração anterior, sem tocar nos
       // botões ou cadastros do menu original do ERP.
@@ -114,7 +115,7 @@
           (cfg.visivel === false && cfg.motivo === "configuracao_empresa")
         );
         montarMenus();
-        if (!visivel || cfg.autorizado === false) return;
+        if (!visivel) return;
       }
     } catch {
       // Falha da API não remove os acessos. A página de destino mantém a autenticação.

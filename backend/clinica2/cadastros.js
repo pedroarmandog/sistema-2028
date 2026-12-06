@@ -171,7 +171,7 @@ function instalar(s) {
     await S.permitir(ctx, "cadastros");
     if (b.tipo === "acesso") await S.gestor(ctx);
     if (b.tipo === "perfil" || b.tipo === "protocolo" || b.tipo === "modelo")
-      await S.veterinario(ctx);
+      await S.autor(ctx);
     V.chaves(b, ["tipo", "nome", "dados", "ativo", "versao", "chave"]);
     if (!tipos.includes(b.tipo)) throw V.falha("Tipo de cadastro inválido.");
     const dados = V.objeto(b.dados || {});

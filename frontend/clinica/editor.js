@@ -532,7 +532,9 @@
           r.profissional.nome +
             (r.profissional.crmv
               ? " · CRMV-" + r.profissional.uf + " " + r.profissional.crmv
-              : " · Identificação histórica"),
+              : r.profissional.tipo === "usuario"
+                ? " · Responsável pelo registro"
+                : " · Identificação histórica"),
         ),
       );
     if (r.conteudo)
@@ -633,7 +635,7 @@
           { type: "textarea" },
         ),
         field(
-          "Avaliação do médico-veterinário",
+          "Avaliação registrada",
           result.avaliacao,
           (v) => (result.avaliacao = v),
           { type: "textarea" },
@@ -1187,7 +1189,7 @@
         automacoes: status.config.automacoes === true,
         profissionais: [],
       },
-      box = card("Empresa e acesso profissional");
+      box = card("Empresa e identificação profissional");
     box.append(
       field(
         "Exibir módulo Clínica no menu",
@@ -1225,7 +1227,7 @@
             (v) => (row.profissionalId = v),
             {
               options: [
-                ["", "Sem habilitação clínica"],
+                ["", "Sem profissional identificado"],
                 ...h.profissionais.map((x) => [
                   x.id,
                   x.nome + (x.crmv ? " · CRMV " + x.crmv : " · Sem CRMV"),
@@ -1235,7 +1237,7 @@
           ),
           field("UF do CRMV", row.uf, (v) => (row.uf = v.toUpperCase())),
           field(
-            "Habilitado como médico-veterinário",
+            "Usar esta identificação nos documentos",
             row.ativo,
             (v) => (row.ativo = v),
             { type: "checkbox" },
@@ -1265,55 +1267,6 @@
         class: "cl-inline-link",
       }),
     );
-    const accessBox = card("Permissões da equipe");
-    const accesses = await api("cadastros?tipo=acesso&limite=100");
-    for (const user of h.usuarios) {
-      let old = accesses.linhas.find((x) => x.chave === String(user.id));
-      const perms = new Set(old?.dados?.permissoes || []),
-        row = card(user.nome);
-      for (const [key, label] of [
-        ["ler", "Consultar prontuários"],
-        ["agenda", "Abrir atendimento e agendar retorno"],
-        ["exames", "Receber resultados de exames"],
-        ["documentos", "Consultar e baixar documentos"],
-        ["cadastros", "Gerenciar cadastros auxiliares"],
-        ["itens", "Adicionar itens ao atendimento"],
-      ])
-        row.append(
-          field(
-            label,
-            perms.has(key),
-            (v) => (v ? perms.add(key) : perms.delete(key)),
-            { type: "checkbox" },
-          ),
-        );
-      row.append(
-        button("Salvar permissões", async () => {
-          const r = await api("cadastros" + (old ? "/" + old.id : ""), {
-            method: old ? "PUT" : "POST",
-            body: {
-              tipo: "acesso",
-              chave: String(user.id),
-              nome: user.nome,
-              dados: { permissoes: [...perms] },
-              ativo: true,
-              ...(old ? { versao: old.versao } : {}),
-            },
-          });
-          if (old) Object.assign(old, r);
-          else {
-            accesses.linhas.push(r);
-            old = r;
-            toast(
-              "Permissões salvas. Atualize esta tela antes de alterar novamente.",
-            );
-          }
-          toast("Permissões da empresa salvas.");
-        }),
-      );
-      accessBox.append(row);
-    }
-    target.append(accessBox);
     target.append(box);
     const automation = await api("automacoes");
     for (const padrao of automation.padroes) {

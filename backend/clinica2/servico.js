@@ -32,24 +32,14 @@ function criar({ ERP, midias, agora = () => new Date(), comunicacao } = {}) {
       where: { empresa_id: ctx.empresaId },
     });
     const oculto = json(cfg?.dados).menuVisivel === false;
-    let autorizado = true;
-    try {
-      await S.permitir(ctx);
-    } catch (e) {
-      if (e.status !== 403) throw e;
-      autorizado = false;
-    }
     return {
       visivel: !oculto,
       oculto,
-      autorizado,
-      motivo: oculto
-        ? "configuracao_empresa"
-        : autorizado
-          ? "disponivel"
-          : "sem_permissao",
+      autorizado: true,
+      motivo: oculto ? "configuracao_empresa" : "disponivel",
     };
   }
+
   async function contexto(ctx) {
     await S.permitir(ctx);
     const [cfg, a] = await Promise.all([
@@ -62,7 +52,7 @@ function criar({ ERP, midias, agora = () => new Date(), comunicacao } = {}) {
       config: cfg ? json(cfg.dados) : { menuVisivel: true, automacoes: false },
       configVersao: cfg?.versao || 0,
       veterinario: !!a,
-      permissoes: json((await S.usuario(ctx)).permissoes, []),
+      acessoLivre: true,
     };
   }
   async function controle(ctx, id, t) {
@@ -320,7 +310,7 @@ function criar({ ERP, midias, agora = () => new Date(), comunicacao } = {}) {
     const allowed = ["versao", "dados", "finalizar"];
     V.chaves(b, allowed);
     return trans(ctx.empresaId, async (t) => {
-      const vet = await S.veterinario(ctx, t),
+      const vet = await S.autor(ctx, t),
         { ctl, ag } = await controle(ctx, id, t);
       if (["finalizado", "historico"].includes(ctl.estado))
         throw V.falha(
@@ -439,7 +429,7 @@ function criar({ ERP, midias, agora = () => new Date(), comunicacao } = {}) {
     V.chaves(b, ["chave", "controleId", "tipo", "dados"]);
     if (!V.tipos.includes(b.tipo)) throw V.falha("Tipo de registro inválido.");
     return trans(ctx.empresaId, async (t) => {
-      const vet = await S.veterinario(ctx, t),
+      const vet = await S.autor(ctx, t),
         { ctl, ag } = await controle(ctx, b.controleId, t),
         key = V.chave(b.chave),
         old = await m.Indice.findOne({
@@ -605,15 +595,7 @@ function criar({ ERP, midias, agora = () => new Date(), comunicacao } = {}) {
       const { idx, ag, row } = await lerRegistro(ctx, id, t);
       if (idx.origem?.startsWith("legado"))
         throw V.falha("Histórico preservado. Registre uma retificação.", 409);
-      let vet;
-      const reception =
-        idx.tipo === "exame" &&
-        ["solicitado", "aguardando", "recebido"].includes(
-          b.estado || row.estado,
-        );
-      if (reception) {
-        await S.permitir(ctx, "exames");
-      } else vet = await S.veterinario(ctx, t);
+      const vet = await S.autor(ctx, t);
       if (idx.versao !== V.inteiro(b.versao))
         throw V.falha(
           "O registro foi atualizado. Reabra antes de salvar.",
@@ -651,19 +633,6 @@ function criar({ ERP, midias, agora = () => new Date(), comunicacao } = {}) {
       ])
         if (key in input) throw V.falha("Campo gerenciado pelo sistema.");
       const dados = { ...row.dados, ...input };
-      if (
-        reception &&
-        Object.keys(b.dados || {}).some(
-          (k) =>
-            ![
-              "laboratorio",
-              "resultadoTexto",
-              "recebidoEm",
-              "observacoes",
-            ].includes(k),
-        )
-      )
-        throw V.falha("A avaliação exige médico-veterinário.", 403);
       await validarDados(ctx, idx.tipo, dados, t);
       const estados =
         idx.tipo === "exame"

@@ -5,7 +5,7 @@ function instalar(s) {
   const { ERP, m, S } = s;
   s.compartilharRegistro = async (ctx, id, b) =>
     s.trans(ctx.empresaId, async (t) => {
-      await S.veterinario(ctx, t);
+      await S.autor(ctx, t);
       const { idx, ag, row } = await s.lerRegistro(ctx, id, t);
       if (
         !["vacina", "vermifugo", "antiparasitario", "retorno"].includes(
@@ -230,7 +230,7 @@ function instalar(s) {
   };
   s.estornarAplicacao = async (ctx, id, b) =>
     s.trans(ctx.empresaId, async (t) => {
-      await S.veterinario(ctx, t);
+      await S.autor(ctx, t);
       const { idx, ag, row } = await s.lerRegistro(ctx, id, t);
       if (idx.origem?.startsWith("legado"))
         throw V.falha(
@@ -291,7 +291,7 @@ function instalar(s) {
   s.anexar = async (ctx, id, file) => {
     await S.permitir(ctx, "exames");
     const { idx } = await s.lerRegistro(ctx, id);
-    if (idx.tipo !== "exame") await S.veterinario(ctx);
+    if (idx.tipo !== "exame") await S.autor(ctx);
     if (
       idx.origem?.startsWith("legado") ||
       ["finalizado", "cancelado", "revisado"].includes(idx.estado)

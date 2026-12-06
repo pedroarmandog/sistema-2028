@@ -40,7 +40,7 @@ test("HTTP valida autenticação, cabeçalho, vínculos profissionais e IDs de o
   assert.equal((await call(1, "central")).status, 200);
   assert.equal((await call(1, "pacientes/1")).status, 200);
 });
-test("recepção autorizada recebe exame, mas não revisa nem prescreve; permissão é restrita à empresa", async (t) => {
+test("usuário da empresa recebe e revisa exame sem permissão adicional; documentos validam identificação", async (t) => {
   const f = await setup(t),
     s = f.clinica;
   await f.ERP.Usuario.update(
@@ -68,25 +68,25 @@ test("recepção autorizada recebe exame, mas não revisa nem prescreve; permiss
     dados: { resultadoTexto: "Arquivo recebido" },
   });
   assert.equal(received.estado, "recebido");
-  await assert.rejects(
-    s.atualizarRegistro(reception, r.id, {
-      versao: 2,
-      estado: "revisado",
-      dados: { avaliacao: "Tentativa" },
-    }),
-    (e) => e.status === 403,
-  );
+  const reviewed = await s.atualizarRegistro(reception, r.id, {
+    versao: 2,
+    estado: "revisado",
+    dados: { avaliacao: "Avaliação registrada" },
+  });
+  assert.equal(reviewed.estado, "revisado");
+  assert.equal(reviewed.revisor.usuarioId, 2);
   await assert.rejects(
     s.emitirDocumento(reception, {
       chave: crypto.randomUUID(),
       controleId: c.id,
       tipo: "receita",
     }),
-    (e) => e.status === 403,
+    (e) => e.status === 422,
   );
+  await s.S.permitir({ id: 2, empresaId: 2 });
   await assert.rejects(
-    s.S.permitir({ id: 2, empresaId: 2 }),
-    (e) => e.status === 403,
+    s.detalhe({ id: 2, empresaId: 2 }, c.id),
+    (e) => e.status === 404,
   );
 });
 test("protocolo registra etapa por aplicação, impede duplicação e restaura pendência no estorno", async (t) => {
@@ -130,7 +130,7 @@ test("protocolo registra etapa por aplicação, impede duplicação e restaura p
   assert.equal((await s.lerRegistro(f.ctx, p.id)).row.estado, "pendente");
 });
 
-test("caminho antigo de atendimento não expõe conteúdo clínico a usuário sem permissão", async (t) => {
+test("caminho antigo permite leitura a outro usuário autenticado da mesma empresa", async (t) => {
   const f = await setup(t),
     s = f.clinica,
     c = await s.iniciar(f.ctx, { petId: 1, chave: crypto.randomUUID() });
@@ -146,12 +146,13 @@ test("caminho antigo de atendimento não expõe conteúdo clínico a usuário se
     safe = await f
       .load("backend/clinica2/legado.js")
       .filtrar(f.ERP, { id: 2, empresaId: 1 }, ag);
-  assert.equal(safe.length, 0);
+  assert.ok(safe.length > 0);
+  assert.ok(JSON.stringify(safe).includes("Conteúdo clínico restrito"));
   const denied = await f.api(1, "/api/clinica/registros/nao-existe");
   assert.equal(denied.status, 404);
 });
 
-test("retirar o vínculo profissional revoga assinatura clínica; adicionar item repete sem duplicar nem vender", async (t) => {
+test("retirar a identificação profissional não bloqueia registro; itens repetidos não duplicam venda", async (t) => {
   const f = await setup(t),
     s = f.clinica,
     c = await s.iniciar(f.ctx, { petId: 1, chave: crypto.randomUUID() }),
@@ -169,10 +170,11 @@ test("retirar o vínculo profissional revoga assinatura clínica; adicionar item
     versao: 0,
     profissionais: [{ usuarioId: 1, profissionalId: "", ativo: false }],
   });
-  await assert.rejects(s.S.veterinario(f.ctx), (e) => e.status === 403);
+  await assert.rejects(s.S.veterinario(f.ctx), (e) => e.status === 422);
+  assert.equal((await s.S.autor(f.ctx)).tipo, "usuario");
 });
 
-test("arquivo clínico privado exige permissão também pela URL de mídia; retorno acompanha cancelamento em lote", async (t) => {
+test("arquivo clínico privado aceita usuário da mesma empresa e rejeita terceiros; retorno acompanha cancelamento", async (t) => {
   const f = await setup(t),
     s = f.clinica,
     objects = new Map();
@@ -209,8 +211,10 @@ test("arquivo clínico privado exige permissão também pela URL de mídia; reto
         Authorization: "Bearer " + token,
       })
     ).status,
-    403,
+    200,
   );
+  assert.equal((await f.api(3, file.url)).status, 404);
+  assert.equal((await f.api(null, file.url)).status, 401);
   const c = await s.iniciar(f.ctx, { petId: 1, chave: crypto.randomUUID() }),
     r = await s.adicionar(f.ctx, {
       controleId: c.id,

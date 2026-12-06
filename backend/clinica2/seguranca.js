@@ -6,34 +6,6 @@ const UFS = new Set(
     " ",
   ),
 );
-// Compatibilidade com os mesmos nomes administrativos e formatos de permissões
-// já usados no ERP. Formato inválido não concede acesso.
-const lista = (valor) => {
-  let d = valor;
-  for (let i = 0; i < 3 && typeof d === "string"; i++) {
-    try {
-      d = JSON.parse(d);
-    } catch {
-      return [];
-    }
-  }
-  if (Array.isArray(d)) return d.every((x) => typeof x === "string") ? d : [];
-  if (
-    d &&
-    typeof d === "object" &&
-    Object.values(d).every((x) => typeof x === "boolean")
-  )
-    return Object.keys(d).filter((k) => d[k] === true);
-  return [];
-};
-const PAPEIS_ADMIN = new Set([
-  "admin",
-  "administrador",
-  "administradores",
-  "acessototal",
-  "master",
-]);
-
 function criar(ERP, m) {
   async function usuario(ctx) {
     const u = await ERP.Usuario.findByPk(V.inteiro(ctx.id));
@@ -48,72 +20,54 @@ function criar(ERP, m) {
       throw V.falha("Acesso não autorizado.", 403);
     return u;
   }
-  const admin = (u) =>
-    PAPEIS_ADMIN.has(
-      String(u?.grupoUsuario || "")
-        .normalize("NFD")
-        .replace(/[^a-zA-Z]/g, "")
-        .toLowerCase(),
-    );
-  async function permitir(ctx, acao = "ler") {
-    const u = await usuario(ctx),
-      perms = lista(u.permissoes);
-    const habilitado = await m.Autor.findOne({
-      where: { empresa_id: ctx.empresaId, usuario_id: ctx.id, ativo: true },
-    });
-    const acesso = await m.Cadastro.findOne({
-      where: {
-        empresa_id: ctx.empresaId,
-        tipo: "acesso",
-        chave: String(ctx.id),
-        ativo: true,
-      },
-    });
-    const extras = V.json(acesso?.dados).permissoes || [];
-    if (
-      !admin(u) &&
-      !perms.includes("clinica." + acao) &&
-      !perms.includes("clinica") &&
-      !extras.includes(acao) &&
-      !habilitado
-    )
-      throw V.falha("Sem permissão clínica para esta ação.", 403);
-    return u;
-  }
-  async function gestor(ctx) {
+  // Clínica disponível a todos os usuários autenticados da própria empresa.
+  // Não consultar plano, grupo, permissoes ou cadastros de acesso clínico.
+  const permitir = (ctx) => usuario(ctx);
+  const gestor = (ctx) => usuario(ctx);
+  async function autor(ctx, transaction) {
     const u = await usuario(ctx);
-    if (!admin(u) && !lista(u.permissoes).includes("clinica.configurar"))
-      throw V.falha("Configuração restrita ao gestor autorizado.", 403);
-    return u;
-  }
-  async function veterinario(ctx, transaction) {
-    await permitir(ctx, "registrar");
     const a = await m.Autor.findOne({
       where: { empresa_id: ctx.empresaId, usuario_id: ctx.id, ativo: true },
       transaction,
     });
-    if (!a)
-      throw V.falha(
-        "Vincule seu usuário a um médico-veterinário ativo com CRMV e UF nas configurações clínicas.",
-        403,
-      );
-    const prof = await ERP.Profissional.findOne({
-      where: {
-        id: a.profissional_id,
-        empresa_id: ctx.empresaId,
-        status: "ativo",
-      },
-      transaction,
-    });
-    if (!prof || !String(prof.crmv || "").trim() || !UFS.has(a.uf))
-      throw V.falha("Identificação profissional incompleta.", 403);
+    const prof = a
+      ? await ERP.Profissional.findOne({
+          where: {
+            id: a.profissional_id,
+            empresa_id: ctx.empresaId,
+            status: "ativo",
+          },
+          transaction,
+        })
+      : null;
+    if (prof)
+      return {
+        id: prof.id,
+        nome: prof.nome,
+        crmv: prof.crmv ? String(prof.crmv) : null,
+        uf: a.uf || null,
+        especialidade: prof.especialidade || "",
+        usuarioId: u.id,
+        tipo: "profissional",
+      };
     return {
-      id: prof.id,
-      nome: prof.nome,
-      crmv: String(prof.crmv),
-      uf: a.uf,
-      especialidade: prof.especialidade || "",
+      id: null,
+      nome: u.nome || u.usuario,
+      crmv: null,
+      uf: null,
+      usuarioId: u.id,
+      tipo: "usuario",
     };
+  }
+  // Identificação dos documentos, não autorização por papel ou plano.
+  async function veterinario(ctx, transaction) {
+    const p = await autor(ctx, transaction);
+    if (!p.crmv?.trim() || !UFS.has(p.uf))
+      throw V.falha(
+        "Complete a identificação do profissional (CRMV e UF) nas configurações clínicas para emitir este documento.",
+        422,
+      );
+    return p;
   }
   async function proprio(Model, emp, id, transaction) {
     const row = await Model.findOne({
@@ -139,6 +93,6 @@ function criar(ERP, m) {
     if (!c) throw V.falha("Paciente não encontrado.", 404);
     return { pet: p, cliente: c };
   }
-  return { usuario, admin, permitir, gestor, veterinario, proprio, paciente };
+  return { usuario, permitir, gestor, autor, veterinario, proprio, paciente };
 }
 module.exports = { criar, UFS };

@@ -93,3 +93,53 @@ test("central renderiza pacientes e indicadores, prevenção respeita filtro por
   assert.ok(section.textContent.includes("Planos e contratos ativos"));
   assert.ok(!section.textContent.includes("Pet exclusivo 2"));
 });
+
+test("usuário comum abre configurações sem controles de permissão clínica e sem mistura entre empresas", async (t) => {
+  const f = await page(t),
+    w = f.w;
+  await f.ERP.Usuario.update(
+    { grupoUsuario: "Usuários", permissoes: [] },
+    { where: { id: 2 } },
+  );
+  f.tokens[1] = require("jsonwebtoken").sign(
+    { id: 2, empresaId: 2 },
+    f.secret,
+    { expiresIn: "1h" },
+  );
+  const target = w.document.createElement("section");
+  w.document.body.append(target);
+  await w.PetHubClinica.configuracoes(target);
+  assert.ok(
+    target.textContent.includes("Empresa e identificação profissional"),
+  );
+  assert.ok(!target.textContent.includes("Permissões da equipe"));
+  assert.ok(!target.textContent.includes("Salvar permissões"));
+  assert.ok(target.textContent.includes("Gestor 2"));
+  assert.ok(!target.textContent.includes("Gestor 1"));
+});
+
+test("tela geral de permissões não oferece bloqueios clínicos e preserva os demais módulos", () => {
+  const d = new JSDOM(
+    fs.readFileSync(
+      path.join(__dirname, "../../frontend/configuracoes/permissoes.html"),
+      "utf8",
+    ),
+  );
+  try {
+    const doc = d.window.document;
+    assert.equal(
+      doc.querySelectorAll(
+        '[data-permission="item.clinica"],[data-permission^="item.clinica."]',
+      ).length,
+      0,
+    );
+    assert.ok(
+      doc.querySelectorAll('[data-permission^="financeiro"]').length > 0,
+    );
+    assert.ok(
+      doc.querySelectorAll('[data-permission^="item.estoque"]').length > 0,
+    );
+  } finally {
+    d.window.close();
+  }
+});

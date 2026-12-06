@@ -309,7 +309,7 @@ function instalar(s) {
   };
   s.compartilhar = async (ctx, id, b) =>
     s.trans(ctx.empresaId, async (t) => {
-      await S.veterinario(ctx, t);
+      await S.autor(ctx, t);
       if (typeof b.compartilhado !== "boolean")
         throw V.falha("Opção inválida.");
       const d = await S.proprio(m.Documento, ctx.empresaId, id, t);
@@ -346,7 +346,7 @@ function instalar(s) {
     });
   s.exportarProntuario = async (ctx, petId) => {
     await S.permitir(ctx, "documentos");
-    const vet = await S.veterinario(ctx),
+    const vet = await S.autor(ctx),
       { pet, cliente } = await S.paciente(ctx.empresaId, petId);
     const identidade = await require("../services/identidadeEmpresaPDF")
       .criarServico({
@@ -623,14 +623,22 @@ async function gerarPDF(d, logo) {
     y += 20;
     txt("________________________________________________");
     txt(d.profissional.nome, 12, true);
-    txt(
-      "Médico-veterinário · CRMV-" +
-        d.profissional.uf +
-        " " +
-        d.profissional.crmv,
-      10,
-    );
-    txt("Assinatura do médico-veterinário", 9);
+    if (d.profissional.crmv && d.profissional.uf) {
+      txt(
+        "Médico-veterinário · CRMV-" +
+          d.profissional.uf +
+          " " +
+          d.profissional.crmv,
+        10,
+      );
+      txt("Assinatura do médico-veterinário", 9);
+    } else {
+      txt("Responsável pela emissão da cópia do prontuário", 10);
+      txt(
+        "A identificação do usuário não equivale a assinatura de médico-veterinário.",
+        9,
+      );
+    }
     txt(
       "Documento para conferência e assinatura. A geração deste arquivo não equivale a assinatura eletrônica certificada.",
       8,

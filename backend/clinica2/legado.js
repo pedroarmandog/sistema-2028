@@ -16,7 +16,7 @@ async function proteger(ERP, ctx, ag, registros, transaction) {
     throw e;
   }
   if (!ctl) return registros;
-  await require("./seguranca").criar(ERP, m).veterinario(ctx, transaction);
+  await require("./seguranca").criar(ERP, m).autor(ctx, transaction);
   if (["finalizado", "historico"].includes(ctl.estado))
     throw V.falha(
       "Atendimento clínico finalizado. Utilize a retificação no prontuário para preservar o original.",

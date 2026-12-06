@@ -55,17 +55,24 @@ test("empresa B não acessa atendimento, paciente, registros ou cadastros da A",
   });
   await assert.rejects(s.lerRegistro(f.ctxB, r.id), (e) => e.status === 404);
 });
-test("gestor sem vínculo profissional não finaliza clínica nem emite receita", async (t) => {
+test("usuário sem vínculo profissional finaliza o atendimento com autoria real e sem CRMV inventado", async (t) => {
   const f = await fixture(t),
     s = f.clinica,
     pet = await f.ERP.Pet.findOne({ where: { empresa_id: 2 } }),
     c = await s.iniciar(f.ctxB, { petId: pet.id, chave: crypto.randomUUID() });
-  await assert.rejects(
-    s.salvar(f.ctxB, c.id, {
-      versao: 1,
-      dados: { anamnese: { queixa: "Teste" } },
-      finalizar: true,
-    }),
-    (e) => e.status === 403,
+  const r = await s.salvar(f.ctxB, c.id, {
+    versao: 1,
+    dados: { anamnese: { queixa: "Teste" } },
+    finalizar: true,
+  });
+  assert.equal(r.estado, "finalizado");
+  assert.equal(r.registro.profissional.tipo, "usuario");
+  assert.equal(r.registro.profissional.usuarioId, 2);
+  assert.equal(r.registro.profissional.crmv, null);
+  assert.equal(
+    (await s.exportarProntuario(f.ctxB, pet.id)).bytes
+      .subarray(0, 5)
+      .toString(),
+    "%PDF-",
   );
 });
