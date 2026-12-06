@@ -1,4 +1,5 @@
 const { Cliente, Pet, Venda } = require("../models");
+const { Op } = require("sequelize");
 // Usando importação centralizada do models/index.js com as associações configuradas
 
 exports.createCliente = async (req, res) => {
@@ -254,6 +255,30 @@ exports.getAllClientes = async (req, res) => {
       offset,
     });
 
+    // Carregar em lote somente os pets dos tutores desta página e empresa.
+    // Não usar JOIN aqui: vários pets não podem alterar a paginação de clientes.
+    const ids = clientes.map((cliente) => cliente.id);
+    const pets = ids.length
+      ? await Pet.findAll({
+          where: {
+            empresa_id: req.user.empresaId,
+            cliente_id: { [Op.in]: ids },
+          },
+          attributes: ["id", "cliente_id", "nome"],
+          order: [["nome", "ASC"], ["id", "ASC"]],
+        })
+      : [];
+    const petsPorCliente = new Map();
+    for (const pet of pets) {
+      const chave = String(pet.cliente_id);
+      if (!petsPorCliente.has(chave)) petsPorCliente.set(chave, []);
+      petsPorCliente.get(chave).push({ id: pet.id, nome: pet.nome });
+    }
+    const clientesComPets = clientes.map((cliente) => ({
+      ...cliente.get({ plain: true }),
+      pets: petsPorCliente.get(String(cliente.id)) || [],
+    }));
+
     const pagina = Math.floor(offset / limit) + 1;
     const pagination = {
       total,
@@ -281,7 +306,7 @@ exports.getAllClientes = async (req, res) => {
     };
     res.json({
       success: true,
-      clientes,
+      clientes: clientesComPets,
       paginacao,
       pagination,
       total,
