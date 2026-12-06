@@ -321,6 +321,10 @@ async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
       });
       return;
     }
+    if (contextoPacote?.clinicaRegistroId && !(await require('../clinica2').validarEnvio(envio))) {
+      await envio.update({ status: 'cancelado', erroMensagem: 'Evento clínico atualizado ou envio não autorizado.' });
+      return;
+    }
     // Enviar mensagem
     const argumentosEnvio = [
       empresaId,
@@ -328,6 +332,11 @@ async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
       envio.conteudoFinal,
       envio.imagemPath || null,
     ];
+    if (contextoPacote?.clinicaRegistroId)
+      argumentosEnvio.push({
+        mensagemId: 'CL' + require('node:crypto').createHash('sha256').update(String(envio.id)).digest('hex').slice(0,24).toUpperCase(),
+        autorizar: async () => { if (!(await require('../clinica2').validarEnvio(envio))) throw Error('Evento clínico perdeu a autorização.'); },
+      });
     if (contextoPacote?.pacoteSaida)
       argumentosEnvio.push({
         mensagemId:
@@ -345,7 +354,7 @@ async function processarEnvio(envio, LogEnvio, queriesCounter = { count: 0 }) {
       });
     if (
       (ctxAutomatico?.agendamentoId || ctxAutomatico?.lembreteId) &&
-      !contextoPacote?.pacoteSaida
+      !contextoPacote?.pacoteSaida && !contextoPacote?.clinicaRegistroId
     ) {
       const validar = () =>
         require("./marketingEnvios").validarAutomatico(

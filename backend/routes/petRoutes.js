@@ -7,6 +7,18 @@ const { authUser } = require("../middleware/authUser");
 
 // Aplicar auth em toda a rota de pets
 router.use(authUser);
+// Todas as rotas de um paciente validam também o responsável e a empresa.
+router.use('/:id', async (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id || '')) return next();
+  try {
+    const { Op } = require('sequelize');
+    const pet = await Pet.findOne({ where: { id: Number(req.params.id), [Op.or]: [{ empresa_id: req.user.empresaId }, { empresa_id: null }] } });
+    const cliente = pet && await Cliente.findOne({ where: { id: pet.cliente_id, empresa_id: req.user.empresaId } });
+    if (!pet || !cliente) return res.status(404).json({ error: 'Pet não encontrado' });
+    next();
+  } catch (e) { res.status(503).json({ error: 'Não foi possível validar o acesso ao paciente.' }); }
+});
+
 
 // Helper: após registrar vacina/vermifugo/antiparasitario, agendar envios de vencimento
 async function dispararVencimentoSeConfigurado(
@@ -162,7 +174,7 @@ router.get("/:id/vacinas", async (req, res) => {
     const petId = req.params.id;
     const [agendamentos, periodicidades] = await Promise.all([
       Agendamento.findAll({
-        where: { petId },
+        where: { petId, empresa_id: req.user.empresaId },
         order: [["dataAgendamento", "DESC"]],
       }),
       Periodicidade.findAll({ where: { empresa_id: req.user.empresaId } }),
@@ -212,7 +224,7 @@ router.get("/:id/vermifugos", async (req, res) => {
     const petId = req.params.id;
     const [agendamentos, periodicidades] = await Promise.all([
       Agendamento.findAll({
-        where: { petId },
+        where: { petId, empresa_id: req.user.empresaId },
         order: [["dataAgendamento", "DESC"]],
       }),
       Periodicidade.findAll({ where: { empresa_id: req.user.empresaId } }),
@@ -262,7 +274,7 @@ router.get("/:id/antiparasitarios", async (req, res) => {
     const petId = req.params.id;
     const [agendamentos, periodicidades] = await Promise.all([
       Agendamento.findAll({
-        where: { petId },
+        where: { petId, empresa_id: req.user.empresaId },
         order: [["dataAgendamento", "DESC"]],
       }),
       Periodicidade.findAll({ where: { empresa_id: req.user.empresaId } }),
@@ -312,7 +324,7 @@ router.get("/:id/documentos", async (req, res) => {
   try {
     const petId = req.params.id;
     const agendamentos = await Agendamento.findAll({
-      where: { petId },
+      where: { petId, empresa_id: req.user.empresaId },
       order: [["dataAgendamento", "DESC"]],
     });
     const documentos = [];
@@ -359,7 +371,7 @@ router.get("/:id/historico", async (req, res) => {
   try {
     const petId = req.params.id;
     const agendamentos = await Agendamento.findAll({
-      where: { petId },
+      where: { petId, empresa_id: req.user.empresaId },
       order: [["dataAgendamento", "DESC"]],
     });
     const historico = [];

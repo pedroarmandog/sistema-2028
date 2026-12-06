@@ -1,0 +1,408 @@
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:04 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:04 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ check-in e iniciar persistem horários reais, badge vem do vínculo e repetição não consome nem duplica eventos (1124.193051ms)
+✔ automação desativada e falha de comunicação não impedem iniciar; estado não exige etapa nova para concluir (624.578408ms)
+✔ finalizado fica suprimido inclusive em pendências legadas e com WhatsApp desconectado; modelos e histórico permanecem (543.150337ms)
+✔ extrato, limite e pacote zerado dependem da baixa real e são únicos por ciclo; renovação usa novo contrato (1108.670043ms)
+✔ retomada descobre chegada/início persistidos e isolamento impede texto ou conexão de outra empresa (531.549341ms)
+✔ pacote finalizado somente ao zerar todos os serviços; renovação próxima usa a data do ciclo e hora configurada (827.305696ms)
+✔ erro na integração de mensagens não desfaz a chegada e a descoberta posterior recupera o evento (550.41142ms)
+✔ preparação é aditiva e repetível: mantém valores antigos do ENUM e não altera registros (2.666318ms)
+✔ API da agenda confirma Iniciar, devolve horário e vínculo após nova consulta e bloqueia outra empresa (585.474891ms)
+✔ agenda renderiza badge ao lado do pet só com vínculo e mostra ação Iniciar e filtro persistível (208.092035ms)
+✔ Marketing omite finalizado e descreve os dois eventos sem horário fixo (10.962604ms)
+✔ reproduz domínio automático rejeitado no Render e comprova cookie host-only aceito (6.461987ms)
+✔ localhost conserva HTTP; domínio inválido não é aceito como solução de login (0.346385ms)
+✔ mobile conserva token e sinaliza reconexão em HTTP 429 (87.439607ms)
+✔ mobile conserva token e sinaliza reconexão em HTTP 500 (19.996537ms)
+✔ mobile conserva token e sinaliza reconexão em HTTP 502 (29.954729ms)
+✔ mobile conserva token e sinaliza reconexão em HTTP 503 (21.056993ms)
+✔ mobile timeout cancela chamada sem apagar token (24.786322ms)
+✔ mobile envia logout com Authorization no cabeçalho e não dentro do JSON (16.302642ms)
+✔ mobile expiração confirmada encerra verificação; 401 genérico não limpa token (6.789824ms)
+✔ desktop 503/502/429 e falha de rede não provocam redirect ou repetição sem filtros (10.303165ms)
+✔ limitador libera fila após erro síncrono e cancela itens ainda em espera (12.141119ms)
+✔ reconexão do mobile agenda nova validação após 503 mesmo sem evento online (17.389779ms)
+✔ resposta HTML 200 inesperada é falha da API e não logout no mobile (17.804717ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:04 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+Sun, 06 Dec 2026 03:21:04 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+✔ login Render: cookie host-only Secure, JWT de empresa, recarga e três empresas com sessões independentes (1162.261394ms)
+✔ falha do banco não vira 401, não autoriza dados e recupera com o mesmo JWT (456.183982ms)
+✔ cache de usuário não pula revogação; indisponibilidade da sessão retorna 503 sem invalidar token (493.411646ms)
+✔ token expirado, assinatura falsa e vínculo trocado permanecem bloqueados (457.917012ms)
+✔ logout rejeita JWT forjado e não aceita device_id como autoridade (481.145669ms)
+✔ JWT novo é único por login mesmo dentro do mesmo segundo (373.329039ms)
+✔ mesmo usuário e IP não mesclam sessões: limite da empresa, revogação só das mais antigas (373.910859ms)
+✔ requisições concorrentes compartilham validação de usuário e preservam escopo (527.694543ms)
+✔ sessão mantida por semanas usa atividade real; sessão rastreada removida não vira sessão legada (446.455386ms)
+✔ empresa homônima não herda bloqueio de outro CNPJ; bloqueio próprio segue obrigatório (494.481742ms)
+✔ E-commerce indisponível não intercepta login ou verificação de identidade no host ERP (641.631322ms)
+✔ header e cookie de sessões independentes não se confundem no heartbeat ou logout (736.453304ms)
+✔ login com empresas em JSON legado valida vínculo; senha errada não limpa sessão atual (572.356176ms)
+✔ falha ao persistir novo login não encerra sessões que já estavam funcionando (534.936684ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:04 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ API clientes permanece disponível sem API opcional paraModel, inclusive ao abrir cadastro de pet (880.341314ms)
+Sun, 06 Dec 2026 03:21:05 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+✔ busca opcional de clientes e pets não impede consulta quando suas tabelas auxiliares falham (544.980654ms)
+✔ cadastro completo: lista tutores, grava e relê pet em três sessões, bloqueando vínculo com outro tenant (556.294874ms)
+✔ códigos comerciais disponíveis continuam pesquisáveis, sem remover filtros de empresa ou tutor (488.789737ms)
+✔ falha real no banco continua sendo erro; a lista não responde sucesso vazio (429.459053ms)
+✔ MODULE_NOT_FOUND do log publicado: clientes e pesquisa de pets funcionam sem o arquivo de códigos (428.790981ms)
+✔ HTTP: login distinto, cookie/CSRF obrigatórios, respostas sem cache e CRUD protegido contra IDs de outro tutor (389.031691ms)
+✔ HTTP: somente gestor autorizado ativa contas e altera regras; escopo da empresa obrigatório no backend (153.800588ms)
+✔ HTTP: solicitar/aprovar somente cria o agendamento oficial após aprovação, com notificação no tutor correto (152.129557ms)
+✔ HTTP: portal desativado bloqueia sessão e pedidos; logout encerra sessão no servidor (93.520517ms)
+✔ HTTP: SSE informa apenas revisão e encerra sem expor tokens ou dados de outro tutor (89.743948ms)
+✔ middleware ERP real rejeita token de tutor mesmo com chave administrativa por engano (3.063219ms)
+✔ push rejeita URLs arbitrárias/SSRF e só aceita endpoints conhecidos com chaves válidas (0.577395ms)
+✔ cache do PWA gestor também exclui rotas privadas do novo portal e mantém seu escopo (0.240845ms)
+✔ convite executa o app inteiro, remove o token da URL e apresenta definição de senha (7.182729ms)
+✔ ativação preserva o token em memória para enviar ao backend e depois apresenta login (8.778506ms)
+✔ link sem convite continua apresentando o login sem alterar o histórico nativo (1.359509ms)
+✔ navegação da tela Histórico funciona após login e não substitui window.history (2.294896ms)
+✔ HTML declara capacidade mobile e mantém a declaração Apple para compatibilidade (0.425555ms)
+✔ depois da redefinição, URL, estabelecimento salvo e login usam a empresa devolvida pelo convite (1.746024ms)
+✔ loja desativada aparece com causa explícita e bloqueia o botão de login (1.226367ms)
+✔ migração aditiva idempotente preserva Clientes, pets e vínculos; configuração começa desativada (203.856413ms)
+✔ convite é hash, expira, uso único, senha com bcrypt, cookie exclusivo e CSRF por sessão (134.454517ms)
+✔ redefinição e bloqueio revogam sessão e push; segredos do tutor separados do ERP (85.447579ms)
+✔ login não enumera; tentativas excessivas persistem entre instâncias; e-mail pode repetir entre empresas (119.16628ms)
+✔ tutor só vê seus pets, sem dados clínicos internos; edição compartilha cadastro e bloqueia versão antiga (77.377357ms)
+✔ perfil ignora nenhum campo proibido e preserva CPF, crédito e cadastro antigo (47.657994ms)
+✔ pedido não cria agenda; idempotência impede duplicidade e rejeita reutilização com dados diferentes (64.229102ms)
+✔ aceitação usa agenda real, vínculos, valores e um único replanejamento de lembrete; repetição é idempotente (65.19112ms)
+✔ propostas exigem aceite do tutor, expiram e versões antigas não são aceitas; recusa/cancelamento não criam agenda (84.350058ms)
+✔ aceitar proposta cria agenda uma vez; disponibilidade é reavaliada quando horário foi ocupado no ERP (79.883532ms)
+✔ regras respeitam feriados, dias, bloqueios, duração, profissional, capacidade e horários legados (33.28252ms)
+✔ falha ao criar agenda reverte confirmação e notificações; expiração é persistente e não cria atendimento (64.572512ms)
+✔ vacinas profissionais são reutilizadas sem observação privada; registros tutor e comprovantes têm origem e escopo (61.021945ms)
+✔ galeria privada valida dono; tutor não remove fotos do estabelecimento; foto principal usa mesmo Pet (52.618146ms)
+✔ PWA tem escopo, manifest e cache próprios; nenhum dado autenticado é cacheado ou token salvo no browser (0.90496ms)
+✔ gravação oficial do ERP compartilha trava e não ocupa reserva confirmada pelo app; ajustes sem conflito funcionam (68.224318ms)
+✔ configuração não publica produto/serviço de outra empresa e grava regras versionadas sem alterar o ERP (27.205546ms)
+✔ status oficiais checkin/pronto/concluído/cancelado geram avisos persistentes sem prontuário privado (160.198463ms)
+✔ push usa outbox persistente, mensagem genérica, sem duplicar ciclo; logout remove vínculo do aparelho (54.219411ms)
+✔ lembretes de vacina reutilizam datas explícitas de atendimentos concluídos no ERP sem inventar periodicidade (50.751329ms)
+✔ aprovações simultâneas na aplicação geram um único atendimento e respostas idempotentes (55.549174ms)
+✔ pedidos distintos concorrendo pelo mesmo horário: apenas um é confirmado (72.157832ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ automações começam inativas; autorização negada não entra na fila; repetição agenda apenas uma vez (1043.221134ms)
+✔ sem clienteComunicacao nesta cópia, não existe liberação alternativa (615.536153ms)
+✔ estorno e mudança de dia impedem envio de evento anteriormente autorizado (530.429083ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ aplicação movimenta estoque uma vez, chave repetida não duplica e estorno preserva original (900.30682ms)
+✔ exame recebido exige revisão veterinária e documentos só ficam públicos ao responsável após liberação (1044.996373ms)
+✔ receita arquiva PDF imutável; controlados não usam receita comum; prescrição não cria venda nem estoque (834.59051ms)
+✔ retorno cria um único agendamento e conclusão clínica atualiza recomendação de origem (731.534816ms)
+✔ indexação é idempotente, preserva prontuário original e permite leitura unificada isolada (496.436683ms)
+✔ vacinação anterior em serviços permanece legível após indexação, sem simular data de aplicação ausente (465.069219ms)
+✔ anexos de exame exigem revisão e liberação explícita; acesso é retirado junto com o documento (799.750741ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ atendimento espontâneo usa agenda/prontuário existentes, rascunho CAS e conclusão sem financeiro (1110.79384ms)
+✔ empresa B não acessa atendimento, paciente, registros ou cadastros da A (650.603581ms)
+✔ gestor sem vínculo profissional não finaliza clínica nem emite receita (534.016057ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:05 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:05 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ HTTP valida autenticação, cabeçalho, vínculos profissionais e IDs de outra empresa (924.205532ms)
+✔ recepção autorizada recebe exame, mas não revisa nem prescreve; permissão é restrita à empresa (679.364252ms)
+✔ protocolo registra etapa por aplicação, impede duplicação e restaura pendência no estorno (680.950646ms)
+✔ caminho antigo de atendimento não expõe conteúdo clínico a usuário sem permissão (669.186497ms)
+✔ retirar o vínculo profissional revoga assinatura clínica; adicionar item repete sem duplicar nem vender (516.680691ms)
+✔ arquivo clínico privado exige permissão também pela URL de mídia; retorno acompanha cancelamento em lote (621.059494ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:07 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:07 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ prontuários e editor renderizam dados reais e salvam anamnese pela API (1195.43544ms)
+✔ central renderiza pacientes e indicadores, prevenção respeita filtro por pet (626.302544ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:07 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at backend/connect/node_modules/router/index.js:356:13
+✔ Admin salva, confirma no card, persiste após recarregar e libera somente a empresa selecionada (1324.77956ms)
+✔ Desativar pelo botão persiste e bloqueia autorização MCP já existente (908.750589ms)
+✔ Erro da API aparece junto do botão e nunca exibe sucesso (757.728974ms)
+✔ Enquanto salva indica progresso e bloqueia duplo clique; backend antigo é confirmado por leitura (883.412362ms)
+✔ Limite inválido é explicado no card antes de enviar PATCH (716.772713ms)
+✔ gravação concorrente divergente não recebe confirmação falsa de sucesso (792.516379ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:08 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at backend/connect/node_modules/router/index.js:356:13
+✔ Admin global controla add-on; usuário ERP não consegue habilitar empresas nem obter dados globais (1162.317094ms)
+✔ usuário legado sem permissão e administrador com restrições explícitas não ganham módulos extras (506.625761ms)
+✔ bootstrap é inerte no ERP e sem CONNECT_ORIGIN falha só no novo módulo; consentimento não pode ser enquadrado (32.506775ms)
+✔ projeções MySQL/TiDB usam limite de execução local e quoting seguro, sem SET na conexão compartilhada (117.879993ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:08 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at backend/connect/node_modules/router/index.js:356:13
+✔ OAuth PKCE real por HTTP: três empresas e cliente MCP oficial consultam somente dados próprios (1269.522743ms)
+✔ descoberta, PKCE inválido, redirect, audiência e replay de código são bloqueados (487.120824ms)
+✔ refresh rotaciona, reutilização revoga família e desconexão não afeta outra autorização (634.052182ms)
+✔ permissões atuais, empresa desativada, vínculo perdido e expiração são verificadas sem cache de autorização (443.357035ms)
+✔ IDOR nas conexões, escrita, SQL livre, campos secretos e origens estranhas são bloqueados (468.083949ms)
+✔ schema legado sem empresa falha fechado e migração preserva registros e é idempotente (481.168874ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:09 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at backend/connect/node_modules/router/index.js:356:13
+✔ dados reais de pets, itens, vendas, financeiro, marketing, agenda e planos; comparações com o ERP (1014.082265ms)
+✔ paginação não mistura empresas, busca usa valores escapados e limites são impostos (535.181001ms)
+✔ permissões reduzidas, revogação individual e manutenção retêm dados de negócio (633.782447ms)
+✔ as 30 projeções consultam definições reais do ERP, Planos, Portal, Fiscal e E-commerce por API do serviço (737.301359ms)
+✔ SDK ausente é reproduzido e devolve instrução precisa, mantendo o ERP disponível (144.01069ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ origem inválida é diferenciada da falta do SDK sem revelar o valor configurado (16.322823ms)
+Sun, 06 Dec 2026 03:21:10 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at backend/connect/node_modules/router/index.js:356:13
+✔ bootstrap completo configurado responde status com ERP e autenticação reais de teste (840.069319ms)
+✔ HTML servido contém menus do Dashboard e script compartilhado com MIME JavaScript e caminho absoluto (51.699134ms)
+✔ diagnóstico verifica arquivos/SDK sem iniciar consultas nem divulgar valores de ambiente (1.536777ms)
+✔ Menus da Central são o mesmo HTML do Dashboard, com título e caminhos ajustados (257.233759ms)
+✔ CSS da Central preserva botões/links do cabeçalho e menu, e o mesmo JS não inicia indicadores nesta página (0.499566ms)
+✔ Scripts compartilhados operam menu superior e lateral sem consultar indicadores do Dashboard (133.776214ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:10 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at backend/connect/node_modules/router/index.js:356:13
+✔ URL OAuth com ui_locales=pt-PT abre consentimento, preserva PKCE/state e conclui troca de código (709.252841ms)
+✔ Idioma é opcional e limitado; parâmetros estranhos, duplicados e adulterações de segurança continuam bloqueados (436.75383ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:11 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at backend/connect/node_modules/router/index.js:356:13
+✔ Central real: cards, instruções sem conexão fictícia, teste e revogação por API (936.319738ms)
+✔ menu global é idempotente e fica depois de Configuração (11.754041ms)
+✔ erro 503 continua visível e encerra a indicação de verificação sem simular conexão (42.859891ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:11 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at backend/connect/node_modules/router/index.js:356:13
+✔ Usuario legado reproduz bloqueio; Admin concede módulos, interface libera instruções e OAuth funciona (2100.196306ms)
+✔ Três empresas e IDs adulterados: concessão não cruza vínculos e usuário não se autoriza (806.793925ms)
+✔ Permissões explícitas limitam concessões e alterações/revogação têm efeito em tokens existentes (823.698411ms)
+✔ Tabela individual ausente mantém acessos legítimos sem liberar legado e exige preparação; falha de banco nega acesso (855.656971ms)
+✔ Preparação idempotente preserva configurações, conexões e concessões sem autorizar outros usuários (715.225401ms)
+✔ Normalização de permissões: JSON legado, mapa booleano e formato inválido sem promoção (0.411583ms)
+﹣ Chromium: modal responsivo, check-in/out, fotos, coluna lateral e HTML offline (0.804898ms) # Navegador não instalado; defina PETHUB_CHROMIUM para executar a validação visual
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:11 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:11 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+[Planos e Pacotes] fetch failed
+✔ interface mantém check-in/out, checklist e fotos; relatório HTML padrão e ações; lateral sem duplicar (1436.174019ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:12 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:12 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ HTML offline seguro, com fotos incorporadas e snapshot do saldo; exportar não baixa nem dispara (1535.341976ms)
+✔ HTML e PDF exigem sessão e empresa; foto de outra empresa não entra no arquivo (812.31448ms)
+✔ avulso e registros antigos sem fotos ou plano omitem seções vazias; identidade usa somente logo própria (616.23199ms)
+✔ notas extensas e galeria geram PDF paginado sem perder o conteúdo final (237.32256ms)
+✔ atendimento avulso conclui sem contrato/baixa e exporta somente seus serviços (527.028715ms)
+✔ relatório histórico continua com saldo da conclusão depois de estorno autorizado (590.074779ms)
+✔ foto legada do pet em base64 é rasterizada, sem acesso externo ou referência privada (724.027087ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:12 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:12 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ financeiro: CRUD e exportação de movimentos preservam empresa autenticada (1017.825918ms)
+✔ admin legítimo mantém acesso global; credencial ERP não vira admin mesmo com segredo conhecido no teste (892.998921ms)
+✔ tutor de outra empresa não vaza por include de um pet historicamente inconsistente (428.577073ms)
+✔ automações rejeitam contexto sem empresa e vínculos de outra empresa (394.749715ms)
+✔ arquivo privado é segregado antes da leitura no adaptador; referência não atravessa empresas (568.457996ms)
+✔ dashboard estoque baixo não mistura itens das três empresas (444.659251ms)
+✔ migração: diagnóstico sem alteração; quarentena preservada; recuperação só com vínculo comprovado; repetição segura (496.031414ms)
+✔ notificações: endpoint ativo não pode migrar de empresa pelo body (410.084009ms)
+✔ impressora e etiqueta: anônimo bloqueado, preferências de A não aparecem em B/C (432.859526ms)
+✔ sessões: UUID de dispositivo não encerra ou transfere sessão de terceiro (422.068742ms)
+✔ exportações de catálogo e faturamento são reais e exclusivas da empresa mesmo com filtro adulterado (534.940454ms)
+✔ migração de schema legado adiciona empresa sem apagar grupo e substitui unicidade global por empresa (502.469605ms)
+✔ migração preserva envio inconsistente na quarentena e mantém envio válido elegível (675.296934ms)
+✔ compras: ID e chave fiscal não atravessam empresas; edição não transfere proprietário (429.58554ms)
+✔ preços alterados: rota antes pública exige JWT e não aceita empresa no filtro (413.695743ms)
+✔ grupos: paginação usa dados reais, escapa texto e não mantém contagem fictícia (584.4429ms)
+✔ centros: seleção recarrega a API ao reabrir, mantém descrição e não mistura unidade no campo (34.906644ms)
+✔ PWA gestor offline não reutiliza resposta privada armazenada por outra sessão (5.792897ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:12 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:12 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ 3 empresas e JWTs reais: grupos não vazam, não transferem dono e contagem vem do banco (850.397781ms)
+✔ centros: fonte única da empresa, ativo, renomeação de vínculo e exclusão não destrutiva (487.712498ms)
+✔ IDOR: Acesso Total da empresa não acessa produto, cliente ou pet de outra empresa (449.324255ms)
+✔ autenticação: cookie de ID e JWT com vínculo falso não autenticam; login continua público (403.076938ms)
+✔ filtros, marcas e tags são privados e não aceitam usuário/dono enviado no corpo (580.010069ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ migração aceita exportação legada de DescontoRelacao e CategoriaFinanceira registrada fora do índice (806.141307ms)
+✔ model inválido interrompe migração antes de alterar schema (456.280619ms)
+✔ retomada de migração parcial adiciona coluna posterior sem apagar dados nem atribuir proprietário (452.195301ms)
+✔ cabeçalho usa /me com cookie de sessão e ignora identificador antigo (32.573441ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:13 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ usuário comum lê o próprio perfil, sem senha e sem gerenciar usuários (610.247741ms)
+✔ eventos de preferências existem, exigem autenticação e entregam somente dados do usuário (494.039183ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:13 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:13 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ periódicos sem registros retorna JSON vazio e 200 (535.526992ms)
+✔ periódicos mantém registros válidos, tolera conteúdo legado e isola três empresas (544.055557ms)
+✔ schema multiempresa pendente informa 503 sem consultar dados globais (504.365795ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:13 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:13 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ análise usa três empresas reais de teste, respeita filtros e não aceita empresa adulterada (957.144919ms)
+✔ gráfico de 6/12 meses e personalizado valida intervalos e preenche meses sem registros com zero (575.246156ms)
+✔ comparações são calculadas a partir de contratos e pagamentos reais, sem divisão por zero (558.139132ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:15 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:15 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ prévia local destaca quatro sábados, recalcula validade/serviço, mantém marcas entre meses e remove título redundante (1970.724409ms)
+✔ consumo real em quatro etapas persiste na lista: 0, 25, 50, 75 e 100%, sem duplicar baixas (1267.686759ms)
+✔ nova contratação exibe aviso de horários coincidentes e confirma sem exigir ajuste (1697.420209ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ quatro sábados reais, sem quinto banho; API não confia no saldo ou quantidade do navegador (10.214731ms)
+✔ diário, quinzenal, intervalo, dias da semana, mensal e personalizado obedecem validade/saldo (0.590013ms)
+✔ ajuste individual conserva outras datas, suporta troca entre ocorrências e bloqueia fraude (7.541023ms)
+Sun, 06 Dec 2026 03:21:15 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:15 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ prévia e contratação reais: quatro agendamentos, cinco serviços, zero consumo e ciclo independente (807.443412ms)
+✔ prévia avisa coincidência sem impedir contratação; ajuste individual limpa apenas seu aviso (631.161566ms)
+✔ mudança do catálogo invalida prévia; o servidor rejeita plano de outra empresa (492.36561ms)
+✔ auditoria é somente leitura e não infla saldo de contratos antigos (542.718088ms)
+✔ prévia reutiliza expediente e bloqueios existentes sem limitar a contratação ao horizonte público do app (542.473592ms)
+✔ renovação automática cria novo ciclo, agenda e venda únicos e preserva o contrato anterior (563.454358ms)
+✔ coincidência surgida após a prévia não bloqueia e repetir a confirmação não duplica contrato ou cobrança (656.967669ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:15 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:15 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ banco legado sem estoqueProcessado: contratar, reler, receber e renovar preservam cobrança e idempotência (741.197761ms)
+✔ contratação paga com agenda e consumo funciona sem a marca de estoque e não altera produtos (624.199314ms)
+✔ banco atualizado mantém estoqueProcessado=true na venda do pacote (558.637687ms)
+✔ fila envia PDF pela conexão existente com ID estável e segunda checagem; demais mensagens mantêm quatro argumentos (5.381084ms)
+✔ plano invalidado ou revogado durante preparação não é enviado; WhatsApp desconectado preserva pendência (3.642323ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:15 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:15 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ interface real consulta APIs: visão geral, novo plano, contrato, configurações e navegação (945.708214ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:16 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:16 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ contratação preserva snapshot, gera quatro agendamentos e uma cobrança sem duplicidade (677.243194ms)
+✔ três empresas: IDs, corpo adulterado, cliente/pet/serviço cruzados e relatórios privados bloqueados (843.456601ms)
+✔ check-in não consome, check-out baixa uma única vez e estorno exige autorização e justificativa (636.271094ms)
+✔ cancelamento e reagendamento não consomem; coincidência avisa, validade e excesso são rejeitados (494.574883ms)
+✔ recebimento parcial e renovação preservam ciclos e não presumem pagamento (580.11674ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ calendário respeita meses, dias escolhidos, limites de validade e datas duplicadas (2.593856ms)
+Sun, 06 Dec 2026 03:21:17 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:17 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ checkout concorrente é idempotente; excesso provoca rollback integral (827.500766ms)
+✔ agenda existente finaliza plano em transação, permite reagendar uma ocorrência e preserva convencional (574.164157ms)
+✔ renovação futura mantém atendimentos já contratados; antecipação exige confirmação explícita (712.5948ms)
+✔ recebimento é isolado e alterações financeiras externas de pacote são bloqueadas (584.945572ms)
+✔ configuração pode pausar e reativar; usuário não libera comercialmente a si mesmo (446.492075ms)
+✔ receitas de pacote usam a data do pagamento no caixa, sem duplicar a venda ou alterar convencionais (483.280402ms)
+✔ séries financeiras movem apenas receitas de pacotes para o dia real do recebimento (448.785161ms)
+✔ financeiro não duplica recebível e venda: saldo previsto líquido e recebimento canônico da venda (429.744927ms)
+✔ admin legítimo libera somente empresa mapeada por CNPJ; outro tenant não ganha acesso (971.00761ms)
+✔ migração cria somente tabelas próprias, é repetível e não altera cadastros existentes (344.737562ms)
+✔ módulo sem migração retorna 503 próprio e não interrompe dados convencionais (363.491819ms)
+✔ IDs legados acima de dez mil são aceitos na contratação (375.866966ms)
+✔ ocorrência futura não pode consumir saldo antes da data real do atendimento (800.730953ms)
+✔ check-in pode complementar informações sem trocar horário de chegada e valida profissional da empresa (481.751894ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ PDF real com e sem logo exibe somente campos informados e serviços executados (490.215241ms)
+Sun, 06 Dec 2026 03:21:17 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:17 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ lembretes são idempotentes, usam fila existente e perdem autorização após renovar (905.380345ms)
+✔ falha na preparação do anexo não reabre atendimento nem duplica baixa; novo serviço lê histórico persistido (866.76558ms)
+✔ fotos WebP persistentes são incorporadas no PDF; foto de outra empresa é rejeitada (751.507262ms)
+✔ relatório concluído entra na fila existente com PDF privado, sem enviar no momento da baixa (703.027667ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ recorrência explícita: semanal, quinzenal, diária e vários dias da semana (2.786157ms)
+✔ mensal: dia do mês, primeira/última sexta e compatibilidade com meses curtos (0.420517ms)
+Sun, 06 Dec 2026 03:21:17 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:17 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ busca normalizada por API: caixa, acentos, cedilha, espaços e hífens sem cruzar empresa/tutor (904.137332ms)
+✔ prévia e contratação persistem o mesmo dia escolhido; diária cria datas consecutivas (892.748353ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:18 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:18 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ calendário da contratação: semanal explícito, alterar regra invalida prévia e mensal oferece semana/dia (2189.523357ms)
+✔ calendário personalizado permite clicar, remover, navegar meses e concluir com datas/horário persistidos (1487.11192ms)
+✔ resposta atrasada de prévia não autoriza contratação após alterar o horário (1102.270175ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:19 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:19 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ redesign: cria e edita plano, calcula resumo ao digitar e mantém alternância cards/tabela (1179.584696ms)
+✔ redesign: seis abas, gráfico personalizado, oito seções e validação de contratação dentro do modal (1081.472984ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:19 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:19 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ salvar e editar plano funciona sem colunas opcionais do cadastro de produto, com preço em reais e vírgula (755.710224ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ reprodução isolada: retornar afterCommit que usa a mesma fila cria espera circular (52.157321ms)
+Sun, 06 Dec 2026 03:21:20 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:20 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ contratação responde após commit sem esperar Marketing na mesma fila; quatro lembretes continuam programados (731.739145ms)
+✔ timeout após commit consulta a chave e recupera sucesso sem repetir POST (45.212328ms)
+✔ resultado desconhecido orienta conferência, mantém chave e não faz novo POST; erros de validação são preservados (14.523301ms)
+✔ 409 atualiza versão sem repetir automaticamente a contraproposta (1.439229ms)
+✔ versão do formulário não é substituída silenciosamente por polling; conflito ocupado preserva alerta (0.961105ms)
+✔ pedido resolvido em outro acesso desaparece no 409; não existe reenvio automático (0.249698ms)
+✔ falha de rede ao atualizar conflito mantém fila e não repete POST (0.303881ms)
+✔ solicitação expirada aceita proposta futura; agenda somente após aceite do tutor (202.736962ms)
+✔ contraproposta da equipe permite fora do expediente público e pets diferentes simultâneos (83.182963ms)
+✔ equipe continua impedida de propor data passada, bloqueios explícitos e duplicação do mesmo pet (67.74669ms)
+✔ popup preserva nova data e observação no 409, atualiza versão e exige novo clique (180.542462ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ três empresas: vendas reais, deduplicação, cancelamentos, estorno parcial e isolamento (615.769539ms)
+✔ rascunho não enfileira; versão aprovada é obrigatória, mudanças invalidam e dupla execução não duplica (594.282786ms)
+✔ aprovação revogada, opt-out e desativação bloqueiam na última checagem sem alterar campanhas antigas (471.419629ms)
+✔ idempotência vinculada ao conteúdo, e permissões de ações não são herdadas por administrador (447.035989ms)
+Sun, 06 Dec 2026 03:21:22 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Sun, 06 Dec 2026 03:21:22 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ extrato multi-serviço acompanha consumo único, estornos, cancelamento, futuro real e IDOR (554.580138ms)
+✔ eventos padrão desligados, chave durável evita duplicidade e falha de comunicação não consome pacote (962.253485ms)
+✔ MCP antigo só leitura, escopos novos explícitos e sem SQL ou empresa no corpo (507.086666ms)
+✔ migração incremental repete sem alterar dados e tabelas ausentes falham somente no novo módulo (423.296898ms)
+✔ fila existente: claim concorrente, desconexão, revogação final e resultado incerto sem reenvio (480.321899ms)
+✔ AND exige produto e marca no mesmo item; nunca comprou examina histórico anterior ao período (779.808914ms)
+✔ HTTP exige autenticação, origem, permissão e empresa; cliente não altera configuração administrativa (432.241738ms)
+✔ verificador de comunicação ausente falha fechado e não inventa consentimento (383.46492ms)
+✔ recepcionista consulta somente pacotes do remetente e não altera a agenda nem o saldo (478.756296ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Sun, 06 Dec 2026 03:21:20 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at backend/connect/node_modules/router/index.js:356:13
+✔ OAuth real: token antigo não ganha escrita, novo consentimento libera rascunho e revogação bloqueia (1103.76009ms)
+ℹ tests 265
+ℹ suites 0
+ℹ pass 264
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 23852.926386

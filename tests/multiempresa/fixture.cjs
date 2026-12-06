@@ -33,6 +33,15 @@ async function fixture(t, { sessoesReais = false, modulosAusentes = [] } = {}) {
     const module = { exports: {} };
     cache.set(file, module);
     const real = createRequire(file);
+    // Validador de bytes usa import() ESM; execute a implementação real fora da VM.
+    if (file === path.join(root, "backend/services/midias/validar.js")) {
+      module.exports = real(file);
+      return module.exports;
+    }
+    if (file.endsWith(".json")) {
+      module.exports = JSON.parse(fs.readFileSync(file, "utf8"));
+      return module.exports;
+    }
     let src = fs.readFileSync(file, "utf8");
     if (file === path.join(root, "backend/models/Cliente.js"))
       src =

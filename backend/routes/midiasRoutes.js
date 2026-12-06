@@ -4,7 +4,7 @@ function leitor({servico,autenticar=authUser}={}){return async(req,res)=>{
   if(!["GET","HEAD"].includes(req.method))return res.set("Allow","GET, HEAD").sendStatus(405);
   const ref=decodeURIComponent(req.path.replace(/^\//,''));if(!ref||ref.includes('..'))throw falha('Arquivo não encontrado.',404);
   const media=servico||instancia(),publica=await media.buscar(null,ref,{publico:true});
-  const enviar=async()=>{const r=publica?{bytes:await media.store.ler(publica.chave),tipo:publica.tipo,id:publica.id,publico:true}:await media.ler(req.user.empresaId,ref);
+  const enviar=async()=>{if(!publica&&/^clinica-(anexos|documentos)\//.test(ref)){const ERP=require('../models'),cl=await require('../clinica2').paraERP(ERP);if(!cl)throw falha('Arquivo indisponível.',404);await cl.S.permitir(req.user,ref.startsWith('clinica-documentos/')?'documentos':'ler');}const r=publica?{bytes:await media.store.ler(publica.chave),tipo:publica.tipo,id:publica.id,publico:true}:await media.ler(req.user.empresaId,ref);
    res.set({'Content-Type':r.tipo,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Cache-Control':r.publico?'public, max-age=86400':'private, no-store','Vary':'Cookie, Authorization','Content-Length':String(r.bytes.length)});if(!r.tipo.startsWith('image/'))res.set('Content-Disposition','inline; filename="arquivo.'+(require('mime-types').extension(r.tipo)||'bin')+'"');res.send(r.bytes);
   };
   if(publica)return await enviar();

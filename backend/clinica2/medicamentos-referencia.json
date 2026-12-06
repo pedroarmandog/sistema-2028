@@ -1,0 +1,577 @@
+[
+  {
+    "codigo": "79",
+    "nome": "ABERALGINA",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "101",
+    "nome": "ACETILCISTEÍNA",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "2",
+    "nome": "ÁCIDO TRANEXÂMICO",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "3",
+    "nome": "ÁCIDO URSODESOXICÓLICO",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "35",
+    "nome": "AGEMOXI",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "102",
+    "nome": "AGEMOXI INJETÁVEL",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "103",
+    "nome": "ALANTOL",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "104",
+    "nome": "AMOXICILINA + CLAVUNATO DE POTÁSSIO",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "629",
+    "nome": "AMPICILINA",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "105",
+    "nome": "APOQUEL",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "134",
+    "nome": "ARTROTABS",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "167",
+    "nome": "ASSEPTCARE",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "36",
+    "nome": "ATROPINA 1%",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "37",
+    "nome": "ATROPINA 1% (0,2 - 2 mg/kg)",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "168",
+    "nome": "AURIVET",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "169",
+    "nome": "AURIVET CLEAN",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "170",
+    "nome": "AZITROMICINA DI-HIDRATADA",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "171",
+    "nome": "BENZOILMETRONIDAZOL",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "200",
+    "nome": "BIODEX",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "38",
+    "nome": "BIONEW",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "233",
+    "nome": "BIOTOX",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "234",
+    "nome": "CALMYN CAT",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "235",
+    "nome": "CALMYN DOG",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "236",
+    "nome": "CAPSTAR",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "237",
+    "nome": "CARPOFLAN",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "238",
+    "nome": "CEFALEXINA",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "39",
+    "nome": "CEFALOTINA 1G",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "239",
+    "nome": "CEFAWORLD",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "266",
+    "nome": "CEFTRAT",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "40",
+    "nome": "CEFTRIAXONA SÓDICA",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "43",
+    "nome": "CERENIA",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "299",
+    "nome": "CETOCONAZOL",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "332",
+    "nome": "CLAVUVET",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "365",
+    "nome": "CLORESTEN",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "45",
+    "nome": "CLORIDRATO DE ONDANSETRONA",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "48",
+    "nome": "CLORIDRATO DE PROMETAZINA",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "49",
+    "nome": "CLORIDRATO DE TRAMADOL",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "50",
+    "nome": "COBOVITAL",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "51",
+    "nome": "CODEIN",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "398",
+    "nome": "COLOSSO PULVERIZAÇÃO",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "431",
+    "nome": "CONVENIA",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "432",
+    "nome": "COPROVET",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "433",
+    "nome": "CORTISOL",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "434",
+    "nome": "CRONIDOR",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "52",
+    "nome": "CYTOPOINT 10 - Anticorpo (2,3 a 4,5kg)",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "53",
+    "nome": "CYTOPOINT 20 Anticorpo (4,6 a 9,1 kg)",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "54",
+    "nome": "CYTOPOINT 30 Anticorpo (9,2 - 13,6 kg)",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "55",
+    "nome": "CYTOPOINT 40 Anticorpo (13,7 - 18,1 kg)",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "630",
+    "nome": "DECA-DURABOLIN",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "464",
+    "nome": "DERMOGEN",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "56",
+    "nome": "DEXAMETASONA",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "58",
+    "nome": "DIAZEPAM",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "59",
+    "nome": "DIPIRONA INJETÁVEL",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "60",
+    "nome": "DIPRIONATO DE IMIDOCARB",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "465",
+    "nome": "DOXICICLINA",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "62",
+    "nome": "DOXICICLINA INJETÁVEL",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "466",
+    "nome": "DOXINEW",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "467",
+    "nome": "EMEDRON",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "63",
+    "nome": "ENROFLOXACINA 10%",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "468",
+    "nome": "ENRONEW",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "469",
+    "nome": "ERITROSCAT PASTA",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "64",
+    "nome": "FENOBARBITAL",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "470",
+    "nome": "FENZOL PET",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "471",
+    "nome": "FLORENTERO ACT",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "472",
+    "nome": "FRONTILINE PLUS - CÃES",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "473",
+    "nome": "FRONTILINE PLUS - GATOS",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "497",
+    "nome": "FURANIL",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "530",
+    "nome": "GABAPENTINA",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "65",
+    "nome": "GARDENAL",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "531",
+    "nome": "GATIFLOXACINO 0,3% - COLÍRIO",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "532",
+    "nome": "GAVIZ V",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "533",
+    "nome": "GLICOFARM PET",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "534",
+    "nome": "GLICOL PET",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "563",
+    "nome": "HELMIZOL",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "564",
+    "nome": "HEMOLITAN PET",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "565",
+    "nome": "HEPVET",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "596",
+    "nome": "IBATRIM",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "631",
+    "nome": "KEPPRA",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "597",
+    "nome": "KERAVIT",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "598",
+    "nome": "KOLLAGENASE",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "599",
+    "nome": "K-TREAT",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "600",
+    "nome": "LACRIBELL",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "601",
+    "nome": "LASIX",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "66",
+    "nome": "LIBRELA 10 mg",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "67",
+    "nome": "LIBRELA 20 mg",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "68",
+    "nome": "LIBRELA 30 mg",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "602",
+    "nome": "LONDRILAC PET",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "603",
+    "nome": "LORATADINA",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "604",
+    "nome": "LUFTY",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "632",
+    "nome": "MANTIDAN",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "605",
+    "nome": "MARBOCYL P",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "69",
+    "nome": "MAXALGINA",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "70",
+    "nome": "MELOXICAN 0,2%",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "606",
+    "nome": "MERACILINA",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "607",
+    "nome": "MERCEPTON",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "71",
+    "nome": "METADONA",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "72",
+    "nome": "METOCLOPRAMIDA",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "608",
+    "nome": "METRONIDAZOL",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "609",
+    "nome": "MIDAZOLAN",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "73",
+    "nome": "MIRTAZAPINA",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "610",
+    "nome": "MUCOMUCIL",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "611",
+    "nome": "NAUSETRAT",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "633",
+    "nome": "NOVOLIN NPH",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "634",
+    "nome": "OMCILON A ORABASE",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "74",
+    "nome": "ORNITIL",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "75",
+    "nome": "PENICILINA 200.000UI",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "635",
+    "nome": "PREGABALINA",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "636",
+    "nome": "REGENCEL",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "76",
+    "nome": "ROBENACOXIBE",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "637",
+    "nome": "SELEGILINA",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "77",
+    "nome": "SULFAMETOXAZOL + TRIMETROPRIM",
+    "controleInformativo": "Não"
+  },
+  {
+    "codigo": "638",
+    "nome": "SUSPENSÃO ANTITUSSÍGENA PARA COLPASO TRAQUEAL",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "639",
+    "nome": "TEOFILINA",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "640",
+    "nome": "TOBRADEX COLIRIO",
+    "controleInformativo": "Sim"
+  },
+  {
+    "codigo": "78",
+    "nome": "VITAMINA K",
+    "controleInformativo": "Não"
+  }
+]

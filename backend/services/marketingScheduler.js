@@ -1,7 +1,7 @@
 "use strict";
 const { Op } = require("sequelize"),
   D = require("./marketingDatas");
-function criar({ ERP, disparar, agora = () => new Date(), recorrencias } = {}) {
+function criar({ ERP, disparar, agora = () => new Date(), recorrencias, clinica } = {}) {
   async function sincronizarAgendamento(ag, emp) {
     if (Number(ag.empresa_id) !== Number(emp))
       throw Error("Agendamento de outra empresa.");
@@ -86,6 +86,7 @@ function criar({ ERP, disparar, agora = () => new Date(), recorrencias } = {}) {
   }
   async function executarCiclo() {
     if (recorrencias) await recorrencias();
+    if (clinica) { try { await clinica(); } catch (e) { console.warn("[Marketing] Ciclo clínico não concluído:", e.message); } }
     const templates = await ERP.MensagemAutomatica.findAll({
       where: { tipo: "lembrete_agendamento", ativo: true },
       attributes: ["id", "empresaId", "configuracaoEnvio"],
@@ -165,6 +166,7 @@ const obter = () =>
       require("../controllers/marketingController").dispararMensagemAutomatica(
         ...a,
       ),
+    clinica: () => require("../clinica2").executarAutomacoes(),
     recorrencias: () =>
       require("../controllers/produtoLembreteController").processarLembretes(),
   }));

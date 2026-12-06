@@ -174,6 +174,16 @@ function criarRotas(p, { authERP, permissao } = {}) {
     wrap((req, res) => auth.logout(req, res)),
   );
   tutor.use(auth.auth);
+  tutor.get('/clinica',wrap(async req=>{
+    const cl=p.clinica || await require('../clinica2').paraERP(ERP,p.midias);
+    if(!cl)return {documentos:[],registros:[]};
+    return {...await cl.paraTutor(req.tutor),registros:await cl.registrosTutor(req.tutor)};
+  }));
+  tutor.get('/clinica/documentos/:id/anexos/:arquivo',wrap(async(req,res)=>{const cl=p.clinica||await require('../clinica2').paraERP(ERP,p.midias);if(!cl)throw V.falha('Anexo não disponível.',404);const f=await cl.anexoTutor(req.tutor,req.params.id,req.params.arquivo);res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'attachment; filename=anexo-clinico','Content-Security-Policy':"default-src 'none'; sandbox"}).type(f.tipo).send(f.bytes);}));
+  tutor.get('/clinica/documentos/:id/pdf',wrap(async(req,res)=>{
+    const cl=p.clinica || await require('../clinica2').paraERP(ERP,p.midias);if(!cl)throw V.falha('Documento não disponível.',404);
+    const f=await cl.documentoTutor(req.tutor,req.params.id);res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'attachment; filename=documento-clinico.pdf'}).type('application/pdf').send(f.bytes);
+  }));
   tutor.get(
     "/sessao",
     wrap(async (req) => ({
@@ -356,7 +366,8 @@ function criarRotas(p, { authERP, permissao } = {}) {
   );
   tutor.get(
     "/pets/:id/vacinas",
-    wrap((req) => c.vacinas(req.tutor, req.params.id)),
+    wrap(async req=>{const anteriores=await c.vacinas(req.tutor,req.params.id),cl=p.clinica||await require('../clinica2').paraERP(ERP,p.midias);if(!cl)return anteriores;
+      const rows=await cl.registrosTutor(req.tutor);return [...anteriores,...rows.filter(x=>x.tipo==='vacina'&&x.petId===Number(req.params.id)).map(x=>({id:'clinica-'+x.id,nome:x.nome,data_aplicacao:x.dataAplicacao,proxima_dose:x.proximaData,validade:null,responsavel:x.profissional?.nome||null,origem:'estabelecimento',observacoes:null,comprovante:false,minha:false}))];}),
   );
   tutor.post(
     "/pets/:id/vacinas",

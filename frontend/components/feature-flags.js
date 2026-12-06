@@ -133,3 +133,6 @@
 
 // Integração complementar: navegação e histórico dos planos, somente nas páginas do ERP.
 (function(){function iniciar(){if(!document.querySelector('.sidebar')||location.pathname.includes('/painel-admin/'))return;const s=document.createElement('script');s.src='/components/planos-pacotes/integracoes.js?v=20261205-cuidados20';document.head.append(s);}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',iniciar,{once:true});else iniciar();})();
+
+// Acesso complementar à Clínica 2.0; preserva os links e módulos anteriores.
+(function(){function iniciar(){if(!document.querySelector('.sidebar')||/^\/(cliente-app|mobile|login|ecommerce|painel-admin|comunidade)\//.test(location.pathname))return;const s=document.createElement('script');s.src='/clinica/integracoes.js?v=20261206-clinica21';document.head.append(s);}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',iniciar,{once:true});else iniciar();})();

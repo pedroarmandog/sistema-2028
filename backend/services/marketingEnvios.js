@@ -10,6 +10,7 @@ const json = (x) => {
   }
 };
 function identidade(tipo, ctx, data) {
+  if (ctx.clinicaRegistroId) return `clinica:${ctx.clinicaRegistroId}:${tipo}:${ctx.cicloData || D.hoje(data)}`;
   if (ctx.agendamentoId)
     return `agenda:${tipo}:${Number(ctx.agendamentoId)}:${ctx.disparoData || D.hoje(data)}`;
   if (ctx.lembreteId && ctx.cicloData)
@@ -35,7 +36,8 @@ async function agendar(ERP, p, { transaction } = {}) {
       telefoneDestino: numero,
       status: { [Op.in]: ["pendente", "enviando", "enviado", "erro"] },
     };
-    if (ctx.agendamentoId)
+    if (ctx.clinicaRegistroId) where.contexto = { chaveLogica: key };
+    else if (ctx.agendamentoId)
       where.contexto = { agendamentoId: Number(ctx.agendamentoId) };
     else if (ctx.lembreteId)
       where.contexto = { lembreteId: Number(ctx.lembreteId) };
@@ -114,7 +116,7 @@ async function reservar(ERP, e) {
           mensagemAutomaticaId: { [Op.in]: templates.map((x) => x.id) },
           telefoneDestino: e.telefoneDestino,
           status: { [Op.in]: ["pendente", "enviando", "enviado", "erro"] },
-          contexto: ctx.agendamentoId
+          contexto: ctx.clinicaRegistroId ? { chaveLogica: key } : ctx.agendamentoId
             ? { agendamentoId: Number(ctx.agendamentoId) }
             : { lembreteId: Number(ctx.lembreteId) },
         };
@@ -160,6 +162,7 @@ async function validarAutomatico(ERP, e) {
     where: { id: e.mensagemAutomaticaId, empresaId: emp, ativo: true },
   });
   if (!m) return false;
+  if (ctx.clinicaRegistroId) return require("../clinica2").validarEnvio(e);
   if (ctx.agendamentoId) {
     const ag = await ERP.Agendamento.findOne({
       where: { id: Number(ctx.agendamentoId), empresa_id: emp },

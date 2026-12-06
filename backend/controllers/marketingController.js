@@ -329,7 +329,7 @@ exports.listarMensagens = async (req, res) => {
 
     let novos = [];
     try {
-      novos = require("../relacionamento/automacoes").modelos;
+      novos = [...require("../relacionamento/automacoes").modelos, ...require("../clinica2/automacoes").modelos];
     } catch (e) {
       if (e.code !== "MODULE_NOT_FOUND") throw e;
     }

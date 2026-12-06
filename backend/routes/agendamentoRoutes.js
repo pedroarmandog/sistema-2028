@@ -255,12 +255,13 @@ router.get("/:id", async (req, res) => {
       dataAgendamento: agendamento.dataAgendamento,
       petId: agendamento.petId,
       clienteId: agendamento.pet?.cliente?.id || null,
-      prontuario: agendamento.prontuario || [],
+      prontuario: await require("../clinica2/legado").filtrar(require("../models"),req.user,agendamento),
       clinicaState: agendamento.clinicaState || null,
       pagamentos: agendamento.pagamentos || [],
       totalPago: agendamento.totalPago || 0,
       taxidog: agendamento.taxidog || false,
     };
+    if(agendamentoFormatted.prontuario.length < require('../clinica2/validacao').json(agendamento.prontuario,[]).length){agendamentoFormatted.clinicaState=null;agendamentoFormatted.clinicaRestrita=true;}
     // Incluir objeto `pet` com cliente aninhado (útil para views que precisam do endereço completo)
     try {
       if (agendamento.pet) {
@@ -1235,7 +1236,7 @@ router.patch("/:id/prontuario", async (req, res) => {
         ? `array(${prontuario.length})`
         : typeof prontuario,
     );
-    console.log("🧭 Dados clinicaState:", clinicaState);
+    // O conteúdo clínico não é registrado no console.
 
     const agendamento = await Agendamento.findOne({
       where: { id: id, empresa_id: req.user.empresaId },
@@ -1245,18 +1246,16 @@ router.patch("/:id/prontuario", async (req, res) => {
       return res.status(404).json({ error: "Agendamento não encontrado" });
     }
 
-    const updatePayload = {};
-    if (prontuario !== undefined) updatePayload.prontuario = prontuario;
-    if (clinicaState !== undefined) updatePayload.clinicaState = clinicaState;
-
-    await agendamento.update(updatePayload);
-    console.log("✅ Prontuário/estado clínico salvo com sucesso no banco");
-
-    res.json({
-      message: "Prontuário e estado clínico salvos com sucesso",
-      prontuario: agendamento.prontuario,
-      clinicaState: agendamento.clinicaState,
+    const resultado = await require('../services/clientePortal/agenda').serializar(require('../models'), req.user.empresaId, async (transaction) => {
+      await agendamento.reload({ transaction, lock: transaction.LOCK.UPDATE });
+      const updatePayload = {};
+      const protegido = await require("../clinica2/legado").proteger(require("../models"),req.user,agendamento,prontuario === undefined ? agendamento.prontuario : prontuario,transaction);
+      if (prontuario !== undefined) updatePayload.prontuario = protegido;
+      if (clinicaState !== undefined) updatePayload.clinicaState = clinicaState;
+      await agendamento.update(updatePayload, { transaction });
+      return { message: 'Prontuário e estado clínico salvos com sucesso', prontuario: agendamento.prontuario, clinicaState: agendamento.clinicaState };
     });
+    res.json(resultado);
   } catch (error) {
     console.error("Erro ao salvar prontuário:", error);
     res.status(error.status || 500).json({
@@ -1835,6 +1834,7 @@ router.get("/:id/prontuario/pdf", async (req, res) => {
     if (!agendamento)
       return res.status(404).json({ error: "Agendamento não encontrado" });
 
+    await require("../clinica2/legado").permitirExportacao(require("../models"),req.user,agendamento);
     const identidade = await carregarIdentidade(req);
     const empresa = identidade.empresa;
 
@@ -2287,7 +2287,7 @@ router.get("/:id/prontuario/pdf", async (req, res) => {
     doc.end();
   } catch (error) {
     console.error("Erro ao gerar PDF do prontuário:", error);
-    res.status(500).json({ error: "Erro ao gerar PDF do prontuário" });
+    res.status(error.status || 500).json({ error: error.status ? error.message : "Erro ao gerar PDF do prontuário" });
   }
 });
 

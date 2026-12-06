@@ -404,6 +404,7 @@ app.use("/api/pets", petRoutes);
 app.use("/api/pet-tags", petTagsRoutes);
 const relacionamentoModulo = require('./relacionamento').instalar(app, { ERP: models, authUser, authAdmin: require('./middleware/authAdmin').authAdmin, bloqueada: require('./middleware/authUser').isEmpresaBloqueada });
 const planosPacotesModulo = require('./planosPacotes').instalar(app, { ERP: models, authUser, authAdmin: require('./middleware/authAdmin').authAdmin, adiar: true });
+require('./clinica2').instalar(app, { ERP: models, authUser });
 app.use("/api/agendamentos", agendamentoRoutes);
 app.use("/api/servicos", servicoRoutes);
 app.use("/api/relatorios", relatoriosRoutes);
