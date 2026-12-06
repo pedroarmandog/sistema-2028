@@ -15,8 +15,86 @@
     for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
     return n;
   };
+  const entradas = [
+    ["central", "Visão geral"],
+    ["prontuarios", "Prontuários"],
+    ["prevencao", "Vacinas e protocolos"],
+    ["exames", "Exames"],
+    ["retornos", "Retornos"],
+    ["documentos", "Documentos e receituários"],
+    ["cadastros", "Cadastros clínicos"],
+    ["config", "Configurações clínicas"],
+  ];
+  let visivel = true;
+  function aplicarVisibilidade(link) {
+    link.hidden = !visivel;
+    if (visivel) link.style.removeProperty("display");
+    else link.style.setProperty("display", "none", "important");
+  }
+  function montarMenus() {
+    for (const side of document.querySelectorAll(".sidebar")) {
+      // Remover somente o grupo gerado pela integração anterior, sem tocar nos
+      // botões ou cadastros do menu original do ERP.
+      for (const old of side.querySelectorAll("details[data-clinica-menu]"))
+        old.remove();
+      const menus = [...side.querySelectorAll('[id="leftSubClinica"]')];
+      if (!menus.length) {
+        const anterior = [...side.querySelectorAll("a[href]")].find((a) => {
+          try {
+            return new URL(
+              a.getAttribute("href"),
+              location.href,
+            ).pathname.endsWith("/item/clinica/medicamentos.html");
+          } catch {
+            return false;
+          }
+        });
+        if (anterior?.parentElement?.classList.contains("submenu"))
+          menus.push(anterior.parentElement);
+      }
+      for (const menu of menus) {
+        const fragment = document.createDocumentFragment();
+        for (const [secao, label] of entradas) {
+          let link = menu.querySelector('[data-clinica-link="' + secao + '"]');
+          if (!link) {
+            link = [...menu.querySelectorAll("a[href]")].find((a) => {
+              try {
+                const u = new URL(a.getAttribute("href"), location.href);
+                return (
+                  u.pathname === "/clinica/index.html" &&
+                  u.searchParams.get("secao") === secao
+                );
+              } catch {
+                return false;
+              }
+            });
+            if (link) link.dataset.clinicaLink = secao;
+          }
+          if (!link) {
+            link = make("a", null, {
+              href: "/clinica/index.html?secao=" + secao,
+              class: "submenu-item",
+              "data-clinica-link": secao,
+            });
+            link.append(make("span", label));
+            fragment.append(link);
+          }
+          aplicarVisibilidade(link);
+        }
+        if (fragment.childNodes.length) menu.prepend(fragment);
+      }
+    }
+  }
+  // O acesso está no HTML de cada página. Este complemento também atende
+  // sidebars inseridas/recriadas depois do carregamento, sem duplicar links.
+  const observadorMenu = new MutationObserver(() => montarMenus());
+  observadorMenu.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+  });
   async function start() {
     const side = document.querySelector(".sidebar");
+    montarMenus();
     if (!side) return;
     let base = String(
       window.__API_BASE__ || window.VPS_URL || window.API_URL || "/api",
@@ -27,42 +105,20 @@
         credentials: "include",
         cache: "no-store",
       });
-      if (!response.ok) return;
-      const cfg = await response.json();
-      if (!cfg.visivel) return;
+      if (response.ok) {
+        const cfg = await response.json();
+        if (typeof cfg.visivel === "boolean") visivel = cfg.visivel;
+        montarMenus();
+        if (!visivel) return;
+      }
     } catch {
-      return;
+      // Falha da API não remove os acessos. A página de destino mantém a autenticação.
     }
     const css = make("link", null, {
       rel: "stylesheet",
       href: "/clinica/clinica.css?v=20261206-clinica21",
     });
     document.head.append(css);
-    // Preserve toda a navegação existente; o grupo clínico é complementar.
-    const nav =
-      side.querySelector("nav") || side.querySelector(".sidebar-menu") || side;
-    if (!side.querySelector("[data-clinica-menu]")) {
-      const group = make("details", null, {
-        "data-clinica-menu": "1",
-        class: "cl-menu",
-      });
-      const title = make("summary", "♧ Clínica");
-      group.append(title);
-      for (const [key, label] of [
-        ["central", "Visão geral"],
-        ["prontuarios", "Prontuários"],
-        ["prevencao", "Vacinas e protocolos"],
-        ["exames", "Exames"],
-        ["retornos", "Retornos"],
-        ["documentos", "Documentos"],
-        ["cadastros", "Cadastros"],
-        ["config", "Configurações clínicas"],
-      ])
-        group.append(
-          make("a", label, { href: "/clinica/index.html?secao=" + key }),
-        );
-      nav.append(group);
-    }
     const petPage = /\/pets\/pet-details\.html$/.test(pathname),
       agPage = /\/agendamento-detalhes\.html$/.test(pathname);
     if (!petPage && !agPage) return;

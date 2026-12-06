@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="pt-BR">
   <head>
+    <script src="/components/feature-flags.js?v=20261206-clinica23"></script>
+    <script src="/components/produto-imagens.js?v=20261121-midia1"></script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>PetHub — Configuração Fiscal</title>
@@ -587,10 +589,10 @@
             <a href="/painel/rel-faturamento.html" class="submenu-item">
               <span>Rel. Faturamento</span>
             </a>
-            <!--<a href="/painel/rel-demonstrativo-resultados.html" class="submenu-item">
+            <!--<a data-pethub-feature="relatorioDRE" href="/painel/rel-demonstrativo-resultados.html" class="submenu-item">
                         <span>Rel. Demonstrativo de resultados</span>
                     </a>-->
-            <!--<a href="/painel/rel-recebiveis-produto.html" class="submenu-item">
+            <!--<a data-pethub-feature="relatorioRecebiveisProdutos" href="/painel/rel-recebiveis-produto.html" class="submenu-item">
                         <span>Rel. Recebíveis por produto</span>
                     </a>-->
             <a href="/painel/posicao-caixa.html" class="submenu-item">
@@ -715,6 +717,15 @@
               class="nested-submenu submenu"
               style="display: none; padding-left: 12px; margin-top: 6px"
             >
+              <a href="/clinica/index.html?secao=central" class="submenu-item" data-clinica-link="central"><span>Visão geral</span></a>
+              <a href="/clinica/index.html?secao=prontuarios" class="submenu-item" data-clinica-link="prontuarios"><span>Prontuários</span></a>
+              <a href="/clinica/index.html?secao=prevencao" class="submenu-item" data-clinica-link="prevencao"><span>Vacinas e protocolos</span></a>
+              <a href="/clinica/index.html?secao=exames" class="submenu-item" data-clinica-link="exames"><span>Exames</span></a>
+              <a href="/clinica/index.html?secao=retornos" class="submenu-item" data-clinica-link="retornos"><span>Retornos</span></a>
+              <a href="/clinica/index.html?secao=documentos" class="submenu-item" data-clinica-link="documentos"><span>Documentos e receituários</span></a>
+              <a href="/clinica/index.html?secao=cadastros" class="submenu-item" data-clinica-link="cadastros"><span>Cadastros clínicos</span></a>
+              <a href="/clinica/index.html?secao=config" class="submenu-item" data-clinica-link="config"><span>Configurações clínicas</span></a>
+
               <a href="/item/clinica/medicamentos.html" class="submenu-item"
                 ><span>Medicamentos</span></a
               >
@@ -828,7 +839,7 @@
             <!--<a href="/atendimento/contratos.html" class="submenu-item">
                         <span>Contratos</span>
                     </a>-->
-            <!--<a href="/atendimento/devolucao-venda.html" class="submenu-item">
+            <!--<a data-pethub-feature="devolucaoVenda" href="/atendimento/devolucao-venda.html" class="submenu-item">
                         <span>Devolução de venda</span>
                     </a>-->
 
@@ -860,7 +871,7 @@
                 ><span>Suprimento/Sangria</span></a
               >
               <a href="#" class="submenu-item"
-                ><span>Rel. Demonstrativo de caixa</span></a
+                 data-pethub-feature="relatorioDemonstrativoCaixa"><span>Rel. Demonstrativo de caixa</span></a
               >
             </div>
 
@@ -956,13 +967,13 @@
               style="display: none; padding-left: 12px; margin-top: 6px"
             >
               <a href="#" class="submenu-item"
-                ><span>Entrada no período</span></a
+                 data-pethub-feature="entradaPeriodo"><span>Entrada no período</span></a
               >
               <a href="#" class="submenu-item"
-                ><span>Entrada por produto</span></a
+                 data-pethub-feature="entradaProduto"><span>Entrada por produto</span></a
               >
               <a href="#" class="submenu-item"
-                ><span>Sugestão de compra</span></a
+                 data-pethub-feature="sugestaoCompra"><span>Sugestão de compra</span></a
               >
             </div>
           </div>
@@ -1625,7 +1636,7 @@
             >Configuração Fiscal
           </h1>
           <p style="font-size: 13px; color: #666; margin: 4px 0 0">
-            Configure as vendas de produtos e os rascunhos de serviços da empresa.
+            Configure os parâmetros para futura emissão de NF-e, NFC-e e NFS-e.
           </p>
         </div>
         <button class="btn-salvar-fiscal" id="btnSalvarFiscal">
@@ -1635,8 +1646,9 @@
 
       <div class="info-box">
         <i class="fas fa-info-circle"></i>
-        A Focus transmite NF-e e NFC-e quando configurada. Para testar sem empresa real,
-        use o laboratório local. A opção Homologação deste formulário acessa o provedor externo.
+        <strong>Módulo fiscal em preparação.</strong> Nenhuma nota será emitida
+        enquanto o módulo não estiver ativado. Preencha os dados abaixo para
+        quando a integração com o provedor for contratada.
       </div>
 
       <!-- Seção: Certificado Digital e Provedor -->
@@ -1646,17 +1658,19 @@
         </h3>
         <div class="aviso-box">
           <i class="fas fa-lock"></i>
-          Cadastre o certificado A1 no provedor. O PetHub utiliza o token da API.
+          O <strong>certificado digital</strong> e o
+          <strong>token da API</strong> serão criptografados antes de armazenar.
+          Nunca serão exibidos em texto puro nas respostas da API.
         </div>
         <div class="fiscal-grid">
           <div class="fiscal-field" style="grid-column: span 2">
             <label>Provedor de Emissão Fiscal</label>
             <select id="provedor_api">
               <option value="">— Selecione um provedor —</option>
-              <option disabled value="plugnotas">PlugNotas</option>
+              <option value="plugnotas">PlugNotas</option>
               <option value="focusnfe">Focus NFe</option>
-              <option disabled value="enotas">eNotas</option>
-              <option disabled value="tecnospeed">Tecnospeed</option>
+              <option value="enotas">eNotas</option>
+              <option value="tecnospeed">Tecnospeed</option>
             </select>
           </div>
           <div class="fiscal-field" style="grid-column: span 2">
@@ -1673,6 +1687,26 @@
               O token salvo não é reexibido (segurança) — deixe em branco para manter o atual.
               Use o token do MESMO ambiente selecionado: a homologação possui token próprio no painel do provedor.
             </div>
+          </div>
+          <div class="fiscal-field" style="grid-column: span 2">
+            <label>Certificado Digital (A1) — Base64</label>
+            <input
+              type="file"
+              id="certificado_arquivo"
+              accept=".pfx,.p12"
+              style="padding: 5px"
+            />
+            <div style="font-size: 11px; color: #888; margin-top: 3px">
+              Arquivo .pfx ou .p12 — será convertido para base64
+            </div>
+          </div>
+          <div class="fiscal-field">
+            <label>Senha do Certificado</label>
+            <input
+              type="password"
+              id="senha_certificado_hash"
+              placeholder="Senha do certificado"
+            />
           </div>
           <div class="fiscal-field">
             <label>Ambiente</label>
@@ -1692,28 +1726,6 @@
           </div>
         </div>
       </div>
-
-      <section id="focusDiagnostico" class="fiscal-section" hidden>
-        <h3><i class="fas fa-plug" aria-hidden="true"></i> Diagnóstico Focus NFe</h3>
-        <p id="focusDiagnosticoEmpresa" style="font-size:13px;color:#526579"></p>
-        <p style="font-size:12px;color:#526579">Acesso restrito à administração da plataforma. Consulta cadastral de produção, somente leitura; não altera o ambiente de emissão selecionado acima.</p>
-        <button type="button" id="btnTestarFocus" class="btn-salvar-fiscal" style="margin:8px 0;max-width:100%;white-space:normal">
-          <i class="fas fa-plug" aria-hidden="true"></i> Testar Conexão Focus
-        </button>
-        <div id="focusDiagnosticoResultado" hidden role="status" aria-live="polite" aria-busy="false">
-          <p id="focusDiagnosticoStatus" style="font-weight:600"></p>
-          <dl id="focusDiagnosticoLinhas"></dl>
-        </div>
-      </section>
-      <style>
-        #focusDiagnostico[hidden],#focusDiagnosticoResultado[hidden]{display:none!important}
-        #focusDiagnosticoResultado{margin-top:12px;padding:14px;border:1px solid #d7e0e8;border-radius:10px;background:#f8fafc;overflow-wrap:anywhere}
-        #focusDiagnosticoResultado[data-estado="sucesso"]{border-color:#9bd6b3;background:#effbf3;color:#155735}
-        #focusDiagnosticoResultado[data-estado="erro"]{border-color:#f0b5b5;background:#fff6f6;color:#842828}
-        #focusDiagnosticoLinhas{display:grid;grid-template-columns:minmax(130px,1fr) 3fr;gap:8px 14px;font-size:13px;margin:0}
-        #focusDiagnosticoLinhas dt{font-weight:600}#focusDiagnosticoLinhas dd{margin:0}
-        @media(max-width:600px){#focusDiagnosticoLinhas{grid-template-columns:1fr;gap:4px}#focusDiagnosticoLinhas dd{margin-bottom:9px}#btnTestarFocus{width:100%}}
-      </style>
 
       <!-- Seção: Fluxo de Emissão -->
       <div class="fiscal-section">
@@ -1738,9 +1750,6 @@
         <div
           style="display: flex; gap: 20px; flex-wrap: wrap; margin-top: 14px"
         >
-          <label style="display:flex;align-items:center;gap:8px">
-            <input type="checkbox" id="ativo" checked> Módulo fiscal ativo
-          </label>
           <label
             style="
               display: flex;
@@ -1788,7 +1797,8 @@
               id="emitir_nfse"
               style="width: 16px; height: 16px"
             />
-            <strong>Preparar rascunhos de NFS-e</strong> (transmissão ainda indisponível)
+            <strong>Habilitar NFS-e</strong> (Nota Fiscal de Serviços
+            Eletrônica)
           </label>
         </div>
       </div>
@@ -1796,7 +1806,6 @@
       <!-- Seção: Numeração -->
       <div class="fiscal-section">
         <h3><i class="fas fa-hashtag"></i> Numeração</h3>
-        <p>Na integração Focus, a numeração da emissão segue a configuração do provedor. Série e próximo número abaixo são parâmetros locais.</p>
         <div class="fiscal-grid">
           <div class="fiscal-field">
             <label>Série NF-e</label>
@@ -1911,7 +1920,6 @@
       ></div>
     </div>
 
-    <script src="../fiscal-focus-diagnostico.js"></script>
     <script>
       const API = window.API_BASE_URL || "";
 
@@ -1920,9 +1928,8 @@
           const resp = await fetch(API + "/api/fiscal/configuracao", {
             credentials: "include",
           });
-          if (!resp.ok) throw new Error("HTTP " + resp.status);
+          if (!resp.ok) return;
           const data = await resp.json();
-          window.dispatchEvent(new CustomEvent("pethub:fiscal:carregada",{detail:{empresaId:data.empresa_id}}));
           const campos = [
             "provedor_api",
             "token_api",
@@ -1962,15 +1969,12 @@
                 "Já configurado — deixe em branco para manter o valor salvo";
             }
           });
-          ["emitir_nfe", "emitir_nfce", "emitir_nfse", "ativo"].forEach(function (id) {
+          ["emitir_nfe", "emitir_nfce", "emitir_nfse"].forEach(function (id) {
             const el = document.getElementById(id);
             if (el) el.checked = !!data[id];
           });
         } catch (e) {
-          const msg = document.getElementById("msgStatus");
-          msg.style.display = "block";
-          msg.textContent = "Falha ao carregar configuração: " + e.message;
-          document.getElementById("btnSalvarFiscal").disabled = true;
+          console.warn("Erro ao carregar configuração fiscal:", e);
         }
       }
 
@@ -2005,7 +2009,7 @@
             const el = document.getElementById(id);
             if (el) payload[id] = el.value;
           });
-          ["emitir_nfe", "emitir_nfce", "emitir_nfse", "ativo"].forEach(function (id) {
+          ["emitir_nfe", "emitir_nfce", "emitir_nfse"].forEach(function (id) {
             const el = document.getElementById(id);
             if (el) payload[id] = el.checked;
           });
@@ -2024,7 +2028,6 @@
             });
             const data = await resp.json();
             if (resp.ok) {
-              document.getElementById("token_api").value = "";
               msg.style.cssText =
                 "display:block;background:#d4edda;border:1px solid #c3e6cb;color:#155724;";
               msg.textContent = "✅ " + data.mensagem;
@@ -2052,7 +2055,7 @@
   <!-- Scripts do menu/logo/calendário — mesmo padrão das demais páginas (dashboard) -->
     <script src="../dashboard.js"></script>
     <script src="../logo-manager.js"></script>
-    <script src="../novo-atendimento-global.js"></script>
+    <script src="../novo-atendimento-global.js?v=20261127-codigos1"></script>
 
     <script>
       // ── Gate de permissão — Configuração Fiscal ──

@@ -1,6 +1,8 @@
 ﻿<!DOCTYPE html>
 <html lang="pt-br">
 <head>
+    <script src="/components/feature-flags.js?v=20261206-clinica23"></script>
+    <script src="/components/produto-imagens.js?v=20261121-midia1"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PetHub</title>
@@ -270,7 +272,6 @@
         /* permitir que colunas sejam um pouco menores para melhor distribuição */
         .cliente-form .form-row { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
     </style>
-<link rel="stylesheet" href="/cliente-inteligencia.css">
 </head>
 <body>
     <!-- Sidebar -->
@@ -295,10 +296,10 @@
                     <a href="./painel/rel-faturamento.html" class="submenu-item">
                         <span>Rel. Faturamento</span>
                     </a>
-                    <!--<a href="./painel/rel-demonstrativo-resultados.html" class="submenu-item">
+                    <!--<a data-pethub-feature="relatorioDRE" href="./painel/rel-demonstrativo-resultados.html" class="submenu-item">
                         <span>Rel. Demonstrativo de resultados</span>
                     </a>-->
-                    <!--<a href="./painel/rel-recebiveis-produto.html" class="submenu-item">
+                    <!--<a data-pethub-feature="relatorioRecebiveisProdutos" href="./painel/rel-recebiveis-produto.html" class="submenu-item">
                         <span>Rel. Recebíveis por produto</span>
                     </a>-->
                     <a href="./painel/posicao-caixa.html" class="submenu-item">
@@ -370,9 +371,18 @@
                         <span id="leftCaretClinica" style="font-weight:700">▼</span>
                     </div>
                     <div id="leftSubClinica" class="nested-submenu submenu" style="display:none; padding-left:12px; margin-top:6px;">
-                        <a href="./item/clinica/medicamentos.html" class="submenu-item"><span>Medicamentos</span></a>
-                        <a href="./item/clinica/vacina.html" class="submenu-item"><span>Vacinas</span></a>
-                        <a href="./item/clinica/periodicidade.html" class="submenu-item"><span>Periodicidade</span></a>
+              <a href="/clinica/index.html?secao=central" class="submenu-item" data-clinica-link="central"><span>Visão geral</span></a>
+              <a href="/clinica/index.html?secao=prontuarios" class="submenu-item" data-clinica-link="prontuarios"><span>Prontuários</span></a>
+              <a href="/clinica/index.html?secao=prevencao" class="submenu-item" data-clinica-link="prevencao"><span>Vacinas e protocolos</span></a>
+              <a href="/clinica/index.html?secao=exames" class="submenu-item" data-clinica-link="exames"><span>Exames</span></a>
+              <a href="/clinica/index.html?secao=retornos" class="submenu-item" data-clinica-link="retornos"><span>Retornos</span></a>
+              <a href="/clinica/index.html?secao=documentos" class="submenu-item" data-clinica-link="documentos"><span>Documentos e receituários</span></a>
+              <a href="/clinica/index.html?secao=cadastros" class="submenu-item" data-clinica-link="cadastros"><span>Cadastros clínicos</span></a>
+              <a href="/clinica/index.html?secao=config" class="submenu-item" data-clinica-link="config"><span>Configurações clínicas</span></a>
+
+                        <a href="/item/clinica/medicamentos.html" class="submenu-item"><span>Medicamentos</span></a>
+                        <a href="/item/clinica/vacina.html" class="submenu-item"><span>Vacinas</span></a>
+                        <a href="/item/clinica/periodicidade.html" class="submenu-item"><span>Periodicidade</span></a>
                     </div>
                     <a href="./item/manutecao-produtos.html" class="submenu-item">
                         <span>Manutenção geral de produtos</span>
@@ -458,7 +468,7 @@
                     <!--<a href="/atendimento/contratos.html" class="submenu-item">
                         <span>Contratos</span>
                     </a>-->
-                    <!--<a href="/atendimento/devolucao-venda.html" class="submenu-item">
+                    <!--<a data-pethub-feature="devolucaoVenda" href="/atendimento/devolucao-venda.html" class="submenu-item">
                         <span>Devolução de venda</span>
                     </a>-->
 
@@ -470,7 +480,7 @@
                     <div id="attSubCaixa" class="nested-submenu submenu" style="display:none; padding-left:12px; margin-top:6px;">
                         <a href="/Caixa/abertura-fechamento.html" class="submenu-item"><span>Abertura/Fechamento</span></a>
                         <a href="/Caixa/suprimento-sangria.html" class="submenu-item"><span>Suprimento/Sangria</span></a>
-                        <a href="#" class="submenu-item"><span>Rel. Demonstrativo de caixa</span></a>
+                        <a href="#" class="submenu-item" data-pethub-feature="relatorioDemonstrativoCaixa"><span>Rel. Demonstrativo de caixa</span></a>
                     </div>
 
                     <a href="./atendimento/orcamento.html" class="submenu-item">
@@ -518,9 +528,9 @@
                         <span id="compCaretRel" style="font-weight:700">▼</span>
                     </div>
                     <div id="compSubRelatorios" class="nested-submenu submenu" style="display:none; padding-left:12px; margin-top:6px;">
-                        <a href="#" class="submenu-item"><span>Entrada no período</span></a>
-                        <a href="#" class="submenu-item"><span>Entrada por produto</span></a>
-                        <a href="#" class="submenu-item"><span>Sugestão de compra</span></a>
+                        <a href="#" class="submenu-item" data-pethub-feature="entradaPeriodo"><span>Entrada no período</span></a>
+                        <a href="#" class="submenu-item" data-pethub-feature="entradaProduto"><span>Entrada por produto</span></a>
+                        <a href="#" class="submenu-item" data-pethub-feature="sugestaoCompra"><span>Sugestão de compra</span></a>
                     </div>
                 </div>
             </div>
@@ -664,7 +674,7 @@
 
     <script src="dashboard.js"></script>
     <script src="logo-manager.js"></script>
-    <script src="novo-atendimento-global.js"></script>
+    <script src="novo-atendimento-global.js?v=20261127-codigos1"></script>
     <script>
     // Toggle para submenu aninhado à esquerda (Item -> Novo)
     (function(){
@@ -1073,12 +1083,11 @@
                         <div class="form-group cep-group">
                             <label for="cep">CEP</label>
                             <div class="input-with-button">
-                                <input type="text" id="cep" name="cep" class="form-control" placeholder="00000-000" inputmode="numeric" autocomplete="postal-code" maxlength="9" aria-describedby="cep-status">
-                                <button type="button" class="btn-search-cep" aria-label="Consultar CEP novamente">
+                                <input type="text" id="cep" name="cep" class="form-control" placeholder="00000-000">
+                                <button type="button" class="btn-search-cep">
                                     <i class="fas fa-search"></i>
                                 </button>
                             </div>
-                            <small id="cep-status" role="status" aria-live="polite" style="display:block;min-height:1.25em;margin-top:4px;color:#526579"></small>
                         </div>
                         
                         <div class="form-group">
@@ -1108,40 +1117,6 @@
                             <input type="text" id="cidade" name="cidade" class="form-control" placeholder="Digite para pesquisar">
                         </div>
                         
-                        <div class="form-group">
-                            <label for="estado">Estado (UF)</label>
-                            <select id="estado" name="estado" class="form-control" autocomplete="address-level1">
-                                <option value="">Selecione o estado</option>
-                                <option value="AC">Acre (AC)</option>
-                                <option value="AL">Alagoas (AL)</option>
-                                <option value="AP">Amapá (AP)</option>
-                                <option value="AM">Amazonas (AM)</option>
-                                <option value="BA">Bahia (BA)</option>
-                                <option value="CE">Ceará (CE)</option>
-                                <option value="DF">Distrito Federal (DF)</option>
-                                <option value="ES">Espírito Santo (ES)</option>
-                                <option value="GO">Goiás (GO)</option>
-                                <option value="MA">Maranhão (MA)</option>
-                                <option value="MT">Mato Grosso (MT)</option>
-                                <option value="MS">Mato Grosso do Sul (MS)</option>
-                                <option value="MG">Minas Gerais (MG)</option>
-                                <option value="PR">Paraná (PR)</option>
-                                <option value="PB">Paraíba (PB)</option>
-                                <option value="PA">Pará (PA)</option>
-                                <option value="PE">Pernambuco (PE)</option>
-                                <option value="PI">Piauí (PI)</option>
-                                <option value="RN">Rio Grande do Norte (RN)</option>
-                                <option value="RS">Rio Grande do Sul (RS)</option>
-                                <option value="RJ">Rio de Janeiro (RJ)</option>
-                                <option value="RO">Rondônia (RO)</option>
-                                <option value="RR">Roraima (RR)</option>
-                                <option value="SC">Santa Catarina (SC)</option>
-                                <option value="SE">Sergipe (SE)</option>
-                                <option value="SP">São Paulo (SP)</option>
-                                <option value="TO">Tocantins (TO)</option>
-                            </select>
-                        </div>
-
                         <div class="form-group">
                             <label for="proximidade">Proximidade</label>
                             <input type="text" id="proximidade" name="proximidade" class="form-control">
@@ -1351,10 +1326,8 @@
     </div>
 
         <!-- Script específico da página (garante que o handler de formulário seja carregado) -->
-        <script src="cliente-endereco.js"></script>
         <script src="novo-cliente.js"></script>
 
-    <script src="/cliente-inteligencia.js"></script>
-</body>
+    </body>
 </html>
 

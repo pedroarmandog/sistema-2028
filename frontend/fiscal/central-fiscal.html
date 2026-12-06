@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="pt-BR">
   <head>
+    <script src="/components/feature-flags.js?v=20261206-clinica23"></script>
+    <script src="/components/produto-imagens.js?v=20261121-midia1"></script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>PetHub — Central Fiscal</title>
@@ -296,10 +298,10 @@
             <a href="/painel/rel-faturamento.html" class="submenu-item">
               <span>Rel. Faturamento</span>
             </a>
-            <!--<a href="/painel/rel-demonstrativo-resultados.html" class="submenu-item">
+            <!--<a data-pethub-feature="relatorioDRE" href="/painel/rel-demonstrativo-resultados.html" class="submenu-item">
                         <span>Rel. Demonstrativo de resultados</span>
                     </a>-->
-            <!--<a href="/painel/rel-recebiveis-produto.html" class="submenu-item">
+            <!--<a data-pethub-feature="relatorioRecebiveisProdutos" href="/painel/rel-recebiveis-produto.html" class="submenu-item">
                         <span>Rel. Recebíveis por produto</span>
                     </a>-->
             <a href="/painel/posicao-caixa.html" class="submenu-item">
@@ -424,6 +426,15 @@
               class="nested-submenu submenu"
               style="display: none; padding-left: 12px; margin-top: 6px"
             >
+              <a href="/clinica/index.html?secao=central" class="submenu-item" data-clinica-link="central"><span>Visão geral</span></a>
+              <a href="/clinica/index.html?secao=prontuarios" class="submenu-item" data-clinica-link="prontuarios"><span>Prontuários</span></a>
+              <a href="/clinica/index.html?secao=prevencao" class="submenu-item" data-clinica-link="prevencao"><span>Vacinas e protocolos</span></a>
+              <a href="/clinica/index.html?secao=exames" class="submenu-item" data-clinica-link="exames"><span>Exames</span></a>
+              <a href="/clinica/index.html?secao=retornos" class="submenu-item" data-clinica-link="retornos"><span>Retornos</span></a>
+              <a href="/clinica/index.html?secao=documentos" class="submenu-item" data-clinica-link="documentos"><span>Documentos e receituários</span></a>
+              <a href="/clinica/index.html?secao=cadastros" class="submenu-item" data-clinica-link="cadastros"><span>Cadastros clínicos</span></a>
+              <a href="/clinica/index.html?secao=config" class="submenu-item" data-clinica-link="config"><span>Configurações clínicas</span></a>
+
               <a href="/item/clinica/medicamentos.html" class="submenu-item"
                 ><span>Medicamentos</span></a
               >
@@ -537,7 +548,7 @@
             <!--<a href="/atendimento/contratos.html" class="submenu-item">
                         <span>Contratos</span>
                     </a>-->
-            <!--<a href="/atendimento/devolucao-venda.html" class="submenu-item">
+            <!--<a data-pethub-feature="devolucaoVenda" href="/atendimento/devolucao-venda.html" class="submenu-item">
                         <span>Devolução de venda</span>
                     </a>-->
 
@@ -569,7 +580,7 @@
                 ><span>Suprimento/Sangria</span></a
               >
               <a href="#" class="submenu-item"
-                ><span>Rel. Demonstrativo de caixa</span></a
+                 data-pethub-feature="relatorioDemonstrativoCaixa"><span>Rel. Demonstrativo de caixa</span></a
               >
             </div>
 
@@ -665,13 +676,13 @@
               style="display: none; padding-left: 12px; margin-top: 6px"
             >
               <a href="#" class="submenu-item"
-                ><span>Entrada no período</span></a
+                 data-pethub-feature="entradaPeriodo"><span>Entrada no período</span></a
               >
               <a href="#" class="submenu-item"
-                ><span>Entrada por produto</span></a
+                 data-pethub-feature="entradaProduto"><span>Entrada por produto</span></a
               >
               <a href="#" class="submenu-item"
-                ><span>Sugestão de compra</span></a
+                 data-pethub-feature="sugestaoCompra"><span>Sugestão de compra</span></a
               >
             </div>
           </div>
@@ -1461,9 +1472,6 @@
       const API = window.API_BASE_URL || "";
       let paginaAtual = 1;
 
-      function escapar(v) {
-        return String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
-      }
       function badgeStatus(status) {
         const labels = {
           pendente: "Pendente",
@@ -1573,13 +1581,13 @@
                 badgeTipo(n.tipo) +
                 "</td>" +
                 "<td>" +
-                (n.numero ? n.numero + " / " + escapar(n.serie || "001") : "—") +
+                (n.numero ? n.numero + " / " + (n.serie || "001") : "—") +
                 "</td>" +
                 "<td>" +
                 formatData(n.data_emissao) +
                 "</td>" +
                 '<td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
-                escapar(n.destinatario_nome || "—") +
+                (n.destinatario_nome || "—") +
                 "</td>" +
                 "<td>" +
                 formatMoeda(n.valor_total) +
@@ -1596,12 +1604,12 @@
                     n.id +
                     ')"><i class="fas fa-file-pdf"></i></button>'
                   : "") +
-                (["rascunho", "erro", "aguardando"].indexOf(n.status) !== -1
+                (["rascunho", "erro", "denegada", "aguardando"].indexOf(n.status) !== -1
                   ? '<button class="cf-btn" title="Emitir nota" onclick="emitirNota(' +
                     n.id +
                     ')"><i class="fas fa-paper-plane"></i></button>'
                   : "") +
-                (n.status === "autorizada" ? '<a class="cf-btn" title="Baixar XML autorizado" href="' + API + '/api/notas-fiscais/' + Number(n.id) + '/xml"><i class="fas fa-code"></i></a>' : "") +
+                '<button class="cf-btn disabled" title="Download XML (disponível futuramente)"><i class="fas fa-code"></i></button>' +
                 "</div></td>" +
                 "</tr>"
               );
@@ -1641,7 +1649,7 @@
         } catch (e) {
           tbody.innerHTML =
             '<tr><td colspan="8" class="cf-empty"><div style="color:#dc2626;"><i class="fas fa-exclamation-circle"></i><br>Erro ao carregar: ' +
-            escapar(e.message) +
+            e.message +
             "</div></td></tr>";
         }
       }
@@ -1720,12 +1728,11 @@
             return r.json();
           })
           .then(function (data) {
-            if (data.erro) throw new Error(data.erro);
             var msg =
               "Processadas: " +
               (data.processadas || 0) +
               "\nEmitidas: " +
-              (data.emitidas || 0) + "\nAguardando: " + (data.aguardando || 0) +
+              (data.emitidas || 0) +
               "\nCom erro: " +
               (data.comErro || 0);
             alert(msg);
@@ -1770,7 +1777,7 @@
      <!-- Scripts do menu/logo/calendário — mesmo padrão das demais páginas (dashboard) -->
     <script src="../dashboard.js"></script>
     <script src="../logo-manager.js"></script>
-    <script src="../novo-atendimento-global.js"></script>
+    <script src="../novo-atendimento-global.js?v=20261127-codigos1"></script>
 
     <script>
       // ── Gate de permissão — Central Fiscal ──
