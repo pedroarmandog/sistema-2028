@@ -21,7 +21,7 @@ async function registrar(
   agora = () => new Date(),
 ) {
   if (
-    !["checkin", "em_andamento"].includes(values.status) ||
+    !["checkin", "em_andamento", "pronto"].includes(values.status) ||
     values.status === ag.status
   )
     return;
@@ -74,11 +74,13 @@ async function registrar(
         { checkin: { ...json(a.checkin), iniciadoEm: quando.toISOString() } },
         { transaction },
       );
+    if (values.status === "pronto" && !json(a.checkin).prontoEm)
+      await a.update({ checkin: { ...json(a.checkin), prontoEm: quando.toISOString() } }, { transaction });
     await m.Evento.create(
       {
         id: crypto.randomUUID(),
         empresa_id: ag.empresa_id,
-        acao: values.status === "checkin" ? "chegada_agenda" : "inicio_agenda",
+        acao: { checkin: "chegada_agenda", em_andamento: "inicio_agenda", pronto: "pronto_agenda" }[values.status],
         referencia: a.id,
         dados: { agendamento_id: ag.id, instante: quando.toISOString() },
       },

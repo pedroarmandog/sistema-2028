@@ -1,9 +1,20 @@
 {
-  "backend/planosPacotes/servico.js": "5211dce4f4f5b216c709136266948a7404a7af1acc490c60a346c9f3e1e149f9",
-  "backend/planosPacotes/rotas.js": "ccce3805057a886c65d4aec8b7149c95229b0b53ddd671d4531f34e9782d064f",
-  "frontend/components/planos-pacotes/gestor.js": "da42264391441a57ed5a6e980eacb40abd901ac431349b83089d7aeb0a45e01e",
-  "frontend/atendimento/planos-pacotes.html": "e8f4d196e154109c7612b617c72de29dde81dee670cd88c698d5a204c2e3565e",
-  "tests/planos-pacotes/http.test.cjs": "6257b172ac6291b3069ee27f7407b73cfa137c50e039237e7ccbe7a9395782b7",
-  "tests/planos-pacotes/ciclos-v13.test.cjs": "0adb39cbc65eeca1605961500785e98be977ecf8ec26bd528756326ade2217a7",
-  "tests/planos-pacotes/calendario-v13-ui.test.cjs": "236b7c8ef2517c2232b40091a0cdda6e9ab158a92713bb10e98f186eb6d74fc5"
+  "backend/planosPacotes/relatorio.js": "d7484a2d26eecf814e83d507815c8d38d1e707297baaad914adcc96d4f0e70da",
+  "backend/planosPacotes/pdf.js": "6c7bb771360a0dcf93b3f2331d3024e221a6ae03e6b63fbf43a250663238fffc",
+  "backend/planosPacotes/servico.js": "0bc04473da22df0b4cc89c5ef3f5f77fc19caaf59bd396b2cc316f269b8983a6",
+  "backend/planosPacotes/rotas.js": "696bcd5434801a4cb9b618dbb21af215eb2f26f61eeaf2691e32595370036786",
+  "backend/services/agendaOperacao.js": "ebdaeb064d971e07d47c6af45b9f740e2a66eb5dd5cac40b0737b12402dc497b",
+  "backend/planosPacotes/fontes/OpenSans-Regular.ttf": "e64e508b2aa2880f907e470c4550980ec4c0694d103a43f36150ac3f93189bee",
+  "backend/planosPacotes/fontes/OpenSans-Semibold.ttf": "aa3b0ef53db12e3d45094030cac0e69d384e44cc5978643dd4390041cad546e2",
+  "backend/planosPacotes/fontes/LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+  "backend/planosPacotes/fontes/NOTICE.txt": "94d4b78643f99d7cfa872145b38da578299f401405ca5cba66a5c95bf13933b0",
+  "frontend/components/planos-pacotes/atendimento.js": "d3c8df45a184f3d36d7d772092a951eda9a25aebcbecc0faa260cac8081cd453",
+  "frontend/components/planos-pacotes/integracoes.js": "fb5adf3c7191a5d847b7d63ed3ac67935ff61411967e18e40154936b5e00517f",
+  "frontend/components/planos-pacotes/estilos.css": "e0aabe074c4afc7a032367ab2ad96640b92561e010044527a7aca64b0411afb5",
+  "frontend/components/feature-flags.js": "86ccf4a0d749f4d25dd0a442d66ca2e28891104cc22a60cede285c96e514350b",
+  "frontend/atendimento/planos-pacotes.html": "33353906c68bde355724845b5910f4ba78ee860cea202c8ff5b26fe82a44d0ad",
+  "frontend/painel-admin/admin-dashboard.html": "bc0b60d69f1cf518261beb130d4484014045f4c3435c8f82d685da1de179e3ea",
+  "tests/cuidados-v20/relatorio.test.cjs": "c926314c7c5a831cd646027879b2c80f34593bfb252a88ccee9bb920d099292b",
+  "tests/cuidados-v20/interface.test.cjs": "c066e3258a38255389a60b863d08fbfa21824b4a44acc631d0fb2fee9b47cbb1",
+  "tests/cuidados-v20/browser.test.cjs": "cf922079efac6776aea29f7d8081363935b7ae2af59c1b653d03cc03b0bcb14d"
 }

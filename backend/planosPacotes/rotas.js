@@ -571,6 +571,21 @@ function criar(s, { authUser, authAdmin }) {
     }),
   );
   gestor.get(
+    "/relatorios/:id/html",
+    wrap(async (req, res) => {
+      await s.config(emp(req));
+      const R = require("./relatorio");
+      const { m } = await R.carregar(s, emp(req), req.params.id);
+      res.set({
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Disposition": (req.query.download === "1" ? "attachment" : "inline") + '; filename="relatorio-atendimento.html"',
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
+      }).send(R.html(m));
+    }),
+  );
+  gestor.get(
     "/relatorios/:id/pdf",
     wrap(async (req, res) => {
       await s.config(emp(req));

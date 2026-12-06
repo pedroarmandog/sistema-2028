@@ -1,0 +1,3 @@
+Execução final: 201 testes; 200 passaram; 0 falharam; 1 teste visual ignorado.
+PDF A4 renderizado e inspecionado localmente.
+Validação visual do modal nas quatro resoluções e abertura offline real pendentes por indisponibilidade do navegador de teste.

@@ -11,7 +11,7 @@
     document.head.append(
       asset("link", {
         rel: "stylesheet",
-        href: "/components/planos-pacotes/estilos.css?v=20261205-planos14",
+        href: "/components/planos-pacotes/estilos.css?v=20261205-cuidados20",
         "data-pp-css": "1",
       }),
     );
@@ -24,7 +24,8 @@
         continue;
       await new Promise((resolve, reject) => {
         const n = asset("script", {
-          src: "/components/planos-pacotes/" + file + ".js?v=20261205-planos14",
+          src:
+            "/components/planos-pacotes/" + file + ".js?v=20261205-cuidados20",
         });
         n.onload = resolve;
         n.onerror = reject;
@@ -58,25 +59,48 @@
       document.querySelector(".main-content") || document.querySelector("main");
   if (!main) return;
   if (/agendamento-detalhes\.html$/.test(path) && params.get("id")) {
-    try {
-      const r = await api("agendamentos/" + params.get("id"));
-      if (r.liberado) {
-        const box = card("Cuidados e relatório de atendimento");
-        box.classList.add("pp");
-        box.append(
-          botao("Check-in, check-out e relatório", () =>
-            window.PacotesAtendimento.abrir(params.get("id")),
-          ),
+    async function atualizarCuidados() {
+      try {
+        const r = await api("agendamentos/" + params.get("id"));
+        const sidebar = document.querySelector(".sidebar-right");
+        if (!r.liberado || !sidebar) return;
+        let box = document.getElementById("pp-care-sidebar");
+        if (!box) {
+          box = card("Cuidados e relatório");
+          box.id = "pp-care-sidebar";
+          box.classList.add("pp", "pp-sidebar-care");
+        } else box.replaceChildren(E("h2", "Cuidados e relatório"));
+        const action = botao("Check-in e Check-out", () =>
+          window.PacotesAtendimento.abrir(params.get("id")),
         );
-        if (r.contrato)
-          box.append(E("p", "Cliente de plano · " + r.contrato.dados.nome));
-        main.append(box);
+        action.classList.add("pp-sidebar-action");
+        action.prepend(window.PacotesUI.icone("list"));
+        box.append(action);
+        if (
+          r.atendimento &&
+          ["concluido", "estornado"].includes(r.atendimento.estado) &&
+          r.atendimento.relatorio
+        ) {
+          const report = botao("Visualizar relatório", () =>
+            window.PacotesAtendimento.pdf(r.atendimento.id),
+          );
+          report.classList.add("pp-sidebar-action");
+          report.prepend(window.PacotesUI.icone("arrow"));
+          box.append(report);
+        }
+        const professional = sidebar.querySelector(".professional-section");
+        if (professional) sidebar.insertBefore(box, professional);
+        else sidebar.querySelector(".total-section")?.after(box);
+      } catch (e) {
+        if (![403, 503].includes(e.status))
+          console.warn("[Planos e Pacotes]", e.message);
       }
-    } catch (e) {
-      if (e.status !== 403 && e.status !== 503)
-        console.warn("[Planos e Pacotes]", e.message);
     }
+    await atualizarCuidados();
+    window.addEventListener("pethub:atendimento-atualizado", atualizarCuidados);
+    window.addEventListener("focus", atualizarCuidados);
   }
+
   if (
     /client-details\.html$/.test(path) ||
     /pets\/pet-details\.html$/.test(path)
