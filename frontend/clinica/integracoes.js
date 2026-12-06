@@ -107,9 +107,14 @@
       });
       if (response.ok) {
         const cfg = await response.json();
-        if (typeof cfg.visivel === "boolean") visivel = cfg.visivel;
+        // Resposta antiga visivel=false pode representar falta de permissão,
+        // e não uma opção de ocultação. A autorização permanece nas APIs.
+        visivel = !(
+          cfg.oculto === true ||
+          (cfg.visivel === false && cfg.motivo === "configuracao_empresa")
+        );
         montarMenus();
-        if (!visivel) return;
+        if (!visivel || cfg.autorizado === false) return;
       }
     } catch {
       // Falha da API não remove os acessos. A página de destino mantém a autenticação.

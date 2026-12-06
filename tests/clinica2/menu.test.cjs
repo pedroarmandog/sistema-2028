@@ -149,7 +149,11 @@ test("configuração explícita de ocultação continua respeitada sem remover o
   const d = dom(t, {
       fetchImpl: async () => ({
         ok: true,
-        json: async () => ({ visivel: false }),
+        json: async () => ({
+          visivel: false,
+          oculto: true,
+          motivo: "configuracao_empresa",
+        }),
       }),
     }),
     w = d.window;
@@ -187,4 +191,29 @@ test("sidebar inserida depois do carregamento recebe os acessos sem dependência
   side.append(w.document.createElement("span"));
   await tick();
   assert.equal(side.querySelectorAll("[data-clinica-link]").length, 8);
+});
+
+test("falta de permissão e resposta antiga ambígua não removem os novos acessos", async (t) => {
+  for (const resposta of [
+    {
+      visivel: true,
+      oculto: false,
+      autorizado: false,
+      motivo: "sem_permissao",
+    },
+    { visivel: false },
+  ]) {
+    const d = dom(t, {
+        fetchImpl: async () => ({ ok: true, json: async () => resposta }),
+      }),
+      w = d.window;
+    w.eval(code);
+    await tick();
+    await tick();
+    const links = [
+      ...w.document.querySelectorAll("#leftSubClinica [data-clinica-link]"),
+    ];
+    assert.equal(links.length, 8);
+    assert.ok(links.every((a) => !a.hidden));
+  }
 });

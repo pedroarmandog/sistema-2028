@@ -25,16 +25,30 @@ function criar({ ERP, midias, agora = () => new Date(), comunicacao } = {}) {
     );
   }
   async function navegacao(ctx) {
-    try {
-      await S.permitir(ctx);
-    } catch (e) {
-      if (e.status === 403) return { visivel: false };
-      throw e;
-    }
+    // A existência do link não concede acesso clínico. Somente a opção de
+    // ocultação da empresa controla a visibilidade; as APIs continuam protegidas.
+    await S.usuario(ctx);
     const cfg = await m.Config.findOne({
       where: { empresa_id: ctx.empresaId },
     });
-    return { visivel: json(cfg?.dados).menuVisivel !== false };
+    const oculto = json(cfg?.dados).menuVisivel === false;
+    let autorizado = true;
+    try {
+      await S.permitir(ctx);
+    } catch (e) {
+      if (e.status !== 403) throw e;
+      autorizado = false;
+    }
+    return {
+      visivel: !oculto,
+      oculto,
+      autorizado,
+      motivo: oculto
+        ? "configuracao_empresa"
+        : autorizado
+          ? "disponivel"
+          : "sem_permissao",
+    };
   }
   async function contexto(ctx) {
     await S.permitir(ctx);

@@ -6,10 +6,34 @@ const UFS = new Set(
     " ",
   ),
 );
-const lista = (v) => {
-  const d = V.json(v, []);
-  return Array.isArray(d) ? d : [];
+// Compatibilidade com os mesmos nomes administrativos e formatos de permissões
+// já usados no ERP. Formato inválido não concede acesso.
+const lista = (valor) => {
+  let d = valor;
+  for (let i = 0; i < 3 && typeof d === "string"; i++) {
+    try {
+      d = JSON.parse(d);
+    } catch {
+      return [];
+    }
+  }
+  if (Array.isArray(d)) return d.every((x) => typeof x === "string") ? d : [];
+  if (
+    d &&
+    typeof d === "object" &&
+    Object.values(d).every((x) => typeof x === "boolean")
+  )
+    return Object.keys(d).filter((k) => d[k] === true);
+  return [];
 };
+const PAPEIS_ADMIN = new Set([
+  "admin",
+  "administrador",
+  "administradores",
+  "acessototal",
+  "master",
+]);
+
 function criar(ERP, m) {
   async function usuario(ctx) {
     const u = await ERP.Usuario.findByPk(V.inteiro(ctx.id));
@@ -25,8 +49,11 @@ function criar(ERP, m) {
     return u;
   }
   const admin = (u) =>
-    ["AcessoTotal", "Acesso Total", "Administrador", "Admin"].includes(
-      u.grupoUsuario,
+    PAPEIS_ADMIN.has(
+      String(u?.grupoUsuario || "")
+        .normalize("NFD")
+        .replace(/[^a-zA-Z]/g, "")
+        .toLowerCase(),
     );
   async function permitir(ctx, acao = "ler") {
     const u = await usuario(ctx),
