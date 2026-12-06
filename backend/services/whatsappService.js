@@ -34,43 +34,89 @@ function novaAutenticacao(lib) {
 const logger = pino({ level: 'silent' });
 const importBaileys = () => import('@whiskeysockets/baileys');
 
-// A revisão Web aceita pelo WhatsApp pode mudar sem atualização do pacote npm.
-// Compartilhar somente metadados públicos de protocolo; auth e sockets seguem por empresa.
+// Metadados públicos apenas. Nunca consultar versões usando credenciais da sessão.
+function extrairVersaoWeb(texto) {
+  if (typeof texto !== 'string' || texto.length > 4 * 1024 * 1024) return null;
+  const limpo = texto.replace(/\\+"/g, '"').replace(/&quot;/g, '"');
+  const match = limpo.match(/["']client_revision["']\s*:\s*["']?(\d{6,12})(?!\d)/);
+  if (!match) return null;
+  const revisao = Number(match[1]);
+  return Number.isSafeInteger(revisao) && revisao > 0 ? [2, 3000, revisao] : null;
+}
+
 function criarResolvedorProtocolo({ agora = Date.now, prazoMs = 8000,
-  temporizador = setTimeout, limpar = clearTimeout } = {}) {
+  temporizador = setTimeout, limpar = clearTimeout,
+  fetchImpl = typeof fetch === 'function' ? fetch : null } = {}) {
   let cache = null, validade = 0, pendente = null, ultimaForcada = -Infinity;
   const valida = v => Array.isArray(v) && v.length === 3 &&
     v.every(n => Number.isSafeInteger(n) && n >= 0) && v[0] === 2 && v[1] > 0 && v[2] > 0;
-  return async function resolver(lib, forcar = false) {
-    if (pendente) return pendente;
-    if ((!forcar && agora() < validade) || (forcar && agora() - ultimaForcada < 30000)) return cache;
+  return async function resolver(lib, forcar = false, recusadas = []) {
+    const negadas = new Set(recusadas);
+    const aceita = v => valida(v) && !negadas.has(v.join('.'));
+    const utilizavel = () => cache && aceita(cache.version) ? cache : null;
+    // Um refresh compartilhado pode ter sido iniciado por outra empresa. Não
+    // devolver a esta tentativa uma revisão que o seu socket já recusou.
+    if (pendente) {
+      const resultado = await pendente;
+      return resultado && aceita(resultado.version) ? resultado : null;
+    }
+    if ((!forcar && agora() < validade) || (forcar && agora() - ultimaForcada < 30000)) return utilizavel();
     if (forcar) ultimaForcada = agora();
     pendente = (async () => {
+      const inicio = agora();
+      const headers = {
+        'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'accept-language': 'en-US,en;q=0.9',
+        'cache-control': 'no-cache',
+        'sec-fetch-site': 'none',
+      };
+      const fontes = [];
+      if (fetchImpl) {
+        for (const [url, fonte, html] of [
+          ['https://web.whatsapp.com/sw.js', 'whatsapp-sw', false],
+          ['https://web.whatsapp.com/', 'whatsapp-html', true],
+        ]) fontes.push({fonte, buscar: async signal => {
+          const response = await fetchImpl(url, {
+            method: 'GET', signal, redirect: 'error',
+            headers: {...headers,
+              accept: html ? 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' : '*/*',
+              'sec-fetch-dest': html ? 'document' : 'script',
+              'sec-fetch-mode': html ? 'navigate' : 'no-cors',
+              ...(html ? {'sec-fetch-user': '?1', 'upgrade-insecure-requests': '1'} : {}),
+            },
+          });
+          if (!response.ok || Number(response.headers?.get('content-length') || 0) > 4 * 1024 * 1024) return null;
+          const text = await response.text();
+          return {version: extrairVersaoWeb(text), isLatest: true};
+        }});
+      }
       for (const [nome, fonte] of [['fetchLatestWaWebVersion', 'whatsapp-web'],
         ['fetchLatestBaileysVersion', 'baileys']]) {
-        if (typeof lib[nome] !== 'function') continue;
+        if (typeof lib[nome] === 'function') fontes.push({fonte, buscar: signal => lib[nome]({
+          signal, timeout: prazoMs,
+          headers: {...headers, accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+            'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1'},
+        })});
+      }
+      for (const {fonte, buscar} of fontes) {
+        const restante = Math.min(prazoMs, 16000 - (agora() - inicio));
+        if (restante <= 0) break;
         const controle = typeof AbortController === 'function' ? new AbortController() : null;
         let timer;
         try {
           const limite = new Promise((_, rejeitar) => {
-            timer = temporizador(() => {
-              controle?.abort();
-              rejeitar(new Error('WA_VERSION_TIMEOUT'));
-            }, prazoMs);
+            timer = temporizador(() => { controle?.abort(); rejeitar(new Error('WA_VERSION_TIMEOUT')); }, restante);
           });
-          const resultado = await Promise.race([
-            Promise.resolve().then(() => lib[nome]({ signal: controle?.signal, timeout: prazoMs })), limite,
-          ]);
-          // O helper pode retornar a versão embutida junto de error/isLatest=false.
-          if (resultado?.error || resultado?.isLatest !== true || !valida(resultado.version)) continue;
-          cache = { version: [...resultado.version], fonte };
-          validade = agora() + 6 * 60 * 60 * 1000;
+          const resultado = await Promise.race([Promise.resolve().then(() => buscar(controle?.signal)), limite]);
+          if (resultado?.error || resultado?.isLatest !== true || !aceita(resultado.version)) continue;
+          cache = {version: [...resultado.version], fonte};
+          validade = agora() + 15 * 60 * 1000;
           return cache;
-        } catch { /* Não impedir conexão por indisponibilidade do endpoint de versões. */ }
+        } catch { /* Falha pública de versão não apaga nem substitui credenciais. */ }
         finally { limpar(timer); }
       }
       validade = agora() + 60000;
-      return cache; // null permite a versão padrão da biblioteca, sem inventar revisões.
+      return utilizavel(); // Sem versão inventada nem repetição de revisão já recusada.
     })();
     try { return await pendente; } finally { pendente = null; }
   };
@@ -79,10 +125,11 @@ function criarResolvedorProtocolo({ agora = Date.now, prazoMs = 8000,
 function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.toDataURL,
   agendar = setTimeout, cancelar = clearTimeout, agora = Date.now, atualizarResumo = async () => {}, registrar = () => {}, flushDiagnostico = async () => {},
   resolverEmpresa = empresaDaSessao,
+  buscarVersaoPublica = typeof fetch === "function" ? fetch : null,
   verificarPermissao = async () => ({permitido:true}),
   carregarMidia = (empresa,ref) => require("./midias/whatsapp").carregar(empresa,ref),
   pausaEnvio = () => new Promise(resolve => setTimeout(resolve, 3000 + Math.random() * 7000)) } = {}) {
-  const resolverProtocolo = criarResolvedorProtocolo({ agora });
+  const resolverProtocolo = criarResolvedorProtocolo({ agora, fetchImpl: buscarVersaoPublica });
   const sessoes = new Map(), listeners = new Map(), desligando = new Map(), avisos = new Map();
   const registrarEvento=(s,evento,dados={})=>{try{registrar(s.id,evento,{pareada:!!(s.pareada||s.auth?.creds.me||s.auth?.creds.registered),...dados});}catch{/* Diagnóstico não interrompe a sessão. */}};
   let parando = false, monitor = null, monitorAtivo = false, restaurando = null;
@@ -227,12 +274,17 @@ function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.
       }
       if (s.handle) await s.handle.flush();
       if (!atual(s)) return;
-      const protocolo = await resolverProtocolo(lib, !!s.revalidarProtocolo);
+      const protocolo = await resolverProtocolo(lib, !!s.revalidarProtocolo, s.versoesRecusadas || []);
+      if (!protocolo && s.versoesRecusadas?.size) {
+        const erro = new Error('Não foi possível obter uma revisão diferente da recusada pelo WhatsApp (405). Vínculo preservado. Tente Conectar novamente; confira a consulta pública de versões no servidor.');
+        erro.code = 'WA_PROTOCOL_UNAVAILABLE'; throw erro;
+      }
       s.revalidarProtocolo = false;
       if (!atual(s)) return;
-      s.versaoWeb = protocolo?.version?.join('.') || 'padrao-biblioteca';
+      const padrao = lib.DEFAULT_CONNECTION_CONFIG?.version;
+      s.versaoWeb = protocolo?.version?.join('.') || (Array.isArray(padrao) && padrao.length === 3 && padrao.every(Number.isSafeInteger) ? padrao.join('.') : 'padrao-biblioteca');
       registrarEvento(s, 'protocolo_selecionado', { versao: s.versaoWeb, fonte: protocolo?.fonte || 'biblioteca' });
-      console.info(`[WhatsApp][empresa:${s.id}] protocolo ${s.versaoWeb}; cliente Web`);
+      console.info(`[WhatsApp][empresa:${s.id}] protocolo ${s.versaoWeb}; fonte=${protocolo?.fonte || 'biblioteca'}; cliente Web`);
       const socket = lib.default({ auth: s.auth, logger, syncFullHistory: false,
         ...(protocolo ? { version: [...protocolo.version] } : {}),
         keepAliveIntervalMs: 25000, connectTimeoutMs: 60000, defaultQueryTimeoutMs: 60000,
@@ -271,9 +323,11 @@ function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.
           registrarEvento(s,'socket_fechado',{codigo:motivo,duracaoMs:s.conectadaEm?agora()-s.conectadaEm:0});
           const r = lib.DisconnectReason;
           if (motivo === 405) {
+            s.versoesRecusadas ??= new Set();
+            s.versoesRecusadas.add(s.versaoWeb);
             // Recusa antes do QR não significa expiração nem autoriza apagar o vínculo.
             if ((s.recusasProtocolo = (s.recusasProtocolo || 0) + 1) >= 2) {
-              await finalizar(s, 'pausar', 'WhatsApp recusou a abertura da conexão (405), mesmo após atualizar o protocolo. Vínculo preservado. Verifique a versão do Baileys e o acesso de rede no Render.');
+              await finalizar(s, 'pausar', 'O WhatsApp recusou a conexão (405) também com a revisão alternativa. Vínculo preservado. Confira a versão instalada do Baileys e o diagnóstico de rede no servidor.');
               return;
             }
             s.revalidarProtocolo = true;
@@ -315,6 +369,7 @@ function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.
           s.qrInesperado=0;
           s.sessaoInvalida=0;
           s.recusasProtocolo=0;
+          s.versoesRecusadas = new Set();
           avisos.delete(s.id);
           s.pareada = true;
           registrarEvento(s,'conectado');
@@ -355,6 +410,7 @@ function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.
     } catch (e) {
       if (!atual(s)) return;
       registrarEvento(s,'abertura_falhou',{codigo:e.code||'ABERTURA_TRANSITORIA'});
+      if (e.code === 'WA_PROTOCOL_UNAVAILABLE') { await finalizar(s,'pausar',e.message); return; }
       if (['WA_AUTH_CONFIG', 'WA_AUTH_UNREADABLE', 'WA_LEASE_LOST'].includes(e.code)) {
         fecharSocket(s);
         encerrar(s, e.message);
