@@ -1,0 +1,598 @@
+/* Perfil do pet: estilos isolados do menu e dos modais existentes. */
+.pet-profile-page {
+  --profile-orange: #ed8b13;
+  --profile-ink: #21313e;
+  --profile-muted: #6b7580;
+  --profile-line: #e3e8ed;
+  max-width: 1580px !important;
+  margin: 0 auto !important;
+  padding: 20px 22px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--profile-ink);
+  font-size: 13px;
+}
+.pet-profile-page * {
+  box-sizing: border-box;
+}
+.pet-profile-page .profile-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.pet-profile-page .profile-toolbar h1 {
+  font-size: 23px;
+  letter-spacing: -0.6px;
+  margin: 0;
+  font-weight: 750;
+}
+.pet-profile-page .profile-toolbar h1 span {
+  font-weight: 600;
+}
+.pet-profile-page .profile-toolbar-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.pet-profile-page a {
+  text-decoration: none;
+}
+.pet-profile-page .profile-primary,
+.pet-profile-page .profile-new summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid var(--profile-line);
+  border-radius: 8px;
+  padding: 10px 15px;
+  font: inherit;
+  cursor: pointer;
+  background: #fff;
+  color: var(--profile-ink);
+  white-space: nowrap;
+}
+.pet-profile-page .profile-primary {
+  color: #fff;
+  background: var(--profile-orange);
+  border-color: var(--profile-orange);
+  font-weight: 650;
+  box-shadow: 0 2px 3px #f391141c;
+}
+.pet-profile-page .profile-new {
+  position: relative;
+}
+.pet-profile-page .profile-new summary {
+  list-style: none;
+}
+.pet-profile-page .profile-new summary::-webkit-details-marker {
+  display: none;
+}
+.pet-profile-page .profile-new[open] > div {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid var(--profile-line);
+  background: #fff;
+  box-shadow: 0 8px 28px #24374622;
+  border-radius: 10px;
+}
+.pet-profile-page .profile-new button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  color: var(--profile-ink);
+}
+.pet-profile-page .profile-new button:hover {
+  background: #fff4e5;
+}
+.pet-profile-page .pet-header {
+  padding: 18px;
+  margin: 0 0 10px;
+  border: 1px solid var(--profile-line);
+  border-radius: 12px;
+  background: #fff;
+  display: grid;
+  grid-template-columns: 116px minmax(210px, 1fr) minmax(240px, 1.1fr) 185px;
+  gap: 20px;
+  align-items: center;
+  box-shadow: 0 1px 2px #21313e05;
+}
+.pet-profile-page .pet-photo {
+  margin: 0;
+  text-align: center;
+  width: 116px;
+}
+.pet-profile-page .pet-photo-wrapper {
+  width: 116px;
+  height: 112px;
+  border-radius: 12px;
+  overflow: visible;
+  background: #f0f3f5;
+}
+.pet-profile-page #petPhotoImg,
+.pet-profile-page .pet-avatar-fallback {
+  width: 116px;
+  height: 112px;
+  border-radius: 12px;
+  object-fit: cover;
+  margin: 0;
+}
+.pet-profile-page .pet-avatar-fallback {
+  font-size: 42px;
+  background: #f0f3f5;
+  color: #a0aab3;
+}
+.pet-profile-page .pet-photo-edit {
+  right: -5px;
+  bottom: -5px;
+  width: 28px;
+  height: 28px;
+  border: 2px solid white;
+}
+.pet-profile-page #petPhotoRemoveBtn {
+  font-size: 10px;
+  padding: 3px 5px;
+  border: 0;
+  background: transparent;
+  color: var(--profile-muted);
+}
+.pet-profile-page .pet-info h2 {
+  font-size: 28px;
+  letter-spacing: -0.5px;
+  margin: 0 0 4px;
+  line-height: 1.15;
+  color: #182b38;
+}
+.pet-profile-page .pet-info p {
+  font-size: 12px;
+  margin: 5px 0;
+  color: #45515d;
+}
+.pet-profile-page .pet-info p strong {
+  font-weight: 500;
+}
+.pet-profile-page .pet-info #petClient {
+  color: var(--profile-ink);
+  font-weight: 650;
+}
+.pet-profile-page .profile-contact {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.pet-profile-page .pet-tags {
+  color: var(--profile-muted);
+  font-size: 11px;
+  margin: 4px 0;
+}
+.pet-profile-page .pet-info .btn {
+  font-size: 11px;
+  padding: 5px 9px;
+  border: 1px solid var(--profile-line);
+  border-radius: 6px;
+  background: #fff !important;
+  color: #53616c !important;
+  box-shadow: none;
+}
+.pet-profile-page #btnInativar {
+  color: #bb4252 !important;
+  border-color: #f1d3d8;
+}
+.pet-profile-page .profile-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pet-profile-page .profile-alert {
+  padding: 10px 12px;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: #fff5e5;
+  color: #87531b;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.pet-profile-page .profile-alert.danger {
+  background: #fff0f2;
+  color: #ad3043;
+}
+.pet-profile-page .profile-alert i {
+  margin-top: 2px;
+}
+.pet-profile-page .profile-identity {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 9px;
+  border-left: 1px solid var(--profile-line);
+  padding-left: 20px;
+  font-size: 11px;
+}
+.pet-profile-page .profile-identity p {
+  margin: 0;
+}
+.pet-profile-page .profile-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 50px;
+  font-size: 11px;
+  background: #e9f7ed;
+  color: #218342;
+  font-weight: 650;
+}
+.pet-profile-page .profile-badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 100%;
+  background: currentColor;
+}
+.pet-profile-page .profile-badge.inactive {
+  background: #f0f2f4;
+  color: #6b7580;
+}
+.pet-profile-page .tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0;
+  margin: 0 0 15px;
+  border-bottom: 1px solid var(--profile-line);
+}
+.pet-profile-page .tabs .tab {
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  padding: 14px 13px;
+  color: #53616c;
+  font-size: 12px;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pet-profile-page .tabs .tab.active {
+  color: var(--profile-orange);
+  border-bottom-color: var(--profile-orange);
+  font-weight: 700;
+}
+.pet-profile-page .tabs .tab i {
+  margin-right: 6px;
+}
+.pet-profile-page .tabs-actions {
+  width: 100%;
+  margin: 4px 0 10px;
+}
+.pet-profile-page .content {
+  padding: 0;
+  background: transparent;
+}
+.pet-profile-page #detalhes.active {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1.05fr);
+  gap: 16px;
+  align-items: start;
+}
+.pet-profile-page .card {
+  margin: 0;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid var(--profile-line);
+  border-radius: 11px;
+  box-shadow: 0 1px 3px #25374706;
+  min-width: 0;
+}
+.pet-profile-page .card h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 12px;
+  padding: 0 0 12px;
+  font-size: 14px;
+  color: #21313e;
+  border-bottom: 1px solid #edf0f3;
+  font-weight: 700;
+}
+.pet-profile-page .card h3 > i {
+  color: var(--profile-orange);
+  font-size: 18px;
+}
+.pet-profile-page .card h3 > a {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--profile-orange);
+}
+.pet-profile-page .info-grid {
+  display: block;
+  gap: 0;
+}
+.pet-profile-page .info-grid p,
+.pet-profile-page .profile-data-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 6px 0;
+  margin: 0;
+  border-bottom: 1px solid #f0f2f5;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.pet-profile-page .info-grid p:last-child,
+.pet-profile-page .profile-data-row:last-child {
+  border-bottom: 0;
+}
+.pet-profile-page .info-grid strong {
+  font-weight: 550;
+  min-width: 95px;
+}
+.pet-profile-page .info-grid span,
+.pet-profile-page .profile-data-row span:last-child {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.pet-profile-page .profile-data-row > span:first-child {
+  color: #606b76;
+  flex-shrink: 0;
+  max-width: 48%;
+}
+.pet-profile-page .profile-clinical .profile-data-row {
+  padding: 9px 0;
+}
+.pet-profile-page .profile-text-action {
+  display: inline-block;
+  color: var(--profile-orange);
+  font-size: 12px;
+  margin-top: 16px;
+}
+.pet-profile-page .profile-muted {
+  color: var(--profile-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 8px 0;
+}
+.pet-profile-page .profile-contract {
+  background: #fffaee;
+  padding: 12px;
+  border-radius: 8px;
+  margin: 0 0 10px;
+}
+.pet-profile-page .profile-contract strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.pet-profile-page .profile-contract small {
+  color: #70685a;
+}
+.pet-profile-page .profile-appointments {
+  grid-column: 1;
+}
+.pet-profile-page .profile-appointment {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #edf0f3;
+  padding: 12px 0;
+  color: var(--profile-ink);
+}
+.pet-profile-page .profile-appointment > i {
+  color: var(--profile-orange);
+  font-size: 19px;
+}
+.pet-profile-page .profile-appointment strong {
+  flex: 1;
+  font-size: 12px;
+}
+.pet-profile-page .profile-appointment time {
+  background: #f6f8fa;
+  padding: 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: right;
+}
+.pet-profile-page .peso-card {
+  grid-column: 2 / 4;
+}
+.pet-profile-page .peso-card h3 {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.pet-profile-page .card-header-row {
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.pet-profile-page .card-tools {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.pet-profile-page .icon-btn {
+  width: auto;
+  min-width: 28px;
+  height: 30px;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: #77848e;
+  background: #fff;
+  border: 1px solid var(--profile-line);
+}
+.pet-profile-page #btnAddPeso {
+  color: var(--profile-orange);
+  border-color: #f4c58d;
+}
+.pet-profile-page .profile-weight-badge {
+  background: #fff4e2;
+  color: #75542c;
+  font-size: 11px;
+  padding: 5px 8px;
+  border-radius: 5px;
+}
+.pet-profile-page .profile-weight-badge:empty {
+  display: none;
+}
+.pet-profile-page .profile-weight-note {
+  font-size: 10px;
+  color: #8a949b;
+  margin: 8px 0;
+}
+.pet-profile-page .peso-chart {
+  margin: 0;
+  min-height: 240px;
+  position: relative;
+}
+.pet-profile-page .peso-line {
+  stroke: var(--profile-orange);
+}
+.pet-profile-page .peso-empty {
+  position: absolute;
+  inset: 40% 0 auto;
+  text-align: center;
+  color: #7c8790;
+  background: #fff;
+  padding: 8px;
+}
+.pet-profile-page .tab-content.cl-root {
+  padding: 16px;
+  border: 1px solid var(--profile-line);
+  border-radius: 12px;
+  background: #fff;
+}
+.pet-profile-page button:focus-visible,
+.pet-profile-page a:focus-visible,
+.pet-profile-page summary:focus-visible {
+  outline: 3px solid #ed8b1366;
+  outline-offset: 3px;
+}
+@media (min-width: 1200px) {
+  .pet-profile-page #detalhes > .card:first-child {
+    grid-row: 1;
+  }
+  .pet-profile-page .profile-clinical,
+  .pet-profile-page .profile-plans {
+    min-height: 325px;
+  }
+}
+@media (max-width: 1250px) {
+  .pet-profile-page .pet-header {
+    grid-template-columns: 100px 1fr 1fr;
+    gap: 16px;
+  }
+  .pet-profile-page .pet-photo,
+  .pet-profile-page .pet-photo-wrapper,
+  .pet-profile-page #petPhotoImg,
+  .pet-profile-page .pet-avatar-fallback {
+    width: 100px;
+  }
+  .pet-profile-page .profile-identity {
+    grid-column: 1/-1;
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    border-left: 0;
+    border-top: 1px solid var(--profile-line);
+    padding: 12px 0 0;
+    gap: 24px;
+  }
+  .pet-profile-page .profile-toolbar h1 {
+    font-size: 20px;
+  }
+}
+@media (max-width: 1000px) {
+  .pet-profile-page #detalhes.active {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pet-profile-page .profile-appointments {
+    grid-column: auto;
+  }
+  .pet-profile-page .peso-card {
+    grid-column: 1/-1;
+  }
+  .pet-profile-page .profile-toolbar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 650px) {
+  .pet-profile-page {
+    padding: 14px 10px !important;
+  }
+  .pet-profile-page .pet-header {
+    grid-template-columns: 86px 1fr;
+    padding: 14px;
+    gap: 14px;
+  }
+  .pet-profile-page .pet-photo,
+  .pet-profile-page .pet-photo-wrapper,
+  .pet-profile-page #petPhotoImg,
+  .pet-profile-page .pet-avatar-fallback {
+    width: 86px;
+    height: 90px;
+  }
+  .pet-profile-page .pet-info h2 {
+    font-size: 23px;
+  }
+  .pet-profile-page .profile-alerts {
+    grid-column: 1/-1;
+  }
+  .pet-profile-page .profile-identity {
+    flex-wrap: wrap;
+    gap: 10px 18px;
+  }
+  .pet-profile-page #detalhes.active {
+    grid-template-columns: 1fr;
+  }
+  .pet-profile-page .peso-card {
+    grid-column: auto;
+  }
+  .pet-profile-page .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .pet-profile-page .tabs-actions {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  .pet-profile-page .profile-toolbar-actions {
+    width: 100%;
+  }
+  .pet-profile-page .profile-primary,
+  .pet-profile-page .profile-new summary {
+    padding: 9px 10px;
+    font-size: 11px;
+  }
+  .pet-profile-page .profile-toolbar h1 {
+    font-size: 20px;
+  }
+}
+
+.pet-profile-page #petName::after {
+  content: attr(data-sex-symbol);
+  color: #388ccf;
+  font-size: 22px;
+  margin-left: 9px;
+  font-weight: 500;
+}

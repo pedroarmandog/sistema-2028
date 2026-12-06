@@ -127,6 +127,7 @@
     document.head.append(css);
     const petPage = /\/pets\/pet-details\.html$/.test(pathname),
       agPage = /\/agendamento-detalhes\.html$/.test(pathname);
+    if (petPage && document.querySelector('[data-pet-profile="26"]')) return;
     if (!petPage && !agPage) return;
     const id = new URLSearchParams(location.search).get("id");
     if (!/^\d+$/.test(id || "")) return;

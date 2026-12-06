@@ -1,11 +1,11 @@
 ﻿<!doctype html>
 <html lang="pt-br">
   <head>
-    <script src="/components/feature-flags.js?v=20261206-clinica23"></script>
+    <script src="/components/feature-flags.js?v=20261206-perfil26"></script>
     <script src="/components/produto-imagens.js?v=20261121-midia1"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PetHub</title>
+    <title>Perfil do pet · PetHub</title>
     <script src="../custom-colors.js"></script>
     <link
       rel="icon"
@@ -24,6 +24,8 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
+    <link rel="stylesheet" href="/clinica/clinica.css?v=20261206-perfil26" />
+    <link rel="stylesheet" href="pet-profile.css?v=20261206-perfil26" />
   </head>
   <body>
     <!-- Sidebar -->
@@ -55,13 +57,15 @@
             <a
               href="../painel/rel-demonstrativo-resultados.html"
               class="submenu-item"
-             data-pethub-feature="relatorioDRE">
+              data-pethub-feature="relatorioDRE"
+            >
               <span>Rel. Demonstrativo de resultados</span>
             </a>
             <a
               href="../painel/rel-recebiveis-produto.html"
               class="submenu-item"
-             data-pethub-feature="relatorioRecebiveisProdutos">
+              data-pethub-feature="relatorioRecebiveisProdutos"
+            >
               <span>Rel. Recebíveis por produto</span>
             </a>
             <a href="../painel/posicao-caixa.html" class="submenu-item">
@@ -188,14 +192,54 @@
               class="nested-submenu submenu"
               style="display: none; padding-left: 12px; margin-top: 6px"
             >
-              <a href="/clinica/index.html?secao=central" class="submenu-item" data-clinica-link="central"><span>Visão geral</span></a>
-              <a href="/clinica/index.html?secao=prontuarios" class="submenu-item" data-clinica-link="prontuarios"><span>Prontuários</span></a>
-              <a href="/clinica/index.html?secao=prevencao" class="submenu-item" data-clinica-link="prevencao"><span>Vacinas e protocolos</span></a>
-              <a href="/clinica/index.html?secao=exames" class="submenu-item" data-clinica-link="exames"><span>Exames</span></a>
-              <a href="/clinica/index.html?secao=retornos" class="submenu-item" data-clinica-link="retornos"><span>Retornos</span></a>
-              <a href="/clinica/index.html?secao=documentos" class="submenu-item" data-clinica-link="documentos"><span>Documentos e receituários</span></a>
-              <a href="/clinica/index.html?secao=cadastros" class="submenu-item" data-clinica-link="cadastros"><span>Cadastros clínicos</span></a>
-              <a href="/clinica/index.html?secao=config" class="submenu-item" data-clinica-link="config"><span>Configurações clínicas</span></a>
+              <a
+                href="/clinica/index.html?secao=central"
+                class="submenu-item"
+                data-clinica-link="central"
+                ><span>Visão geral</span></a
+              >
+              <a
+                href="/clinica/index.html?secao=prontuarios"
+                class="submenu-item"
+                data-clinica-link="prontuarios"
+                ><span>Prontuários</span></a
+              >
+              <a
+                href="/clinica/index.html?secao=prevencao"
+                class="submenu-item"
+                data-clinica-link="prevencao"
+                ><span>Vacinas e protocolos</span></a
+              >
+              <a
+                href="/clinica/index.html?secao=exames"
+                class="submenu-item"
+                data-clinica-link="exames"
+                ><span>Exames</span></a
+              >
+              <a
+                href="/clinica/index.html?secao=retornos"
+                class="submenu-item"
+                data-clinica-link="retornos"
+                ><span>Retornos</span></a
+              >
+              <a
+                href="/clinica/index.html?secao=documentos"
+                class="submenu-item"
+                data-clinica-link="documentos"
+                ><span>Documentos e receituários</span></a
+              >
+              <a
+                href="/clinica/index.html?secao=cadastros"
+                class="submenu-item"
+                data-clinica-link="cadastros"
+                ><span>Cadastros clínicos</span></a
+              >
+              <a
+                href="/clinica/index.html?secao=config"
+                class="submenu-item"
+                data-clinica-link="config"
+                ><span>Configurações clínicas</span></a
+              >
 
               <a href="/item/clinica/medicamentos.html" class="submenu-item"
                 ><span>Medicamentos</span></a
@@ -343,8 +387,11 @@
               <a href="../Caixa/suprimento-sangria.html" class="submenu-item"
                 ><span>Suprimento/Sangria</span></a
               >
-              <a href="#" class="submenu-item"
-                 data-pethub-feature="relatorioDemonstrativoCaixa"><span>Rel. Demonstrativo de caixa</span></a
+              <a
+                href="#"
+                class="submenu-item"
+                data-pethub-feature="relatorioDemonstrativoCaixa"
+                ><span>Rel. Demonstrativo de caixa</span></a
               >
             </div>
 
@@ -455,14 +502,23 @@
               class="nested-submenu submenu"
               style="display: none; padding-left: 12px; margin-top: 6px"
             >
-              <a href="#" class="submenu-item"
-                 data-pethub-feature="entradaPeriodo"><span>Entrada no período</span></a
+              <a
+                href="#"
+                class="submenu-item"
+                data-pethub-feature="entradaPeriodo"
+                ><span>Entrada no período</span></a
               >
-              <a href="#" class="submenu-item"
-                 data-pethub-feature="entradaProduto"><span>Entrada por produto</span></a
+              <a
+                href="#"
+                class="submenu-item"
+                data-pethub-feature="entradaProduto"
+                ><span>Entrada por produto</span></a
               >
-              <a href="#" class="submenu-item"
-                 data-pethub-feature="sugestaoCompra"><span>Sugestão de compra</span></a
+              <a
+                href="#"
+                class="submenu-item"
+                data-pethub-feature="sugestaoCompra"
+                ><span>Sugestão de compra</span></a
               >
             </div>
           </div>
@@ -1281,7 +1337,11 @@
                 <i class="fas fa-shopping-bag"></i>
                 Nova Venda
               </a>
-              <a href="../../financeiro/contas-a-receber/contas-a-pagar/pagamento-fornecedor.html" class="dropdown-item" onclick="novaContaPagar()">
+              <a
+                href="../../financeiro/contas-a-receber/contas-a-pagar/pagamento-fornecedor.html"
+                class="dropdown-item"
+                onclick="novaContaPagar()"
+              >
                 <i class="fas fa-credit-card"></i>
                 Nova Conta a Pagar
               </a>
@@ -1300,9 +1360,33 @@
         </div>
       </header>
 
-      <!-- Perfil do Pet (conteúdo original preservado) -->
+      <!-- Perfil do pet -->
       <div class="dashboard-content">
-        <div class="container">
+        <div class="container pet-profile-page" data-pet-profile="26">
+          <div class="profile-toolbar">
+            <h1>Perfil do pet <span>– Visão geral</span></h1>
+            <div class="profile-toolbar-actions">
+              <a class="profile-primary" href="/agendamentos-novo.html"
+                ><i class="far fa-calendar-alt"></i> Agendar atendimento</a
+              >
+              <details class="profile-new">
+                <summary>
+                  <i class="fas fa-plus"></i> Novo registro
+                  <i class="fas fa-chevron-down"></i>
+                </summary>
+                <div>
+                  <button type="button" id="profileNewVisit">
+                    Atendimento clínico</button
+                  ><button type="button" id="profileNewWeight">
+                    Registrar peso</button
+                  ><button type="button" id="profileNewVaccine">Vacina</button
+                  ><button type="button" id="profileNewDocument">
+                    Documento
+                  </button>
+                </div>
+              </details>
+            </div>
+          </div>
           <!-- Cabeçalho do Pet -->
           <div class="pet-header">
             <div class="pet-photo">
@@ -1361,8 +1445,14 @@
                   >... carregando</span
                 >
               </h2>
-              <p class="pet-id">Código <span id="petId">—</span></p>
-              <p><strong>Cliente:</strong> <a id="petClient" href="#">—</a></p>
+              <p id="profileBreedAge" class="profile-subtitle">
+                Carregando dados do pet…
+              </p>
+              <p>
+                <strong><i class="far fa-user"></i> Tutor:</strong>
+                <a id="petClient" href="#">—</a>
+              </p>
+              <p id="profileContact" class="profile-contact"></p>
               <div class="pet-tags" id="petTags"></div>
               <div style="margin-top: 8px; display: flex; gap: 8px">
                 <a id="btnBack" class="btn btn-secondary" href="#">Voltar</a>
@@ -1372,18 +1462,35 @@
                 </button>
               </div>
             </div>
+            <div class="profile-alerts" id="profileAlerts" aria-live="polite">
+              <p class="profile-muted">
+                Consulte os registros de saúde e prevenção deste pet.
+              </p>
+            </div>
+            <div class="profile-identity">
+              <span id="profileStatus" class="profile-badge">Carregando</span>
+              <p>Código do pet: <strong id="petId">—</strong></p>
+              <p>
+                <i class="far fa-calendar-alt"></i> Cadastro:
+                <span id="profileCreated">—</span>
+              </p>
+            </div>
           </div>
 
           <!-- Abas -->
           <div class="tabs">
-            <button class="tab active" data-tab="detalhes">DETALHES</button>
-            <button class="tab" data-tab="vacinas">VACINAS</button>
-            <button class="tab" data-tab="vermifugos">VERMÍFUGOS</button>
+            <button class="tab active" data-tab="detalhes">Visão geral</button>
+            <button class="tab" data-tab="clinica-prontuario">
+              <i class="far fa-file-alt"></i> Prontuário</button
+            ><button class="tab" data-tab="clinica-exames">
+              <i class="fas fa-flask"></i> Exames</button
+            ><button class="tab" data-tab="vacinas">Vacinas e prevenção</button>
+            <button class="tab" data-tab="vermifugos">Vermífugos</button>
             <button class="tab" data-tab="antiparasitarios">
-              ANTIPARASITÁRIOS
+              Antiparasitários
             </button>
-            <button class="tab" data-tab="documentos">DOCUMENTOS</button>
-            <button class="tab" data-tab="historico">HISTÓRICO</button>
+            <button class="tab" data-tab="documentos">Documentos</button>
+            <button class="tab" data-tab="historico">Histórico</button>
             <!-- ações específicas das abas (ex.: Vacinas) -- colocadas na mesma linha dos menus, no final -->
             <div class="tabs-actions" id="tabsActions" style="display: none">
               <div class="vacinas-actions" style="display: none">
@@ -1421,15 +1528,25 @@
 
           <!-- Conteúdo -->
           <div class="content">
+            <section class="tab-content cl-root" id="clinica-prontuario">
+              <div id="profileTimeline"></div>
+            </section>
+            <section class="tab-content cl-root" id="clinica-exames">
+              <div id="profileExams"></div>
+            </section>
             <!-- Detalhes -->
             <div class="tab-content active" id="detalhes">
               <div class="card">
-                <h3>Detalhes do Pet</h3>
+                <h3>
+                  <i class="far fa-user"></i> Dados cadastrais
+                  <a href="#" id="profileEditLink">Editar</a>
+                </h3>
                 <div class="info-grid">
                   <p>
                     <strong>Espécie:</strong> <span id="petEspecie">—</span>
                   </p>
-                  <p><strong>Gênero:</strong> <span id="petGenero">—</span></p>
+                  <p><strong>Raça:</strong> <span id="petRaca">—</span></p>
+                  <p><strong>Sexo:</strong> <span id="petGenero">—</span></p>
                   <p><strong>Porte:</strong> <span id="petPorte">—</span></p>
                   <p>
                     <strong>Pelagem:</strong> <span id="petPelagem">—</span>
@@ -1455,10 +1572,40 @@
                 </div>
               </div>
 
-              <div class="card">
-                <h3>Contratos do Pet</h3>
-                <p class="empty">Pet não possui contrato ativo!</p>
-              </div>
+              <section class="card profile-clinical">
+                <h3><i class="fas fa-heartbeat"></i> Resumo clínico</h3>
+                <div id="profileClinical" aria-live="polite">
+                  <p class="profile-muted">Carregando resumo clínico…</p>
+                </div>
+                <a
+                  class="profile-text-action"
+                  href="/clinica/index.html?secao=prontuarios"
+                  id="profileOpenRecord"
+                  >Abrir prontuário <i class="fas fa-arrow-right"></i
+                ></a>
+              </section>
+              <section class="card profile-plans">
+                <h3>
+                  <i class="fas fa-layer-group"></i> Planos e contratos
+                  <a
+                    id="profileManagePlans"
+                    href="/atendimento/planos-pacotes.html"
+                    >Gerenciar</a
+                  >
+                </h3>
+                <div id="profileContracts" aria-live="polite">
+                  <p class="profile-muted">Carregando planos…</p>
+                </div>
+              </section>
+              <section class="card profile-appointments">
+                <h3>
+                  <i class="far fa-calendar-alt"></i> Próximos atendimentos
+                  <a href="/agendamentos-novo.html">Ver agenda</a>
+                </h3>
+                <div id="profileAppointments" aria-live="polite">
+                  <p class="profile-muted">Carregando agenda…</p>
+                </div>
+              </section>
 
               <div class="card peso-card">
                 <div
@@ -1469,7 +1616,11 @@
                     align-items: center;
                   "
                 >
-                  <h3>Peso</h3>
+                  <h3><i class="fas fa-chart-line"></i> Evolução do peso</h3>
+                  <span
+                    id="profileCurrentWeight"
+                    class="profile-weight-badge"
+                  ></span>
                   <div class="card-tools">
                     <button id="btnShowChart" class="icon-btn" title="Gráfico">
                       <i class="fas fa-chart-bar"></i>
@@ -1478,10 +1629,13 @@
                       <i class="fas fa-list"></i>
                     </button>
                     <button id="btnAddPeso" class="icon-btn" title="Adicionar">
-                      <i class="fas fa-plus"></i>
+                      <i class="fas fa-plus"></i> <span>Registrar peso</span>
                     </button>
                   </div>
                 </div>
+                <p class="profile-weight-note">
+                  Histórico de peso registrado neste navegador.
+                </p>
                 <div class="peso-chart" aria-label="Gráfico de peso do pet">
                   <svg
                     viewBox="0 0 600 240"
@@ -1700,7 +1854,10 @@
 
     <!-- Chart.js (CDN) -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="pet-details.js?v=20261127-codigos1"></script>
+    <script src="pet-details.js?v=20261206-perfil26"></script>
+    <script src="/clinica/clinica.js?v=20261206-perfil26"></script>
+    <script src="/clinica/editor.js?v=20261206-perfil26"></script>
+    <script src="pet-profile.js?v=20261206-perfil26"></script>
     <!-- Container para toasts/alerts customizados -->
     <div id="toast-container" aria-live="polite" aria-atomic="true"></div>
 
@@ -1940,9 +2097,12 @@
         </div>
       </div>
     </div>
-  <section id="pc-pet-erp" class="pc-root pc-pet-panel"></section>
-<link rel="stylesheet" href="/components/cliente-portal-erp.css"><script defer src="/components/cliente-portal-erp.js" data-pc-erp="1"></script>
-</body>
+    <section id="pc-pet-erp" class="pc-root pc-pet-panel"></section>
+    <link rel="stylesheet" href="/components/cliente-portal-erp.css" />
+    <script
+      defer
+      src="/components/cliente-portal-erp.js"
+      data-pc-erp="1"
+    ></script>
+  </body>
 </html>
-
-

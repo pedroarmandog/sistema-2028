@@ -958,7 +958,7 @@ function renderPet(pet, clienteId) {
               /* ignore */
             }
             // fallback: mostrar apenas o id
-            applyClientText(`ID ${id}`, id);
+            applyClientText(`Cliente`, id);
           })(idCliente);
         } else {
           applyClientText(null, "");
@@ -985,9 +985,11 @@ function renderPet(pet, clienteId) {
   }
 
   // Detalhes
-  setText("petId", pet.id);
-  setText("petEspecie", pet.especie || pet.raca || "—");
-  setText("petRaca", pet.raca || pet.especie || "—");
+  setText("petId", pet.codigoComercial ?? pet.id);
+  const identificadorPet = document.getElementById("petId");
+  if (identificadorPet) identificadorPet.dataset.internalId = String(pet.id);
+  setText("petEspecie", pet.especie || "—");
+  setText("petRaca", pet.raca || "—");
   setText("petGenero", pet.genero || "—");
   setText("petDataNascimento", formatarData(pet.data_nascimento));
   setText("petIdade", calcularIdadePet(pet.data_nascimento));
@@ -1049,6 +1051,7 @@ function renderPet(pet, clienteId) {
   } catch (e) {
     /* ignore */
   }
+  window.dispatchEvent(new CustomEvent("pethub:pet-rendered", { detail: pet }));
 }
 
 function setText(id, value) {
@@ -1227,7 +1230,7 @@ function atualizarBotaoInativar(ativo) {
 // Reativa o pet via PATCH /api/pets/:id/reativar
 async function reativarPet() {
   const petIdEl = document.getElementById("petId");
-  const petId = petIdEl ? (petIdEl.textContent || "").trim() : null;
+  const petId = petIdEl ? (petIdEl.dataset.internalId || new URLSearchParams(window.location.search).get("pet_id") || new URLSearchParams(window.location.search).get("id") || "").trim() : null;
   if (!petId) {
     showToast("ID do pet não encontrado", "error");
     return;
@@ -1286,7 +1289,7 @@ async function confirmarInativacao() {
     if (btn) btn.disabled = true;
     const petIdEl = document.getElementById("petId");
     const petId = petIdEl
-      ? (petIdEl.textContent || petIdEl.innerText || "").trim()
+      ? (petIdEl.dataset.internalId || new URLSearchParams(window.location.search).get("pet_id") || new URLSearchParams(window.location.search).get("id") || "").trim()
       : null;
     if (!petId) {
       showToast("ID do pet não encontrado", "error");
@@ -1803,6 +1806,7 @@ function renderPesoChart(petId) {
   } catch (e) {
     arr = [];
   }
+  window.dispatchEvent(new CustomEvent("pethub:weight-rendered", { detail: Array.isArray(arr) ? arr : [] }));
   const chartWrap = document.querySelector(".peso-chart");
   if (!chartWrap) return;
   const listWrap = document.querySelector(".peso-list");
@@ -1855,16 +1859,20 @@ function renderPesoChart(petId) {
     const suggestedMax = Math.ceil(maxVal + 1);
 
     const cfg = {
-      type: "bar",
+      type: "line",
       data: {
         labels: labels,
         datasets: [
           {
             label: "Peso (Kg)",
             data: dataVals,
-            backgroundColor: dataVals.map(() => "rgba(13,110,253,0.15)"),
-            borderColor: "#0d6efd",
-            borderWidth: 1,
+            backgroundColor: "rgba(245,145,20,0.12)",
+            borderColor: "#f39114",
+            fill: true,
+            tension: 0.25,
+            pointRadius: 4,
+            pointBackgroundColor: "#fff",
+            borderWidth: 2,
             borderRadius: 6,
             barPercentage: 0.6,
             categoryPercentage: 0.6,
