@@ -6,7 +6,7 @@ const fs = require("node:fs"),
   express = require("express"),
   jwt = require("jsonwebtoken"),
   { Sequelize, DataTypes: D } = require("sequelize");
-async function fixture(t, { sessoesReais = false, modulosAusentes = [] } = {}) {
+async function fixture(t, { sessoesReais = false, modulosAusentes = [], somenteModelos = false } = {}) {
   const root = path.resolve(__dirname, "../.."),
     db = new Sequelize({
       dialect: "sqlite",
@@ -240,6 +240,7 @@ async function fixture(t, { sessoesReais = false, modulosAusentes = [] } = {}) {
       ativo: true,
     });
   }
+  if (somenteModelos) return { db, ERP, B, load, secret };
   const app = express();
   app.use(express.json());
   app.use(require("cookie-parser")());

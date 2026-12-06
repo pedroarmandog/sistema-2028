@@ -38,6 +38,14 @@ function criarRotas(tipo) {
       fieldSize: 16000,
     },
   });
+  async function permitirPets(req, res) {
+    let permitido = false;
+    await exigePermissao("pet.novo", "pet.editar")(req, res, (err) => {
+      if (err) throw err;
+      permitido = true;
+    });
+    return permitido;
+  }
   if (["clientes", "pets"].includes(tipo)) {
     const operacoes = () =>
       require("../services/importacao/operacoes").instancia();
@@ -55,6 +63,10 @@ function criarRotas(tipo) {
     router.post(
       "/operacoes",
       tratar(async (req, res) => {
+        if (tipo === "clientes" && typeof req.body.token === "string") {
+          const lote = await banco.Lote.findOne({where:{id:req.body.token, empresa_id:req.user.empresaId, usuario_id:req.user.id, tipo}});
+          if (lote && JSON.parse(lote.dados).some(r => r.conjunto === 1 && r.pet) && !await permitirPets(req,res)) return;
+        }
         const p = operacoes();
         const op = await p.iniciar(
           req.user.empresaId,
@@ -258,6 +270,7 @@ function criarRotas(tipo) {
           mapeamento: mapa,
           precisaMapear: true,
         });
+      if (tipo === "clientes" && arquivo.linhas.some(row => mapa.some((k,i) => k?.startsWith("pet_") && String(row[i] ?? "").trim())) && !await permitirPets(req,res)) return;
       const previa =
         tipo === "pets"
           ? await require("../services/importacao/pets").analisar(

@@ -56,14 +56,15 @@ function criarProcessador({db,Cliente=db.models.Cliente,Empresa=db.models.Empres
   const stale=r.progressoEm?agora()-+new Date(r.progressoEm)>30000:elapsed>30000;
   const percentual=r.total?Math.floor(Number(r.cursor||0)/r.total*100):0;
   const eta=r.cursor>0&&r.cursor<r.total&&r.ms_por_registro&&!stale&&r.estado==='processando'?Math.ceil(r.ms_por_registro*(r.total-r.cursor)/1000):null;
-  return {id:r.id,vinculosPendentes:r.tipo==='pets'?Number(r.vinculos_pendentes||0):undefined,tipo:r.tipo||'clientes',vinculados:r.tipo==='pets'?Number(r.criados||0)+Number(r.atualizados||0):undefined,estado:r.estado,fase:r.fase,total:r.total,processados:r.cursor,percentual,criados:r.criados,atualizados:r.atualizados,ignorados:r.ignorados,rejeitados:r.rejeitados,
+  const resumoPets=require('./clientesPets').resumo(r.relatorio?json(r.relatorio):[]);
+  return {...resumoPets,id:r.id,vinculosPendentes:r.tipo==='pets'?Number(r.vinculos_pendentes||0):undefined,tipo:r.tipo||'clientes',vinculados:r.tipo==='pets'?Number(r.criados||0)+Number(r.atualizados||0):undefined,estado:r.estado,fase:r.fase,total:r.total,processados:r.cursor,percentual,criados:r.criados,atualizados:r.atualizados,ignorados:r.ignorados,rejeitados:r.rejeitados,
    iniciadoEm:r.iniciadoEm,progressoEm:r.progressoEm,decorridoSegundos:Math.floor(elapsed/1000),restanteSegundos:eta,lento:stale&&estadosAtivos.includes(r.estado),
    erro:r.erro,resultado:r.resultado?json(r.resultado):null,retomavel:r.estado==='interrompido'};
  }
  async function iniciar(empresa,usuario,token,escolhas={},tipo='clientes'){
   await preparar();if(!/^[a-f0-9-]{36}$/.test(token||''))throw I.erro('Prévia inválida.');
   if(!['clientes','pets'].includes(tipo))throw I.erro('Tipo inválido.');
-  if(!escolhas||typeof escolhas!=='object'||Array.isArray(escolhas)||Object.values(escolhas).some(v=>tipo==='clientes'?!['criar','atualizar','ignorar'].includes(v):!v||typeof v!=='object'||!['criar','atualizar','ignorar'].includes(v.acao)||v.cliente_id!=null&&(!Number.isSafeInteger(Number(v.cliente_id))||Number(v.cliente_id)<1)||v.distinto!=null&&typeof v.distinto!=='boolean'))throw I.erro('Ações inválidas.');
+  if(!escolhas||typeof escolhas!=='object'||Array.isArray(escolhas)||Object.values(escolhas).some(v=>tipo==='clientes'?!['criar','atualizar','ignorar','vincular'].includes(v):!v||typeof v!=='object'||!['criar','atualizar','ignorar'].includes(v.acao)||v.cliente_id!=null&&(!Number.isSafeInteger(Number(v.cliente_id))||Number(v.cliente_id)<1)||v.distinto!=null&&typeof v.distinto!=='boolean'))throw I.erro('Ações inválidas.');
   const row=await db.transaction(async transaction=>{
    const emp=await Empresa.findByPk(empresa,{transaction,lock:transaction.LOCK.UPDATE});if(!emp)throw I.erro('Empresa indisponível.',403);
    const existente=await Job.findOne({where:{empresa_id:empresa,lote_id:token,tipo},transaction});if(existente)return existente;
@@ -73,12 +74,12 @@ function criarProcessador({db,Cliente=db.models.Cliente,Empresa=db.models.Empres
    if(!lote)throw I.erro('Importação não encontrada.',404);
    if(lote.resultado)throw I.erro('Esta prévia já foi confirmada pelo fluxo anterior. Analise novamente.',409);
    if(+new Date(lote.expira)<agora())throw I.erro('Prévia expirada. Analise novamente.');
-   const rows=json(lote.dados);if(!rows.length||rows.every(r=>r.erro))throw I.erro('Nenhum registro válido para importar.');
+   const rows=json(lote.dados);if(Object.values(escolhas).includes('vincular')&&!rows.every(r=>r.conjunto===1))throw I.erro('Vincular só está disponível na importação conjunta de clientes e pets.');if(!rows.length||rows.every(r=>r.erro))throw I.erro('Nenhum registro válido para importar.');
    return Job.create({id:crypto.randomUUID(),empresa_id:empresa,usuario_id:usuario,lote_id:token,tipo,vinculos_pendentes:tipo==='pets'?rows.filter(r=>!r.erro&&!r.repetida&&(escolhas[String(r.linha)]?.acao||r.acao)!=='ignorar'&&!escolhas[String(r.linha)]?.cliente_id&&r.vinculo?.situacao!=='automatico').length:0,estado:'pendente',fase:'Aguardando processamento',total:rows.length,cursor:0,dados:lote.dados,escolhas:JSON.stringify(escolhas),relatorio:'[]',lease_ate:0},{transaction});
   });return dto(row);
  }
- async function obter(empresa,id,tipo='clientes'){await preparar();const row=await Job.findOne({where:{empresa_id:empresa,id,tipo},attributes:{exclude:['dados','escolhas','relatorio','resultado']}});if(!row)throw I.erro('Operação não encontrada.',404);return dto(row);}
- async function atual(empresa,tipo='clientes'){await preparar();const row=await Job.findOne({where:{empresa_id:empresa,tipo},attributes:{exclude:['dados','escolhas','relatorio','resultado']},order:[['createdAt','DESC'],['id','DESC']]});return row?dto(row):null;}
+ async function obter(empresa,id,tipo='clientes'){await preparar();const row=await Job.findOne({where:{empresa_id:empresa,id,tipo},attributes:{exclude:['dados','escolhas','resultado']}});if(!row)throw I.erro('Operação não encontrada.',404);return dto(row);}
+ async function atual(empresa,tipo='clientes'){await preparar();const row=await Job.findOne({where:{empresa_id:empresa,tipo},attributes:{exclude:['dados','escolhas','resultado']},order:[['createdAt','DESC'],['id','DESC']]});return row?dto(row):null;}
  async function relatorioFinal(empresa,id,tipo='clientes'){await preparar();const row=await Job.findOne({where:{empresa_id:empresa,id,tipo},attributes:['estado','resultado']});if(!row)throw I.erro('Operação não encontrada.',404);if(row.estado!=='concluido')throw I.erro('Relatório disponível após concluir a importação.',409);return json(row.resultado);}
  async function retomar(empresa,id,tipo='clientes'){await preparar();
   const row=await db.transaction(async transaction=>{
@@ -109,6 +110,7 @@ function criarProcessador({db,Cliente=db.models.Cliente,Empresa=db.models.Empres
    await antesCommit({job,cont,transaction});
    return {cursor,total:job.total,linhas:slice.length};
    }
+   if(job.tipo==='clientes'&&slice.some(r=>r.conjunto===1))return checkpoint(await require('./clientesPets').gravarLote({db,job,slice,escolhas,transaction,relatorio}));
    if(job.tipo==='pets')return checkpoint(await require('./pets').gravarLote({db,job,slice,escolhas,transaction,relatorio}));
    const ids=slice.map(r=>Number(r.existente)).filter(Number.isSafeInteger);
    const codigos=slice.map(r=>r.dados?.codigo_legado).filter(Boolean),legados=slice.map(r=>r.dados?.id_legado).filter(Boolean);
@@ -190,7 +192,7 @@ function criarProcessador({db,Cliente=db.models.Cliente,Empresa=db.models.Empres
  }
  async function finalizar(job,transaction,relatorio){
   relatorio.sort((a,b)=>a.linha-b.linha);
-  const resultado={tipo:job.tipo||'clientes',criados:job.criados,atualizados:job.atualizados,ignorados:job.ignorados,rejeitados:job.rejeitados,relatorio,comAvisos:relatorio.filter(r=>r.aviso).length};
+  const resultado={...require('./clientesPets').resumo(relatorio),tipo:job.tipo||'clientes',criados:job.criados,atualizados:job.atualizados,ignorados:job.ignorados,rejeitados:job.rejeitados,relatorio,comAvisos:relatorio.filter(r=>r.aviso).length};
   await Lote.update({resultado:JSON.stringify({...resultado,ignorados:resultado.ignorados+resultado.rejeitados}),dados:'[]'},{where:{id:job.lote_id,empresa_id:job.empresa_id},transaction});
   await job.update({estado:'concluido',fase:'Importação concluída',resultado:JSON.stringify(resultado),dados:'[]',concluidoEm:new Date(agora()),erro:null,dono:null,lease_ate:0},{transaction});
  }

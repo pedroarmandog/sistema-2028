@@ -23,6 +23,9 @@ function valorIdentidade(k, v) {
         .trim()
         .toLowerCase();
 }
+function encontrarMatches(tipo, registros, dados) {
+  return registros.filter(r => fortes[tipo].some(k => dados[k] && r[k] && valorIdentidade(k, dados[k]) === valorIdentidade(k, r[k])));
+}
 async function centrosDaEmpresa(empresa, transaction) {
   await banco.preparar();
   // Centros antigos eram um JSON global. Só os nomes já associados a produtos
@@ -212,6 +215,8 @@ async function analisar(
   centroPadrao,
   usuario,
 ) {
+  if (tipo === "clientes" && mapeamento.some(k => k?.startsWith("pet_")))
+    return require("./clientesPets").analisar(arquivo, mapeamento, empresa, usuario);
   const modelo = modelos[tipo],
     permitidos = campos(tipo);
   const usados = mapeamento.filter((v) => v && v !== "ignorar");
@@ -397,6 +402,7 @@ async function confirmar(tipo, empresa, usuario, token, escolhas) {
         : [];
     const modelo = modelos[tipo],
       rows = JSON.parse(lote.dados);
+    if (rows.some(r => r.conjunto === 1)) falhar("Use a operação em lotes para importar clientes com pets.");
     let criados = 0,
       atualizados = 0,
       ignorados = 0;
@@ -517,4 +523,4 @@ async function confirmar(tipo, empresa, usuario, token, escolhas) {
     return resultado;
   });
 }
-module.exports = { analisar, confirmar, centrosDaEmpresa };
+module.exports = { analisar, confirmar, centrosDaEmpresa, converter, encontrarMatches, valorIdentidade };

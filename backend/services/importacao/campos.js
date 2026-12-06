@@ -5,7 +5,7 @@ const normalizar = (s) =>
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
 const clientes = {
-  nome: ["Nome", "Nome completo", "Nome do cliente", "Cliente", "Razão social"],
+  nome: ["Nome", "Nome completo", "Nome do cliente", "Cliente", "Razão social", "Nome do tutor", "Tutor"],
   cpf: ["CPF"],
   cnpj: ["CNPJ"],
   rg: ["RG"],
@@ -34,6 +34,93 @@ const clientes = {
   pais: ["País"],
   codigo_pais: ["Código país"],
 };
+const camposPetCliente = {
+  "pet_nome": [
+    "Pet · Nome",
+    "pet_nome",
+    "nome_pet"
+  ],
+  "pet_especie": [
+    "Pet · Espécie",
+    "pet_especie"
+  ],
+  "pet_raca": [
+    "Pet · Raça",
+    "pet_raca"
+  ],
+  "pet_genero": [
+    "Pet · Sexo",
+    "pet_sexo",
+    "pet_genero"
+  ],
+  "pet_data_nascimento": [
+    "Pet · Data de nascimento",
+    "pet_data_nascimento"
+  ],
+  "pet_porte": [
+    "Pet · Porte",
+    "pet_porte"
+  ],
+  "pet_pelagem": [
+    "Pet · Pelagem",
+    "pet_pelagem"
+  ],
+  "pet_cor": [
+    "Pet · Cor",
+    "pet_cor"
+  ],
+  "pet_chip": [
+    "Pet · Microchip",
+    "pet_chip",
+    "pet_microchip"
+  ],
+  "pet_pedigree_rg": [
+    "Pet · Pedigree / RG",
+    "pet_pedigree_rg"
+  ],
+  "pet_alimentacao": [
+    "Pet · Alimentação",
+    "pet_alimentacao"
+  ],
+  "pet_tags": [
+    "Pet · Tags",
+    "pet_tags"
+  ],
+  "pet_alergias": [
+    "Pet · Alergias",
+    "pet_alergias"
+  ],
+  "pet_observacao": [
+    "Pet · Observações",
+    "pet_observacoes",
+    "pet_observacao"
+  ],
+  "pet_ativo": [
+    "Pet · Ativo",
+    "pet_ativo"
+  ],
+  "pet_foto_url": [
+    "Pet · Foto (URL)",
+    "pet_foto_url"
+  ],
+  "pet_peso": [
+    "Pet · Peso (kg)",
+    "pet_peso"
+  ],
+  "pet_idade_informada": [
+    "Pet · Idade informada",
+    "pet_idade"
+  ],
+  "pet_codigo_legado": [
+    "Pet · Código legado",
+    "pet_codigo_legado"
+  ],
+  "pet_origem_importacao": [
+    "Pet · Origem do código legado",
+    "pet_origem_importacao"
+  ]
+};
+Object.assign(clientes, camposPetCliente);
 const produtos = {
   nome: [
     "Nome",

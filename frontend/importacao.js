@@ -5,7 +5,7 @@
   const root =
     tipo === "pets" ? "/api/pets/importacao" : tipo === "clientes" ? "/api/clientes/importacao" : "/api/itens/importacao";
   const titulo =
-    tipo === "pets" ? "Importar Pets" : tipo === "clientes" ? "Importar Clientes" : "Importar Produtos";
+    tipo === "pets" ? "Importar Pets" : tipo === "clientes" ? "Importar Clientes e Pets" : "Importar Produtos";
   let modal,
     anterior,
     arquivo,
@@ -162,11 +162,15 @@
       const ignorar = el("option", "Ignorar esta coluna");
       ignorar.value = "ignorar";
       select.append(ignorar);
+      const tutorGroup = el("optgroup"), petGroup = el("optgroup");
+      tutorGroup.label = "Dados do cliente / tutor";
+      petGroup.label = "Dados do pet";
       Object.entries(meta.campos).forEach(([k, nomes]) => {
         const o = el("option", nomes[0]);
         o.value = k;
-        select.append(o);
+        if(tipo === "clientes") (k.startsWith("pet_") ? petGroup : tutorGroup).append(o); else select.append(o);
       });
+      if(tipo === "clientes") select.append(tutorGroup, petGroup);
       select.value = d.mapeamento[i] || "";
       select.onchange = () => {
         invalidar();
@@ -190,7 +194,7 @@
     rows.slice(pagina * 50, pagina * 50 + 50).forEach((row) => {
       const tr = el("tr");
       tr.append(el("td", row.linha));
-      const detalhes = Object.entries(row.dados || {})
+      const detalhes = Object.entries({...(row.dados || {}), ...Object.fromEntries(Object.entries(row.pet || {}).map(([k,v])=>["pet_"+k,v]))})
         .map(([k, v]) => (meta.campos[k]?.[0] || k) + " = " + v)
         .join("\n");
       const td = el(
@@ -211,7 +215,9 @@
       if (row.erro || row.repetida) acao.textContent = "Ignorar";
       else {
         const select = el("select");
-        const opcoes = row.existente
+        const opcoes = row.conjunto && row.existente
+          ? [["vincular", "Vincular pet e preservar cadastros"], ["atualizar", "Atualizar tutor e pet (campos preenchidos)"], ["ignorar", "Ignorar linha"]]
+          : row.existente
           ? [
               ["ignorar", "Ignorar duplicado"],
               ["atualizar", "Atualizar campos preenchidos"],
@@ -334,6 +340,9 @@
           registro: JSON.stringify(r.dados || r.originais),
         }));
       const r = d.resumo;
+      if(tipo==='clientes' && d.conjunto){
+        aviso(`${r.total} linhas · ${r.pets} pets · ${r.erros} com erro. Cada pet será vinculado ao tutor da linha. Cadastros existentes são preservados por padrão; confira a prévia antes de confirmar.`);return;
+      }
       if(tipo==='pets'){
         atualizarResumoPets();return;
       }
@@ -426,7 +435,7 @@
     if(!modal||!operacao)return;
     const box=painelOperacao(),o=operacao;
     box.classList.toggle('executando',o.estado==='processando');box.classList.toggle('concluido',o.estado==='concluido');
-    box.querySelector('h3').textContent=o.estado==='concluido'?'Importação concluída ✓':o.estado==='interrompido'?'Importação interrompida':tipo==='pets'?'Importando seus pets':'Importando seus clientes';
+    box.querySelector('h3').textContent=o.estado==='concluido'?'Importação concluída ✓':o.estado==='interrompido'?'Importação interrompida':tipo==='pets'?'Importando seus pets':o.conjunto?'Importando clientes e pets':'Importando seus clientes';
     box.querySelector('[data-job-fase]').textContent=o.fase;
     const pct=Math.max(0,Math.min(100,o.percentual||0));box.style.setProperty('--job-progresso',pct+'%');
     box.querySelector('[role="progressbar"]').setAttribute('aria-valuenow',String(pct));
@@ -438,6 +447,8 @@
     box.querySelector('[data-job-mensagem]').textContent=o.erro||(o.lento?'Sem um novo checkpoint recente. Os números exibidos são os já confirmados no banco.':o.estado==='concluido'?'Os resultados foram confirmados. Você pode baixar o relatório.':'Você pode fechar esta janela. A importação continua no servidor.');
     box.querySelector('[data-job-retomar]').hidden=!o.retomavel;box.querySelector('[data-job-nova]').hidden=o.estado!=='concluido';
     if(tipo==='pets')box.querySelector('[data-job-quantidade]').textContent+=` · ${o.vinculados||0} pets vinculados · ${o.vinculosPendentes||0} vínculos pendentes de revisão`;
+    for(const [k,label] of [['criados',o.conjunto?'Linhas com criação':'Criados'],['atualizados',o.conjunto?'Linhas atualizadas':'Atualizados']])box.querySelector(`[data-job-contador="${k}"] span`).textContent=label;
+    if(o.conjunto)box.querySelector('[data-job-quantidade]').textContent+=` · ${o.clientesCriados||0} clientes criados · ${o.petsCriados||0} pets criados · ${o.petsAtualizados||0} pets atualizados · ${o.petsMantidos||0} pets preservados`;
     if(o.estado==='concluido'&&conclusaoEmitida!==o.id){conclusaoEmitida=o.id;document.dispatchEvent(new CustomEvent('pethub:importacao-concluida',{detail:{id:o.id,tipo}}));}
     modal.querySelector('[data-confirmar]').hidden=true;
     modal.querySelector('[data-fechar-importacao]').textContent='Fechar acompanhamento';
@@ -463,7 +474,8 @@
   async function baixarRelatorio(){
     try{
       if(operacao){const d=await request(root+'/operacoes/'+operacao.id+'/relatorio');relatorio=d.relatorio||[];}
-      csv([['Linha','Ação','Motivo','Registro'],...relatorio.map(r=>[r.linha,r.acao||'',r.motivo,r.registro||''])],tipo+'-relatorio.csv');
+      const conjunto=tipo==='clientes'&&relatorio.some(r=>r.conjunto);
+      csv([['Linha','Ação','Motivo','Registro',...(conjunto?['Cliente ID','Pet ID']:[])],...relatorio.map(r=>[r.linha,r.acao||'',r.motivo,r.registro||'',...(conjunto?[r.cliente_id||'',r.pet_id||'']:[])])],tipo+'-relatorio.csv');
     }catch(e){if(operacao)painelOperacao().querySelector('[data-job-mensagem]').textContent=e.message;else aviso(e.message,true);}
   }
   async function confirmar() {
@@ -530,7 +542,9 @@
     main.append(
       el(
         "p",
-        tipo !== "produtos"
+        tipo === "clientes"
+          ? "Importe clientes e seus pets na mesma planilha. Use uma linha por pet e repita os dados do tutor. Para reconhecer o mesmo tutor, informe CPF, e-mail ou nome e telefone. Os campos do pet são opcionais; se preencher algum, informe também o nome do pet."
+          : tipo !== "produtos"
           ? "Importe sua planilha com as colunas em qualquer ordem. Nome é obrigatório."
           : "Nome é obrigatório. Campos opcionais ausentes não impedem a importação: venda sem valor fica zero; custo não informado fica vazio. Confira os valores antes de salvar.",
       ),
