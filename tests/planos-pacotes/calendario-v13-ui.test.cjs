@@ -214,3 +214,19 @@ test("consumo real em quatro etapas persiste na lista: 0, 25, 50, 75 e 100%, sem
     assert.equal(await f.s.m.Consumo.count(), i + 1);
   }
 });
+
+
+test("nova contratação exibe aviso de horários coincidentes e confirma sem exigir ajuste", async (t) => {
+  const { f, w, d } = await contratarModal(t);
+  await f.contratar();
+  fill(w, field(w, "Frequência de agendamento", d), "semanal");
+  fill(w, field(w, "Horário", d), "10:00");
+  button(w, "Conferir datas e disponibilidade", d).click();
+  await wait(() => d.querySelector(".pp-schedule").textContent.includes("Você pode confirmar"));
+  assert.match(d.querySelector(".pp-schedule").textContent, /Já existem agendamentos/);
+  button(w, "Confirmar contratação", d).click();
+  await wait(() => !d.open && !button(w, "Confirmar contratação", d).disabled);
+  assert.equal(await f.s.m.Contrato.count({ where: { empresa_id: 1 } }), 2);
+  assert.equal(await f.s.m.Vinculo.count({ where: { empresa_id: 1 } }), 8);
+  assert.equal(await f.s.m.Consumo.count(), 0);
+});

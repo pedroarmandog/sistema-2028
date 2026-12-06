@@ -1,8 +1,9 @@
 {
-  "backend/services/clientePortal/agenda.js": "538c14f2babea4ad52f445c5bb0c51da71d3a5154aea458072fbaad80a39afc4",
-  "backend/services/clientePortal/pedidos.js": "673d28ea1fefb49b819149fcfdad1a8d8918451c85984f19573d8ca9a76a33a2",
-  "frontend/components/cliente-portal-alertas-core.js": "590c1a1e5ee452f8cca1beaebcf58525602c0ee430affeb92813864c3acf0779",
-  "frontend/components/cliente-portal-widget.js": "a0d14032823b43dfe4aa883730c59e3e0927473391e780116fd588157d1aa813",
-  "tests/reagendamento-v18/conflito.test.cjs": "38893cf87f4d83072469b1d6b1c8716b7a59f7258431a900a4e2a64d0ae65635",
-  "tests/reagendamento-v18/popup.test.cjs": "6885c541e0dba9b2bade5a0818a68c04dbfca652de339c93e2aa64fa5348b63b"
+  "backend/planosPacotes/servico.js": "5211dce4f4f5b216c709136266948a7404a7af1acc490c60a346c9f3e1e149f9",
+  "backend/planosPacotes/rotas.js": "ccce3805057a886c65d4aec8b7149c95229b0b53ddd671d4531f34e9782d064f",
+  "frontend/components/planos-pacotes/gestor.js": "da42264391441a57ed5a6e980eacb40abd901ac431349b83089d7aeb0a45e01e",
+  "frontend/atendimento/planos-pacotes.html": "e8f4d196e154109c7612b617c72de29dde81dee670cd88c698d5a204c2e3565e",
+  "tests/planos-pacotes/http.test.cjs": "6257b172ac6291b3069ee27f7407b73cfa137c50e039237e7ccbe7a9395782b7",
+  "tests/planos-pacotes/ciclos-v13.test.cjs": "0adb39cbc65eeca1605961500785e98be977ecf8ec26bd528756326ade2217a7",
+  "tests/planos-pacotes/calendario-v13-ui.test.cjs": "236b7c8ef2517c2232b40091a0cdda6e9ab158a92713bb10e98f186eb6d74fc5"
 }

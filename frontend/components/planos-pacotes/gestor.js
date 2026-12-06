@@ -1007,7 +1007,7 @@
           const atual = revisao;
           const r = await api("previa", { method: "POST", body: b });
           if (atual !== revisao || !d.isConnected) return;
-          preview = r.disponivel !== false;
+          preview = r.podeConfirmar ?? r.disponivel !== false;
           b.previaHash = r.previaHash;
           avisoPrevia.textContent = r.datas.length
             ? r.datas.map((x) => data(x.data) + " às " + x.hora).join(" · ")
@@ -1033,11 +1033,15 @@
             );
             avisoPrevia.append(avisoSlot);
           }
+          if (preview && (r.disponibilidade || []).some((slot) => !slot.disponivel))
+            avisoPrevia.append(
+              E("strong", "Aviso: já existem agendamentos nas datas e horários indicados. Você pode confirmar a contratação mesmo assim.", { class: "pp-warning" }),
+            );
           if (!preview)
             avisoPrevia.append(
               E(
                 "strong",
-                "Ajuste os atendimentos com conflito e confira novamente.",
+                "Revise os dias, horários ou bloqueios informados e confira novamente.",
               ),
             );
         }),

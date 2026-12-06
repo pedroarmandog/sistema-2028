@@ -290,21 +290,23 @@ function criar({
             throw e;
           }
         }
-        await conflito(
-          emp,
-          pet.id,
-          dt.data,
-          dt.hora,
-          it.duracao,
-          prof,
-          cfg,
-          null,
-          t,
-        );
-        disponibilidade.push({ ...dt, disponivel: true });
+        try {
+          await conflito(
+            emp, pet.id, dt.data, dt.hora, it.duracao, prof, cfg, null, t,
+          );
+          disponibilidade.push({ ...dt, disponivel: true, bloqueante: false });
+        } catch (e) {
+          // Na contratação/renovação, coincidências informam a equipe sem bloquear.
+          // Os demais usos de conflito (como editar um atendimento) permanecem iguais.
+          if (e.status !== 409) throw e;
+          disponibilidade.push({
+            ...dt, disponivel: false, bloqueante: false,
+            motivo: "Já existem agendamentos neste intervalo. " + e.message,
+          });
+        }
       } catch (e) {
         if (!opcoes.detalhada || ![400, 409].includes(e.status)) throw e;
-        disponibilidade.push({ ...dt, disponivel: false, motivo: e.message });
+        disponibilidade.push({ ...dt, disponivel: false, bloqueante: true, motivo: e.message });
       }
     }
     const resumo = {
@@ -352,6 +354,7 @@ function criar({
       resumo,
       previaHash,
       disponivel: disponibilidade.every((x) => x.disponivel),
+      podeConfirmar: disponibilidade.every((x) => !x.bloqueante),
     };
   }
   async function conflito(
@@ -494,6 +497,7 @@ function criar({
               referenciaCobranca: pr.resumo.referenciaCobranca,
               proximaRenovacao: pr.resumo.proximaRenovacao,
               recorrencia: b.recorrencia,
+              avisosAgendamento: pr.disponibilidade.filter((x) => !x.disponivel && !x.bloqueante),
 
               cliente: pr.cliente.nome,
               pet: pr.pet.nome,

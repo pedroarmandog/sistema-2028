@@ -147,11 +147,13 @@ test("check-in não consome, check-out baixa uma única vez e estorno exige auto
     404,
   );
 });
-test("cancelamento e reagendamento não consomem; conflito, validade e excesso são rejeitados", async (t) => {
+test("cancelamento e reagendamento não consomem; coincidência avisa, validade e excesso são rejeitados", async (t) => {
   const f = await preparar(t),
     { c, b } = await f.contratar();
   const p = await f.call(1, "previa", "POST", b);
-  assert.equal(p.status, 409);
+  assert.equal(p.status, 200);
+  assert.equal(p.body.podeConfirmar, true);
+  assert.equal(p.body.disponivel, false);
   assert.equal(
     (
       await f.call(1, "previa", "POST", {

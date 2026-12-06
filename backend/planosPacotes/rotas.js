@@ -292,6 +292,7 @@ function criar(s, { authUser, authAdmin }) {
         fim: r.fim,
         disponibilidade: r.disponibilidade,
         disponivel: r.disponivel,
+        podeConfirmar: r.podeConfirmar,
         resumo: r.resumo,
         previaHash: r.previaHash,
       });

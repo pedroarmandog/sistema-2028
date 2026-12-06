@@ -185,7 +185,7 @@ test("prévia e contratação reais: quatro agendamentos, cinco serviços, zero 
   assert.equal(repetido.body.id, r.body.id);
   assert.equal(await f.ERP.Venda.count({ where: { empresa_id: 1 } }), 1);
 });
-test("prévia informa conflito por data; confirmação revalida e ajuste individual resolve apenas sua ocorrência", async (t) => {
+test("prévia avisa coincidência sem impedir contratação; ajuste individual limpa apenas seu aviso", async (t) => {
   const f = await preparar(t),
     { b } = await proposta(f);
   const primeiro = await f.call(1, "contratos", "POST", b);
@@ -195,7 +195,11 @@ test("prévia informa conflito por data; confirmação revalida e ajuste individ
   assert.equal(preview.status, 200);
   assert.equal(preview.body.disponivel, false);
   assert.equal(preview.body.disponibilidade.length, 4);
-  assert.equal((await f.call(1, "contratos", "POST", segunda)).status, 409);
+  assert.equal(preview.body.podeConfirmar, true);
+  assert.ok(preview.body.disponibilidade.every((x) => x.bloqueante === false));
+  const contrato = await f.call(1, "contratos", "POST", segunda);
+  assert.equal(contrato.status, 201);
+  assert.equal(contrato.body.dados.avisosAgendamento.length, 4);
   const ajuste = await f.call(1, "previa", "POST", {
     ...segunda,
     recorrencia: {
@@ -207,7 +211,7 @@ test("prévia informa conflito por data; confirmação revalida e ajuste individ
     ajuste.body.disponibilidade.filter((x) => x.disponivel).length,
     1,
   );
-  assert.equal(await f.s.m.Contrato.count({ where: { empresa_id: 1 } }), 1);
+  assert.equal(await f.s.m.Contrato.count({ where: { empresa_id: 1 } }), 2);
 });
 test("mudança do catálogo invalida prévia; o servidor rejeita plano de outra empresa", async (t) => {
   const f = await preparar(t),
@@ -367,4 +371,23 @@ test("renovação automática cria novo ciclo, agenda e venda únicos e preserva
   assert.deepEqual(depois.dados.itens, original.itens);
   assert.equal(depois.estado, "renovado");
   assert.equal((await f.call(2, rota, "POST", renovar)).status, 404);
+});
+
+test("coincidência surgida após a prévia não bloqueia e repetir a confirmação não duplica contrato ou cobrança", async (t) => {
+  const f = await preparar(t), { b } = await proposta(f);
+  const preview = await f.call(1, "previa", "POST", b);
+  assert.equal(preview.body.podeConfirmar, true);
+  assert.equal((await f.call(1, "contratos", "POST", b)).status, 201);
+  const outro = { ...b, chave: randomUUID(), previaHash: preview.body.previaHash };
+  const resultados = await Promise.all([
+    f.call(1, "contratos", "POST", outro),
+    f.call(1, "contratos", "POST", outro),
+  ]);
+  assert.ok(resultados.every((r) => r.status === 201));
+  assert.equal(resultados[0].body.id, resultados[1].body.id);
+  assert.equal(resultados[0].body.dados.avisosAgendamento.length, 4);
+  assert.equal(await f.s.m.Contrato.count({ where: { empresa_id: 1 } }), 2);
+  assert.equal(await f.s.m.Vinculo.count({ where: { empresa_id: 1 } }), 8);
+  assert.equal(await f.ERP.Venda.count({ where: { empresa_id: 1 } }), 2);
+  assert.equal(await f.s.m.Consumo.count(), 0);
 });
