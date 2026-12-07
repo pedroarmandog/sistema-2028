@@ -1088,6 +1088,10 @@ function startServer() {
 
   const PORT = process.env.PORT || 3000;
   const server = app.listen(PORT, () => {
+    // Primeiro iniciar a recuperação de todas as empresas, sem depender do portal,
+    // de filas ou de qualquer acesso ao Marketing. O monitor é idempotente.
+    const whatsappService = require("./services/whatsappService");
+    whatsappService.iniciarMonitor();
     try { relacionamentoModulo.iniciar(); } catch(e) { console.warn('[Relacionamento] Inicialização pendente:', e.name); }
     try { planosPacotesModulo.iniciar(); } catch(e) { console.warn('[Planos e Pacotes] Inicialização pendente:', e.name); }
     console.log(`🚀 Servidor rodando na porta ${PORT} ✅`);
@@ -1106,9 +1110,6 @@ function startServer() {
       );
     }
 
-    // Restaurar credenciais/chaves cifradas; status antigo não gera um novo QR.
-    const whatsappService = require("./services/whatsappService");
-    whatsappService.iniciarMonitor();
     const importacaoClientes =
       require("./services/importacao/operacoes").instancia();
     importacaoClientes.iniciarMonitor();

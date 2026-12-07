@@ -130,9 +130,9 @@ function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.
   carregarMidia = (empresa,ref) => require("./midias/whatsapp").carregar(empresa,ref),
   pausaEnvio = () => new Promise(resolve => setTimeout(resolve, 3000 + Math.random() * 7000)) } = {}) {
   const resolverProtocolo = criarResolvedorProtocolo({ agora, fetchImpl: buscarVersaoPublica });
-  const sessoes = new Map(), listeners = new Map(), desligando = new Map(), avisos = new Map();
+  const sessoes = new Map(), listeners = new Map(), desligando = new Map(), avisos = new Map(), desconexoesManuais = new Set();
   const registrarEvento=(s,evento,dados={})=>{try{registrar(s.id,evento,{pareada:!!(s.pareada||s.auth?.creds.me||s.auth?.creds.registered),...dados});}catch{/* Diagnóstico não interrompe a sessão. */}};
-  let parando = false, monitor = null, monitorAtivo = false, restaurando = null;
+  let parando = false, monitor = null, monitorAtivo = false, restaurando = null, retomarSalvasNoInicio = true;
   const desconectado = () => ({ status: 'desconectado', numero: null, qrBase64: null });
   const atual = s => !parando && sessoes.get(s.id) === s && !s.finalizando;
   const pareada = s => !!(s.pareada || s.auth?.creds.me || s.auth?.creds.registered);
@@ -246,7 +246,7 @@ function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.
       const lib = await carregar();
       if (!atual(s)) return;
       if (!s.auth && repositorio) {
-        s.aquisicao = repositorio().adquirir(s.id, lib, s.manual);
+        s.aquisicao = repositorio().adquirir(s.id, lib, s.manual, { retomarSalva: s.retomarSalva });
         const handle = await s.aquisicao;
         s.handle = handle;
         if (!atual(s)) return;
@@ -420,17 +420,19 @@ function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.
       reagendar(s);
     } finally { s.abrindo = false; }
   }
-  async function inicializarCliente(id, manual = true) {
+  async function inicializarCliente(id, manual = true, { retomarSalva = false } = {}) {
     if (parando) throw new Error('Servidor reiniciando. Aguarde.');
     const chave = String(id);
     if (!/^(?:disp_)?[1-9]\d*$/.test(chave)) throw new Error('Empresa inválida');
     if (desligando.has(chave)) await desligando.get(chave);
+    if (manual) desconexoesManuais.delete(chave);
+    else if (desconexoesManuais.has(chave)) return { status: 'desconectado' };
     const existente = sessoes.get(chave);
     if (existente) {
       if (existente.finalizando) throw new Error('Aguarde concluir a desconexão.');
       return { status: existente.status === 'conectado' ? 'ja_conectado' : existente.status };
     }
-    const s = { id: chave, status: 'inicializando', qr: null, numero: null, manual,
+    const s = { id: chave, status: 'inicializando', qr: null, numero: null, manual, retomarSalva,
       socket: null, revisao: 0, tentativas: 0, envios: [], gravacao: 0 };
     sessoes.set(chave, s);
     registrarEvento(s,manual?'conexao_solicitada':'restauracao_solicitada');
@@ -441,6 +443,7 @@ function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.
   }
   async function desconectar(id) {
     const chave = String(id);
+    desconexoesManuais.add(chave);
     if (desligando.has(chave)) return desligando.get(chave);
     const s = sessoes.get(chave);
     registrarEvento(s||{id:chave},'desconexao_manual');
@@ -514,10 +517,12 @@ function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.
     if (!repositorio || parando) return Promise.resolve();
     if (restaurando) return restaurando;
     restaurando = (async () => {
-      const ids = await repositorio().candidatas();
+      const retomarSalvas = retomarSalvasNoInicio;
+      const ids = await repositorio().candidatas({ retomarSalvas });
+      retomarSalvasNoInicio = false;
       await Promise.allSettled(ids.map(id => {
-        if (parando || sessoes.has(String(id)) || desligando.has(String(id))) return;
-        return inicializarCliente(id, false);
+        if (parando || sessoes.has(String(id)) || desligando.has(String(id)) || desconexoesManuais.has(String(id))) return;
+        return inicializarCliente(id, false, { retomarSalva: retomarSalvas });
       }));
     })().catch(e => {
       console.warn('[WhatsApp] recuperação indisponível:', e.code === 'WA_AUTH_CONFIG' ? e.message : 'verifique o banco e a chave de autenticação.');
@@ -540,7 +545,7 @@ function criarServico({ repositorio, carregar = importBaileys, gerarQR = QRCode.
       monitor = agendar(executar, 20000); monitor?.unref?.();
       restaurar().catch(() => {});
     };
-    monitor = agendar(executar, 1000); monitor?.unref?.();
+    monitor = agendar(executar, 0); monitor?.unref?.();
   }
   async function suspender() {
     parando = true;

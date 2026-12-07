@@ -33,7 +33,7 @@ async function ambiente(t) {
     const lib = { ...real, default(config) {
       opcoes.aoCriar?.(config);
       const socket = { config, ev: new EventEmitter(), ws: {isClosed:false},
-        user: {id:'5531999990000:2@s.whatsapp.net'}, enviados: [],
+        user: {id:opcoes.numeroDoSocket?.(config)||'5531999990000:2@s.whatsapp.net'}, enviados: [],
         end() { this.encerrado = true; }, async logout() { this.logoutChamado = true; },
         async onWhatsApp(...jids) { return [{exists:true,jid:jids[0]}]; },
         async sendMessage(jid, content) { this.enviados.push(content); return {key:{id:'ack'}}; },
@@ -42,6 +42,7 @@ async function ambiente(t) {
     }};
     const service = criarServico({ carregar: async () => lib, repositorio: () => repo,
       agora: () => hora, pausaEnvio: async () => {},
+      buscarVersaoPublica: async()=>({ok:true,text:async()=>'"client_revision":1057642330'}),
       agendar(fn, ms) { const timer = {fn, ms}; timers.push(timer); return timer; },
       cancelar(timer) { if(timer) timer.cancelado=true; }, ...opcoes });
     const out = {service,sockets,timers}; instancias.push(out); return out;
@@ -451,4 +452,110 @@ test('renovação sem alteração de timestamp não perde posse; outra dona cont
   await h.renovar(); // mesmo instante do acquire: deadline não mudou
   await M.findByPk('8').then(row=>row.update({dono:'OUTRO-PROCESSO'}));
   await assert.rejects(h.renovar(),{code:'WA_LEASE_LOST'});
+});
+
+test('startup reconecta todas as empresas com sessão pareada, inclusive pausa anterior, sem Marketing', async t => {
+  const {instancia,db}=await ambiente(t),a=instancia();
+  for(const id of [1,2]) await a.service.inicializarCliente(id);
+  for(const [i,id] of [1,2].entries()){
+    autenticar(a.sockets[i]);update(a.sockets[i],{connection:'open'});
+    await a.service.restaurar();
+  }
+  await a.service.suspender();
+  await db.models.PetHubWaAuth.update({restaurar:false},{where:{empresa:'1'}});
+  const b=instancia();b.service.iniciarMonitor();b.service.iniciarMonitor();
+  assert.equal(b.timers.length,1);assert.equal(b.timers[0].ms,0);
+  b.timers[0].fn();await ate(()=>b.sockets.length===2);
+  assert.equal(b.service.obterStatus(1).reconectando,true);
+  for(const socket of b.sockets){assert.equal(socket.config.auth.creds.registered,true);update(socket,{connection:'open'});}
+  await ate(()=>b.service.isConectado(1)&&b.service.isConectado(2));
+  assert.equal(b.service.obterStatus(1).qrBase64,null);assert.equal(b.service.obterStatus(2).qrBase64,null);
+  await b.service.restaurar();
+  assert.equal(await db.models.PetHubWaAuth.count({where:{restaurar:true}}),2);
+});
+
+test('startup aguarda posse do processo antigo e retoma sozinho após queda abrupta', async t => {
+  const {instancia,avancar}=await ambiente(t),a=instancia();
+  await a.service.inicializarCliente(1);autenticar(a.sockets[0]);update(a.sockets[0],{connection:'open'});await a.service.restaurar();
+  const b=instancia();b.service.iniciarMonitor();b.timers[0].fn();
+  await b.service.restaurar();assert.equal(b.sockets.length,0);
+  avancar(91000);b.timers.find(timer=>timer.ms===20000).fn();
+  await ate(()=>b.sockets.length===1);assert.equal(b.sockets[0].config.auth.creds.registered,true);
+  update(b.sockets[0],{connection:'open'});await ate(()=>b.service.isConectado(1));
+});
+
+test('falha de banco no primeiro tick não consome recuperação das sessões pausadas', async t => {
+  const {instancia,repo,db}=await ambiente(t),a=instancia();
+  await a.service.inicializarCliente(1);autenticar(a.sockets[0]);update(a.sockets[0],{connection:'open'});await a.service.restaurar();await a.service.suspender();
+  await db.models.PetHubWaAuth.update({restaurar:false},{where:{empresa:'1'}});
+  let chamadas=0;const opts=[];
+  const b=instancia({repositorio:()=>({...repo,async candidatas(op){opts.push(op.retomarSalvas);if(++chamadas===1)throw Object.assign(Error('Banco temporariamente indisponível'),{code:'DB_TESTE'});return repo.candidatas(op);}})});
+  b.service.iniciarMonitor();b.timers[0].fn();await b.service.restaurar();assert.equal(b.sockets.length,0);
+  b.timers[1].fn();await ate(()=>b.sockets.length===1);assert.deepEqual(opts,[true,true]);
+});
+
+test('Desconectar durante descoberta de startup impede conexão tardia; sessão sem pareamento não cria QR', async t => {
+  const {instancia,repo,real}=await ambiente(t),a=instancia();
+  await a.service.inicializarCliente(1);autenticar(a.sockets[0]);update(a.sockets[0],{connection:'open'});await a.service.restaurar();await a.service.suspender();
+  const semVinculo=await repo.adquirir('2',real,true);await semVinculo.salvar();await semVinculo.liberar();
+  let soltar,entrou=false;const gate=new Promise(resolve=>soltar=resolve);
+  const b=instancia({repositorio:()=>({...repo,async candidatas(op){const ids=await repo.candidatas(op);entrou=true;await gate;return ids;}})});
+  b.service.iniciarMonitor();b.timers[0].fn();await ate(()=>entrou);
+  await b.service.desconectar(1);soltar();await b.service.restaurar();
+  assert.equal(b.sockets.length,0);assert.equal(b.service.obterStatus(1).status,'desconectado');assert.equal(b.service.obterStatus(2).qrBase64,null);
+  assert.deepEqual(await repo.candidatas({retomarSalvas:true}),[]);
+});
+
+test('retomada SaaS mantém números, chaves, SSE e envio exclusivos de cada empresa', async t=>{
+  const {instancia}=await ambiente(t),a=instancia();
+  const numeros={1:'5531999990001',2:'5527999990002'};
+  for(const id of [1,2])await a.service.inicializarCliente(id);
+  for(const [index,id] of [1,2].entries()){
+    const socket=a.sockets[index];
+    await socket.config.auth.keys.set({session:{contato:Buffer.from('chave-exclusiva-'+id)}});
+    socket.user.id=numeros[id]+'@s.whatsapp.net';
+    socket.ev.emit('creds.update',{registered:true,me:{id:socket.user.id}});
+    update(socket,{connection:'open'});await a.service.restaurar();
+  }
+  await a.service.suspender();
+  const b=instancia({numeroDoSocket:config=>config.auth.creds.me?.id});
+  const eventos={1:[],2:[]};
+  for(const id of [1,2]){
+    const listener=new EventEmitter();listener.write=linha=>eventos[id].push(JSON.parse(linha.slice(6).trim()));
+    b.service.adicionarListenerSSE(id,listener);
+  }
+  b.service.iniciarMonitor();b.timers[0].fn();await b.service.restaurar();
+  assert.equal(b.sockets.length,2);
+  const porNumero=new Map(b.sockets.map(socket=>[socket.config.auth.creds.me.id.split('@')[0],socket]));
+  for(const id of [1,2]){
+    const socket=porNumero.get(numeros[id]);assert.ok(socket);
+    assert.equal((await socket.config.auth.keys.get('session',['contato'])).contato.toString(),'chave-exclusiva-'+id);
+    update(socket,{connection:'open'});await b.service.restaurar();
+    assert.equal(b.service.obterStatus(id).numero,numeros[id]);
+  }
+  assert.equal((await b.service.enviarMensagem(1,'31988887777','Texto exclusivo da empresa 1')).sucesso,true);
+  assert.equal(porNumero.get(numeros[1]).enviados[0].text,'Texto exclusivo da empresa 1');assert.equal(porNumero.get(numeros[2]).enviados.length,0);
+  assert.equal((await b.service.enviarMensagem(2,'27988887777','Texto exclusivo da empresa 2')).sucesso,true);
+  assert.equal(porNumero.get(numeros[2]).enviados[0].text,'Texto exclusivo da empresa 2');
+  for(const id of [1,2]){
+    assert.ok(eventos[id].some(e=>e.evento==='conectado'&&e.numero===numeros[id]));
+    assert.ok(eventos[id].every(e=>!e.numero||e.numero===numeros[id]));
+  }
+});
+
+test('credenciais cifradas de uma empresa não podem ser utilizadas no registro de outra empresa',async t=>{
+  const {instancia,db,repo,real}=await ambiente(t),a=instancia();
+  for(const id of [1,2])await a.service.inicializarCliente(id);
+  for(const [index,id] of [1,2].entries()){
+    a.sockets[index].ev.emit('creds.update',{registered:true,me:{id:'553199999000'+id+'@s.whatsapp.net'}});
+    update(a.sockets[index],{connection:'open'});await a.service.restaurar();
+  }
+  await a.service.suspender();
+  const M=db.models.PetHubWaAuth,origem=await M.findByPk('1'),destino=await M.findByPk('2');
+  await destino.update({creds:origem.creds});
+  await assert.rejects(repo.adquirir('2',real,false,{retomarSalva:true}),{code:'WA_AUTH_UNREADABLE'});
+  assert.deepEqual(await repo.candidatas({retomarSalvas:true}),['1']);
+  const b=instancia();b.service.iniciarMonitor();b.timers[0].fn();await b.service.restaurar();
+  assert.equal(b.sockets.length,1);assert.equal(b.sockets[0].config.auth.creds.me.id,'5531999990001@s.whatsapp.net');
+  assert.equal(b.service.obterStatus(2).status,'desconectado');
 });

@@ -41,15 +41,18 @@ function criarRepositorio(db, chave = chaveDoServidor(), { agora = Date.now, lea
       throw Object.assign(new Error('Não foi possível recuperar o vínculo. Verifique a chave de criptografia do servidor.'), { code: 'WA_AUTH_UNREADABLE' });
     }
   }
-  async function adquirir(empresa, lib, manual) {
+  async function adquirir(empresa, lib, manual, { retomarSalva = false } = {}) {
     empresa = String(empresa);
     await preparar();
     if (manual) await Sessao.findOrCreate({ where: { empresa }, defaults: { validade: 0 } });
     const dono = crypto.randomUUID();
     const tomada = await db.transaction(async transaction => {
       const row = await Sessao.findByPk(empresa, { transaction, lock: transaction.LOCK.UPDATE });
-      if (!row || (!manual && !row.restaurar) || (row.dono && Number(row.validade) > agora())) return null;
-      const creds = row.creds ? ler(lib, empresa, 'creds', row.creds) : lib.initAuthCreds();
+      if (!row || (row.dono && Number(row.validade) > agora())) return null;
+      if (!manual && !row.restaurar && !retomarSalva) return null;
+      // A recuperação de startup só utiliza um vínculo já pareado; nunca gera QR.
+      const creds = row.creds ? ler(lib, empresa, 'creds', row.creds) : manual ? lib.initAuthCreds() : null;
+      if (!creds || (!manual && !(creds.me || creds.registered))) return null;
       const validade=agora()+leaseMs;
       await row.update({ dono, validade }, { transaction });
       return {creds,validade};
@@ -161,10 +164,23 @@ function criarRepositorio(db, chave = chaveDoServidor(), { agora = Date.now, lea
     return handle;
   }
   return { adquirir,
-    async candidatas() {
+    async candidatas({ retomarSalvas = false } = {}) {
       await preparar();
-      const rows = await Sessao.findAll({ where: { restaurar: true, validade: { [Op.lte]: agora() } }, attributes: ['empresa'] });
-      return rows.map(row => row.empresa);
+      if (!retomarSalvas) {
+        const rows = await Sessao.findAll({ where: { restaurar: true, validade: { [Op.lte]: agora() } }, attributes: ['empresa'] });
+        return rows.map(row => row.empresa);
+      }
+      // No início, conferir também vínculos pareados pausados por falhas anteriores.
+      // Desconexão manual/logout removem o registro; não são reativados por esta busca.
+      const rows = await Sessao.findAll({ where: { creds: { [Op.ne]: null }, [Op.or]: [{ restaurar: false }, { restaurar: true, validade: { [Op.lte]: agora() } }] }, attributes: ['empresa', 'creds'] });
+      const ids = [];
+      for (const row of rows) {
+        try {
+          const creds = ler({ BufferJSON: {} }, String(row.empresa), 'creds', row.creds);
+          if (creds.registered || creds.me) ids.push(row.empresa);
+        } catch { /* Chave inválida/credenciais ilegíveis não autorizam outro QR nem apagam o vínculo. */ }
+      }
+      return ids;
     },
     async removerSemSocket(empresa) {
       await preparar();
