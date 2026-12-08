@@ -1,0 +1,88 @@
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+✔ Reproduz SELECT completo quebrado pelo campo de estoque ausente; fluxo financeiro funciona sem migration (121.7524ms)
+✔ Endpoint HTTP 200 vazio; vencimentos hoje, futuros, pagos, cancelados e isolamento inclusive empresa NULL (175.968911ms)
+[Movimentação estoque] Documento com pagamento não pode ser excluído. Confira o estorno financeiro antes de continuar.
+✔ CRUD financeiro via rotas existentes não exige itens e preserva estoque; edição e persistência após pagamento parcial (60.567814ms)
+✔ Documento de compra finalizado pode receber baixa/edição financeira sem alterar itens, estoque ou marcador (36.296232ms)
+✔ Pagamentos parciais, quitação, excesso, edição abaixo do pago e repetição da requisição (27.518991ms)
+[Movimentação estoque] Documento não encontrado nesta empresa.
+[Movimentação estoque] Documento não encontrado nesta empresa.
+[Movimentação estoque] Documento não encontrado nesta empresa.
+✔ Bloqueia alteração e leitura de conta de outra empresa em todas as operações (29.871198ms)
+✔ Exclusão financeira é lógica e idempotente; nunca destrói o documento ou seus itens (18.102492ms)
+✔ Parcelamento mensal conserva centavos e dia original após fevereiro; não altera outras empresas (18.505913ms)
+✔ Resumo financeiro usa vencimento DATEONLY e saldo parcial, inclui pendente junto com concluído (21.798161ms)
+✔ Pagamentos previstos numa compra não são baixas; histórico pago antigo continua compatível (16.074807ms)
+✔ Brasília antes/depois da meia-noite, datas e valores inválidos (15.368478ms)
+✔ Rateio de vários documentos e formas mantém exatamente o valor uma única vez (0.531404ms)
+✔ Frontend não trata HTTP de erro ou HTML como sucesso (0.282667ms)
+✔ Valores e datas nulos não apagam a dívida; pago não pode aumentar sem estorno; lote não pode mudar de valor (15.499457ms)
+✔ Tela real renderiza saldo parcial, escapa fornecedor e recarrega dados persistidos por HTTP (404.871432ms)
+✔ Pagamento na interface envia rateio correto e não mostra sucesso quando servidor rejeita; retry não duplica baixa (136.523706ms)
+Tue, 08 Dec 2026 15:39:11 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+[painel-financeiro/resumo DEBUG] receber: {"hoje":0,"essaSemana":0,"proximaSemana":0,"esseMes":0,"proximoMes":0,"atrasado":0}
+[painel-financeiro/resumo DEBUG] recHoje count: 0 recMes count: 0
+[painel-financeiro/resumo DEBUG] empresaId: 1 eW: {"empresa_id":1}
+[painel-financeiro/resumo DEBUG] hojeStartStr: 2026-11-26 03:00:00 hojeNextStr: 2026-11-27 03:00:00
+[painel-financeiro/resumo DEBUG] ContaReceber counts: { hoje: 0, semana: 0, proxSem: 0, mes: 0, proxMes: 0, atrasado: 0 }
+✔ Integração HTTP do painel financeiro: resumo, calendário, gráfico, fluxo e pagamentos usam saldos e baixas reais (33.324409ms)
+✔ Duas baixas concorrentes não excedem a dívida; transação com saldo desatualizado é rejeitada (10.955936ms)
+[Contas a pagar/dashboard] {
+  empresaId: 1,
+  codigo: 'CONTAS_PAGAR_SCHEMA',
+  mensagem: 'Estrutura de contas a pagar incompleta: dataEntrada. Execute o diagnóstico do módulo.'
+}
+✔ Schema financeiro realmente incompleto retorna diagnóstico 503 em vez de exibir lista vazia (12.656297ms)
+✔ Card mantém estrutura visual e mostra descrição, vencimento e saldo; ausência gera mensagem informativa (8.699264ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 08 Dec 2026 15:39:10 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 08 Dec 2026 15:39:10 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ XML original completo persiste, seleção identifica entrada, DANFE usa snapshot e consultas não movimentam estoque (1329.928134ms)
+✔ SaaS: IDs adulterados, XML e DANFE de outra empresa, sessão ausente e permissões são bloqueados (364.161795ms)
+✔ XMLs inválidos/XXE/oversize e protocolo/chave divergentes são rejeitados sem criar entrada ou fornecedor (397.962815ms)
+✔ notas manuais e antigas sem XML mostram motivo; vinculação original não altera lançamento, estoque ou financeiro (354.637089ms)
+✔ múltiplas páginas e informação adicional longa não cortam produtos nem repetem contagem (724.013894ms)
+✔ nota sem protocolo é marcada sem autorização; modalidade não suportada mantém download XML (422.22371ms)
+✔ XML legado na própria linha é recuperado sem escrever e não é confundido com tabela global (344.258321ms)
+✔ persistência sobrevive fechamento e nova conexão do servidor de teste com banco em arquivo (13.302029ms)
+✔ código de barras CODE-128C inclui Start C, chave completa, módulo 103 e Stop (146.126706ms)
+✔ falha ao persistir XML reverte entrada e fornecedor na mesma transação (356.964932ms)
+✔ codificação ISO-8859-1 e UTF-16 preserva bytes; arquivo divergente não substitui original (398.721033ms)
+✔ fornecedor já cadastrado com CNPJ formatado é reaproveitado somente dentro da empresa (383.762628ms)
+✔ regressão: rascunho, finalização e exclusão preservam entrada, custo e estorno do estoque (350.763482ms)
+✔ falha real do servidor mantém nota na lista e mostra motivo em vez de sucesso falso (227.120887ms)
+✔ lote parcial remove somente sucesso, preserva falha e avisa sobre estoque legado (69.467982ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 08 Dec 2026 15:39:10 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 08 Dec 2026 15:39:10 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ entrada antiga da imagem sem itens pode ser excluída; saldo e produtos permanecem iguais (966.600857ms)
+✔ legada com itens não presume quantidades/associações nem estorna estoque de qualquer empresa (420.523555ms)
+✔ SaaS: ID de outra empresa e DELETE sem autenticação não excluem notas nem alteram saldos (343.27988ms)
+✔ entrada rastreada continua estornando estoque e mantém registro caso o estorno fique sem saldo (364.362028ms)
+✔ entrada rastreada não permite estornar produto de outra empresa; rascunho exclui sem movimentar estoque (335.778268ms)
+✔ seleção nenhuma/única/múltipla/manual atualiza botões imediatamente e Espelho fica oculto (156.45243ms)
+✔ DANFE abre aba sincronamente, faz requisição autenticada por ID e XML inicia download com nome correto (29.261547ms)
+✔ reabrir por ID ignora sessão antiga, usa linhas únicas e altera somente o item escolhido sem erro de dashboard (266.92222ms)
+✔ finalização bloqueia clique repetido e autosave, não lança estoque no navegador e conserva ID após sucesso (91.408478ms)
+✔ erro ao finalizar mantém o rascunho e permite nova tentativa sem criar outro lançamento (61.458211ms)
+✔ finalizar aguarda rascunho em andamento e usa o mesmo ID sem concorrência (68.410533ms)
+✔ resposta sem confirmação de estoque não dispara criação de produtos pelo navegador (82.057158ms)
+✔ exclusão recusada pelo servidor preserva formulário, itens e ID em edição (69.970853ms)
+✔ exclusão de nota legada confirmada limpa formulário e informa preservação do estoque (93.002879ms)
+(sequelize) Warning: SQLite does not support TEXT with options. Plain `TEXT` will be used instead. 
+>> Check: https://www.sqlite.org/datatype3.html
+Tue, 08 Dec 2026 15:39:10 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/index.js:356:13
+Tue, 08 Dec 2026 15:39:10 GMT router deprecated handlers that are Promise-like are deprecated, use a native Promise instead at ../ui-test-runtime/node_modules/router/lib/route.js:163:13
+✔ registro de produção disponibiliza histórico e permite finalizar XML retomado com produtos novos e já vinculados (1166.017302ms)
+✔ falha de histórico desfaz produtos e estoque; retomada posterior conclui uma única vez (388.867452ms)
+ℹ tests 51
+ℹ suites 0
+ℹ pass 51
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5770.453003

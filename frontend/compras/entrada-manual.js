@@ -2445,7 +2445,11 @@ async function finalizarEntrada() {
 }
 
 async function excluirNota() {
-  if (await confirmar("Tem certeza que deseja excluir esta nota?")) {
+  if (
+    await confirmar(
+      "Tem certeza que deseja excluir esta nota? Nas entradas antigas sem rastreio transacional, o registro será excluído mantendo o estoque atual. Nas entradas rastreadas, o estoque será estornado se houver saldo suficiente. Os produtos cadastrados serão mantidos.",
+    )
+  ) {
     // Excluir do banco de dados via API
     const entradaId =
       window.currentEntradaId ||
@@ -2458,13 +2462,22 @@ async function excluirNota() {
             method: "DELETE",
           },
         );
-        if (!res.ok) {
-          console.warn("Excluir nota falhou:", res.status, res.statusText);
-        } else {
-          console.log("✅ Nota", entradaId, "excluída do banco");
+        const body = await res.json().catch(() => null);
+        if (!res.ok || !body?.success) {
+          showErrorToast(
+            body?.error ||
+              body?.erro ||
+              "O servidor não confirmou a exclusão da nota.",
+          );
+          return;
         }
+        if (body.estoquePreservado)
+          showSimpleToast(
+            "Entrada antiga excluída. O estoque atual foi mantido.",
+          );
       } catch (e) {
-        console.error("Erro ao excluir nota do banco:", e);
+        showErrorToast("Não foi possível excluir a nota. " + e.message);
+        return;
       }
     }
     // Limpar sessionStorage

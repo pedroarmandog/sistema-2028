@@ -279,18 +279,18 @@ function criarRotas(models) {
       base + "/:id",
       handle(async (req, res) => {
         if (financeiroExplicito(req)) return res.json(await financeiro.excluir(req.user.empresaId, req.params.id));
-        await db.transaction(async (transaction) => {
+        const resultado = await db.transaction(async (transaction) => {
           const row = await Model.findOne({
             where: { id: req.params.id, empresa_id: req.user.empresaId },
             transaction,
             lock: transaction.LOCK.UPDATE,
           });
           if (!row) throw erro("Movimentação não encontrada.", 404);
-          if (concluido(row.situacao) && !row.estoqueProcessado)
-            throw erro(
-              "Movimentação anterior à atualização: confira o estoque antes de excluir.",
-              409,
-            );
+          // O saldo das entradas legadas pode ter sido lançado fora deste fluxo.
+          // Sem marcador transacional, excluir apenas o registro; nunca adivinhar estorno.
+          const legada = name === "entrada" && concluido(row.situacao) && !row.estoqueProcessado;
+          if (name !== "entrada" && concluido(row.situacao) && !row.estoqueProcessado)
+            throw erro("Movimentação anterior à atualização: confira o estoque antes de excluir.",409);
           if (row.estoqueProcessado)
             for (const it of row.itens || []) {
               const p = await stock.produto(
@@ -310,8 +310,12 @@ function criarRotas(models) {
               );
             }
           await row.destroy({ transaction });
+          return {success:true, estoqueProcessado:!legada, estoquePreservado:legada,
+            entradaLegada:legada, mensagem:legada
+              ? "Entrada antiga excluída. O estoque atual foi mantido, pois não há rastreio confiável para estornar esta nota."
+              : "Movimentação excluída com sucesso."};
         });
-        res.json({ success: true, estoqueProcessado: true });
+        res.json(resultado);
       }),
     );
   }

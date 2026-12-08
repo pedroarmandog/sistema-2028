@@ -1,0 +1,3750 @@
+diff --git a/backend/app.js b/backend/app.js
+index 9364ca4..f8fe84b 100644
+--- a/backend/app.js
++++ b/backend/app.js
+@@ -352,18 +352,16 @@ app.use("/api/instancias", authUser, instanciaRoutes);
+ // Movimentações manuais: uma transação para documento, saldo e histórico.
+ /* GRANEL_AUTH_ESCOPO_V2 */
+ app.use(["/api/entrada/manual", "/api/saida/manual"], authUser);
+-app.use(
+-  "/api",
+-  require("./routes/movimentacoesEstoqueRoutes").criarRotas(
+-    require("./models"),
+-  ),
+-);
++const movimentosEstoque = require("./routes/movimentacoesEstoqueRoutes").criarRotas(require("./models"));
++app.use("/api", movimentosEstoque);
++// Documentos fiscais usam o XML original e ficam antes das rotas legadas.
++app.use("/api/entrada", authUser, require("./routes/entradaDocumentosRoutes").criar(require("./models"), movimentosEstoque));
+ // Integrar módulo Entrada de Mercadoria (Prisma + TypeScript)
+ // entrada-mercadoria (compiled router)
+ try {
+-  const entradaRouter = require("./entrada-mercadoria/dist/routes/entradaRouter");
++  const entradaRouter = require("./entrada-mercadoria/runtime/routes/entradaRouter");
+   app.use("/api/entrada", authUser, entradaRouter);
+-  console.log("Mounted entrada-mercadoria from dist");
++  console.log("Mounted entrada-mercadoria runtime");
+ } catch (err) {
+   console.error("Módulo de compras indisponível:", err.message);
+   app.use("/api/entrada", authUser, (req, res) =>
+diff --git a/backend/models/index.js b/backend/models/index.js
+index 2118e71..a716967 100644
+--- a/backend/models/index.js
++++ b/backend/models/index.js
+@@ -181,6 +181,7 @@ module.exports = {
+   Produto,
+   Fornecedor,
+   Entrada,
++  HistoricoEstoque: require("./HistoricoEstoque"),
+   Saida,
+   ContaReceber,
+   MovimentoHaver,
+diff --git a/backend/routes/movimentacoesEstoqueRoutes.js b/backend/routes/movimentacoesEstoqueRoutes.js
+index 5e63250..ecfa2bf 100644
+--- a/backend/routes/movimentacoesEstoqueRoutes.js
++++ b/backend/routes/movimentacoesEstoqueRoutes.js
+@@ -20,7 +20,7 @@ function criarRotas(models) {
+       if (!req.user?.empresaId) throw erro("Empresa não identificada.", 403);
+       await fn(req, res);
+     } catch (e) {
+-      console.error("[Movimentação estoque]", e.message);
++      console.error("[Movimentação estoque]", req.documentoFiscal || req.body?.xmlOriginalBase64 ? e.name : e.message);
+       res
+         .status(e.status || 500)
+         .json({
+@@ -59,6 +59,16 @@ function criarRotas(models) {
+         const saved = await financeiro.salvar(emp, req.body, req.params.id);
+         return res.status(req.params.id ? 200 : 201).json(saved);
+       }
++      const fiscal = name === "entrada" && (req.documentoFiscal || req.body?.xmlOriginalBase64)
++        ? require("../services/entradaFiscal").criar(models) : null;
++      let documento = req.documentoFiscal;
++      if (fiscal) {
++        let permitido = false;
++        await require("../middleware/exigePermissao").exigePermissao("compras.entrada")(req,res,()=>{permitido=true;});
++        if (!permitido) return;
++        documento ||= await require("../services/entradaFiscal").analisar(require("../services/entradaFiscal").original(req.body.xmlOriginalBase64));
++        await fiscal.preparar();
++      }
+       const saved = await db.transaction(async (transaction) => {
+         let row = req.params.id
+           ? await Model.findOne({
+@@ -69,6 +79,11 @@ function criarRotas(models) {
+           : null;
+         if (req.params.id && !row)
+           throw erro("Movimentação não encontrada.", 404);
++        if (fiscal && !row) {
++          if (models.Empresa) await models.Empresa.findByPk(emp,{transaction,lock:transaction.LOCK.UPDATE});
++          const existente = await Model.findOne({where:{empresa_id:emp,chaveAcesso:documento.chave},transaction});
++          if (existente) throw erro("Esta chave já possui entrada cadastrada. Atualize a lista para abrir a entrada existente.",409);
++        }
+         if (row && concluido(row.situacao)) {
+           if (!row.estoqueProcessado)
+             throw erro(
+@@ -110,6 +125,15 @@ function criarRotas(models) {
+           );
+         }
+         const data = { ...(row?.toJSON() || {}), ...req.body };
++        if (fiscal) {
++          fiscal.conferir(data,documento);
++          if (row) fiscal.conferir(row,documento,{vincular:true});
++          data.chaveAcesso = documento.chave;
++          data.numero = documento.numero;
++          data.serie = documento.serie;
++          await fiscal.fornecedor(emp,documento,transaction);
++        }
++        delete data.xmlOriginalBase64;
+         delete data.id;
+         delete data.empresa_id;
+         delete data.estoqueProcessado;
+@@ -155,11 +179,14 @@ function criarRotas(models) {
+                 positivo: true,
+               }),
+               fator = Q.numero(it.fator ?? 1, { positivo: true });
+-            const entrada = Q.embalagem(
+-              qtd,
+-              fator,
+-              it.unitario ?? it.custo ?? null,
+-            );
++            // XML permite até dez casas no unitário. O cadastro de custo usa centavos;
++            // o documento fiscal original continua intocado no armazenamento fiscal.
++            let custo = it.unitario ?? it.custo ?? null;
++            if (custo != null && custo !== "") {
++              try { custo = C.centavos(custo) / 100; }
++              catch { throw erro("Custo da embalagem inválido."); }
++            }
++            const entrada = Q.embalagem(qtd, fator, custo);
+             const peso = name === "entrada" ? entrada.quantidade : qtd;
+             if (
+               name === "entrada" &&
+@@ -236,6 +263,7 @@ function criarRotas(models) {
+             { ...data, estoqueProcessado: concluido(data.situacao) },
+             { transaction },
+           );
++        if (fiscal) await fiscal.gravar(emp,row.id,documento,transaction);
+         return {
+           ...row.toJSON(),
+           updatedProducts: updated,
+@@ -244,24 +272,25 @@ function criarRotas(models) {
+       });
+       res.status(req.params.id ? 200 : 201).json(saved);
+     }
++    if (name === "entrada") r.gravarEntrada = gravar;
+     r.post(base, handle(gravar));
+     r.put(base + "/:id", handle(gravar));
+     r.delete(
+       base + "/:id",
+       handle(async (req, res) => {
+         if (financeiroExplicito(req)) return res.json(await financeiro.excluir(req.user.empresaId, req.params.id));
+-        await db.transaction(async (transaction) => {
++        const resultado = await db.transaction(async (transaction) => {
+           const row = await Model.findOne({
+             where: { id: req.params.id, empresa_id: req.user.empresaId },
+             transaction,
+             lock: transaction.LOCK.UPDATE,
+           });
+           if (!row) throw erro("Movimentação não encontrada.", 404);
+-          if (concluido(row.situacao) && !row.estoqueProcessado)
+-            throw erro(
+-              "Movimentação anterior à atualização: confira o estoque antes de excluir.",
+-              409,
+-            );
++          // O saldo das entradas legadas pode ter sido lançado fora deste fluxo.
++          // Sem marcador transacional, excluir apenas o registro; nunca adivinhar estorno.
++          const legada = name === "entrada" && concluido(row.situacao) && !row.estoqueProcessado;
++          if (name !== "entrada" && concluido(row.situacao) && !row.estoqueProcessado)
++            throw erro("Movimentação anterior à atualização: confira o estoque antes de excluir.",409);
+           if (row.estoqueProcessado)
+             for (const it of row.itens || []) {
+               const p = await stock.produto(
+@@ -281,8 +310,12 @@ function criarRotas(models) {
+               );
+             }
+           await row.destroy({ transaction });
++          return {success:true, estoqueProcessado:!legada, estoquePreservado:legada,
++            entradaLegada:legada, mensagem:legada
++              ? "Entrada antiga excluída. O estoque atual foi mantido, pois não há rastreio confiável para estornar esta nota."
++              : "Movimentação excluída com sucesso."};
+         });
+-        res.json({ success: true, estoqueProcessado: true });
++        res.json(resultado);
+       }),
+     );
+   }
+diff --git a/frontend/compras/entrada-manual.html b/frontend/compras/entrada-manual.html
+index e634b28..757367b 100644
+--- a/frontend/compras/entrada-manual.html
++++ b/frontend/compras/entrada-manual.html
+@@ -972,7 +972,7 @@
+     </div>
+   </div>
+   
+-  <script src="entrada-manual.js?v=20261125-granel1"></script>
++  <script src="entrada-manual.js?v=20261208-exclusao32"></script>
+ </body>
+ </html>
+ 
+diff --git a/frontend/compras/entrada-manual.js b/frontend/compras/entrada-manual.js
+index 0f7b4ab..165e155 100644
+--- a/frontend/compras/entrada-manual.js
++++ b/frontend/compras/entrada-manual.js
+@@ -242,7 +242,20 @@ async function salvarRascunhoSilencioso() {
+   }
+ }
+ 
++let entradaFinalizando = false;
++let entradaFinalizada = false;
++let rascunhoEmCurso = null;
+ async function salvarRascunhoInterno(payload, silencioso = false) {
++  if (entradaFinalizando || entradaFinalizada) return false;
++  if (rascunhoEmCurso) return rascunhoEmCurso;
++  rascunhoEmCurso = gravarRascunhoServidor(payload, silencioso);
++  try {
++    return await rascunhoEmCurso;
++  } finally {
++    rascunhoEmCurso = null;
++  }
++}
++async function gravarRascunhoServidor(payload, silencioso = false) {
+   try {
+     // Adicionar flag de rascunho
+     payload.situacao = "pendente";
+@@ -436,19 +449,6 @@ document.addEventListener("DOMContentLoaded", function () {
+     });
+   });
+ 
+-  // Simular carregamento de dados
+-  setTimeout(() => {
+-    loadDashboardData();
+-  }, 2000);
+-
+-  // Carregar estatísticas imediatamente
+-  updateStatistics();
+-
+-  // Atualizar dados a cada 30 segundos
+-  setInterval(() => {
+-    updateStatistics();
+-  }, 30000);
+-
+   // Garantir que submenus abram por clique (painel lateral) mesmo que a função de persistência não exista
+   try {
+     setupSubmenuClickHandlers();
+@@ -592,6 +592,19 @@ function setupSubmenuClickHandlers() {
+ 
+ let itensEntrada = [];
+ let itemCounter = 1;
++let sequenciaLinhaEntrada = Date.now();
++function proximaLinhaEntrada() {
++  return ++sequenciaLinhaEntrada;
++}
++function escaparCampoEntrada(value) {
++  return String(value ?? "").replace(
++    /[&<>"']/g,
++    (c) =>
++      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
++        c
++      ],
++  );
++}
+ // estado temporário para preservar foco/seleção durante re-renders
+ let __editingState = null;
+ 
+@@ -650,28 +663,30 @@ function inicializarEntradaManual() {
+       Boolean(editingRaw) ||
+       (Boolean(importedRaw) && String(importedAutoFlag) === "1");
+ 
++    if (entradaId) window.currentEntradaId = entradaId;
+     if (entradaId || hasImportedData) {
+-      // populate imported entrada (se houver)
+-      try {
+-        setTimeout(() => {
+-          try {
+-            checkAndPopulateImportedEntrada();
+-          } catch (e) {
+-            console.warn("populate imported failed", e);
+-          }
+-        }, 50);
+-      } catch (e) {}
+-      // populate draft/editing entrada (se houver)
+-      try {
+-        setTimeout(() => {
+-          try {
+-            checkAndPopulateDraft();
+-          } catch (e) {
+-            console.warn("populate draft failed", e);
+-          }
+-        }, 60);
+-      } catch (e) {}
+-
++      if (!entradaId) {
++        // populate imported entrada (se houver)
++        try {
++          setTimeout(() => {
++            try {
++              checkAndPopulateImportedEntrada();
++            } catch (e) {
++              console.warn("populate imported failed", e);
++            }
++          }, 50);
++        } catch (e) {}
++        // populate draft/editing entrada (se houver)
++        try {
++          setTimeout(() => {
++            try {
++              checkAndPopulateDraft();
++            } catch (e) {
++              console.warn("populate draft failed", e);
++            }
++          }, 60);
++        } catch (e) {}
++      }
+       // Se um id foi passado, tentar carregar do servidor (caso o usuário tenha aberto ?id=123)
+       if (entradaId) {
+         (async function () {
+@@ -1015,7 +1030,7 @@ function debounce(fn, wait) {
+ 
+ function adicionarItem() {
+   const item = {
+-    id: Date.now(),
++    id: proximaLinhaEntrada(),
+     numero: itemCounter++,
+     codigo: "",
+     descricao: "",
+@@ -1071,9 +1086,9 @@ function renderizarItens() {
+     const tr = document.createElement("tr");
+     tr.innerHTML = `
+             <td>${item.numero}</td>
+-            <td><input type="text" value="${item.codigo || ""}" data-id="${item.id}" data-field="codigo" class="input-readonly" readonly style="width:80px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" /></td>
+-            <td><input type="text" value="${item.descricao || ""}" data-id="${item.id}" data-field="descricao" style="width:150px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" /></td>
+-            <td><input type="date" value="${item.validade || ""}" data-id="${item.id}" data-field="validade" style="width:130px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" /></td>
++            <td><input type="text" value="${escaparCampoEntrada(item.codigo || "")}" data-id="${item.id}" data-field="codigo" class="input-readonly" readonly style="width:80px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" /></td>
++            <td><input type="text" value="${escaparCampoEntrada(item.descricao || "")}" data-id="${item.id}" data-field="descricao" style="width:150px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" /></td>
++            <td><input type="date" value="${escaparCampoEntrada(item.validade || "")}" data-id="${item.id}" data-field="validade" style="width:130px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" /></td>
+             <td><input type="text" inputmode="decimal" value="${item.quantidade || ""}" data-id="${item.id}" data-field="quantidade" style="width:80px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" step="0.001" /></td>
+             <td><input type="text" inputmode="decimal" value="${item.fator || ""}" data-id="${item.id}" data-field="fator" style="width:60px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" step="0.001" /></td>
+             <td><input type="text" inputmode="decimal" value="${item.entEstoque || ""}" data-id="${item.id}" data-field="entEstoque" style="width:80px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" step="0.001" /></td>
+@@ -1287,11 +1302,20 @@ function selectProduto(produto, inputEl, dropdownEl) {
+   // encontrar no array de itensEntrada e atualizar campos básicos
+   const item = itensEntrada.find((i) => i.id === id);
+   if (item) {
+-    item.matchedId = produto.id; item.produtoId=produto.id; item.unidade=produto.unidade || "UN";
+-    item.fator=Number(produto.fatorCompra)||1; item.entEstoque=window.PetHubQuantidades.embalagem(item.quantidade,item.fator).quantidade;
++    item.matchedId = produto.id;
++    item.produtoId = produto.id;
++    item.unidade = produto.unidade || "UN";
++    item.fator = Number(produto.fatorCompra) || 1;
++    item.entEstoque = window.PetHubQuantidades.embalagem(
++      item.quantidade,
++      item.fator,
++    ).quantidade;
+     item.codigo = produto.codigo || "";
+     item.descricao = produto.nome || produto.descricao || "";
+-    item.unitario = produto.custoBase!=null ? Number(produto.custoBase)*item.fator : (item.unitario||0);
++    item.unitario =
++      produto.custoBase != null
++        ? Number(produto.custoBase) * item.fator
++        : item.unitario || 0;
+     item.totalBruto = item.quantidade * item.unitario;
+     item.totalAquisicao = item.totalBruto;
+     renderizarItens();
+@@ -1316,7 +1340,12 @@ function atualizarItem(id, field, value) {
+   // durante a digitação — isso evita que o input seja recriado e o dropdown desapareça.
+   if (["quantidade", "fator", "entEstoque", "unitario"].includes(field)) {
+     item[field] = Number(String(value).replace(",", ".")) || 0;
+-    if(["quantidade","fator"].includes(field)) item.entEstoque=item.quantidade>0&&item.fator>0?window.PetHubQuantidades.embalagem(item.quantidade,item.fator).quantidade:0;
++    if (["quantidade", "fator"].includes(field))
++      item.entEstoque =
++        item.quantidade > 0 && item.fator > 0
++          ? window.PetHubQuantidades.embalagem(item.quantidade, item.fator)
++              .quantidade
++          : 0;
+     // Recalcular totais do item
+     item.totalBruto = item.quantidade * item.unitario;
+     item.totalAquisicao = item.totalBruto; // Simplificado
+@@ -1549,7 +1578,7 @@ function checkAndPopulateDraft() {
+           0;
+         return {
+           ...it,
+-          id: it.id || Date.now() + _num,
++          id: proximaLinhaEntrada(),
+           numero: it.numero || _num,
+           quantidade: quantidade,
+           unitario: unitario,
+@@ -1657,7 +1686,7 @@ function applyDraftData(entrada) {
+           0;
+         return {
+           ...it,
+-          id: it.id || Date.now() + _num,
++          id: proximaLinhaEntrada(),
+           numero: it.numero || _num,
+           quantidade: quantidade,
+           unitario: unitario,
+@@ -1693,6 +1722,8 @@ function applyDraftData(entrada) {
+ 
+ function populateFromImported(obj) {
+   try {
++    if (obj._entradaId || obj.id)
++      window.currentEntradaId = obj._entradaId || obj.id;
+     if (obj.fornecedor) {
+       const fEl = document.getElementById("fornecedor");
+       const fIdEl = document.getElementById("fornecedorId");
+@@ -1729,14 +1760,16 @@ function populateFromImported(obj) {
+         const validadeISO = normalizeDateToISO(validadeRaw);
+ 
+         const item = {
+-          id: Date.now() + idx,
++          ...it,
++          id: proximaLinhaEntrada(),
+           numero: itemCounter++,
+           codigo: it.codigo || it.cProd || "",
+           descricao: it.descricao || it.xProd || "",
+           validade: validadeISO || "",
+           quantidade: quantidade,
+-          fator: 1,
+-          entEstoque: quantidade,
++          fator: Number(it.fator) || 1,
++          entEstoque:
++            Number(it.entEstoque) || quantidade * (Number(it.fator) || 1),
+           unitario: unitario,
+           totalBruto: total,
+           totalAquisicao: total,
+@@ -2212,7 +2245,15 @@ function formatarMoeda(valor) {
+ }
+ 
+ async function finalizarEntrada() {
++  if (entradaFinalizando || entradaFinalizada) return;
++  entradaFinalizando = true;
++  const botoes = [
++    document.getElementById("btnFinalizar"),
++    document.getElementById("btnSalvarRascunho"),
++  ].filter(Boolean);
++  botoes.forEach((b) => (b.disabled = true));
+   try {
++    if (rascunhoEmCurso) await rascunhoEmCurso;
+     // Validações básicas
+     const fornecedor = document.getElementById("fornecedor")?.value.trim();
+     const numero = document.getElementById("numero")?.value.trim();
+@@ -2319,118 +2360,24 @@ async function finalizarEntrada() {
+       }
+       return;
+     }
+-    // Limpar ID da entrada atual
+-    window.currentEntradaId = null;
+-    // remover entradaImported da sessão se existir (já foi persistida no banco)
+-    try {
+-      sessionStorage.removeItem("entradaImported");
+-    } catch (e) {}
+-
+-    // Se o servidor retornou o objeto criado (ou não retornou JSON), tentar criar itens em meus-itens
+-    try {
+-      // fallback: se body for null, construir um objeto a partir do payload e do header Location
+-      let created = body || null;
+-      if (!created) {
+-        try {
+-          const loc =
+-            res.headers && res.headers.get ? res.headers.get("Location") : null;
+-          const inferredId = loc ? loc.split("/").pop() : "tmp-" + Date.now();
+-          created = Object.assign({}, payload, { id: inferredId });
+-          console.warn(
+-            "finalizarEntrada: servidor não retornou JSON, usando payload como fallback (id:",
+-            inferredId,
+-            ")",
+-          );
+-        } catch (e) {
+-          created = Object.assign({}, payload, { id: "tmp-" + Date.now() });
+-        }
+-      }
+-      if (created && created.id && !created.estoqueProcessado) {
+-        // O backend já cria/atualiza produtos e estoque quando situacao = "concluido".
+-        // Aqui fazemos apenas fallback para itens sem matchedId caso o backend não tenha processado.
+-        const updatedIds = new Set(
+-          (created.updatedProducts || []).map((p) => String(p.id)),
+-        );
+-        for (const it of itensEntrada) {
+-          try {
+-            // Se o backend já processou este item (está em updatedProducts), pular
+-            if (it.matchedId && updatedIds.has(String(it.matchedId))) continue;
+-
+-            const fatorVal = parseInt(it.fator || 1, 10) || 1;
+-            const qtdEstoque = parseInt(it.entEstoque || 0, 10) || 0;
+-            const qtdFinal =
+-              qtdEstoque ||
+-              Math.round(parseInt(it.quantidade || 0, 10) * fatorVal);
+-
+-            if (it.matchedId) {
+-              // Produto existente — incrementar estoque (fallback se backend não fez)
+-              if (qtdFinal > 0) {
+-                await fetch(
+-                  "/api/itens/" + encodeURIComponent(it.matchedId) + "/estoque",
+-                  {
+-                    method: "PUT",
+-                    headers: { "Content-Type": "application/json" },
+-                    body: JSON.stringify({
+-                      quantidade: qtdFinal,
+-                      operacao: "adicionar",
+-                      dataAjuste:
+-                        created.dataEntrada || new Date().toISOString(),
+-                    }),
+-                  },
+-                );
+-              }
+-            } else {
+-              // Produto novo — criar no catálogo (fallback se backend não fez)
+-              const nomeItem = (it.descricao || it.nome || "").trim();
+-              if (!nomeItem) continue;
+-              await fetch("/api/itens", {
+-                method: "POST",
+-                headers: { "Content-Type": "application/json" },
+-                body: JSON.stringify({
+-                  codigo: it.codigo || "",
+-                  nome: nomeItem,
+-                  preco: Number(it.unitario || it.preco || 0) || 0,
+-                  custoBase: Number(it.unitario || it.preco || 0) || 0,
+-                  ncm: it.ncm || it.NCM || "",
+-                  validade: it.validade || "",
+-                  estoqueAtual: qtdFinal,
+-                  fatorCompra: String(fatorVal),
+-                }),
+-              });
+-            }
+-          } catch (e) {
+-            console.warn("Erro processando item em meus-itens (fallback)", e);
+-          }
+-        }
+-
+-        // Garantir que a entrada esteja com status 'concluido' no servidor
+-        try {
+-          if ((created.situacao || "").toLowerCase() !== "concluido") {
+-            await fetch(
+-              "/api/entrada/manual/" + encodeURIComponent(created.id),
+-              {
+-                method: "PUT",
+-                headers: { "Content-Type": "application/json" },
+-                body: JSON.stringify({ situacao: "concluido" }),
+-              },
+-            );
+-          }
+-        } catch (e) {
+-          console.warn("Erro atualizando situacao da entrada", e);
+-        }
+-        // sinalizar para a listagem injetar/mostrar esta entrada ao voltar
+-        try {
+-          sessionStorage.setItem(
+-            "injectedSavedEntrada",
+-            JSON.stringify(created),
+-          );
+-        } catch (e) {
+-          console.warn("sessionStorage set failed", e);
+-        }
+-      }
+-    } catch (e) {
+-      console.warn("finalizarEntrada: pós-criação falhou", e);
++    if (
++      !body?.id ||
++      body.estoqueProcessado !== true ||
++      !/final|conclu/i.test(body.situacao || "")
++    ) {
++      throw new Error(
++        "O servidor não confirmou a finalização e a movimentação de estoque. Atualize a entrada antes de tentar novamente.",
++      );
+     }
++    entradaFinalizada = true;
++    window.currentEntradaId = body.id;
++    for (const key of [
++      "entradaImported",
++      "entradaImported_auto",
++      "editingEntrada",
++      "mappingSelections",
++    ])
++      sessionStorage.removeItem(key);
+ 
+     // Garantir que o fornecedor esteja cadastrado no sistema
+     try {
+@@ -2491,11 +2438,18 @@ async function finalizarEntrada() {
+           (err && err.message ? err.message : String(err)),
+       );
+     }
++  } finally {
++    entradaFinalizando = false;
++    botoes.forEach((b) => (b.disabled = entradaFinalizada));
+   }
+ }
+ 
+ async function excluirNota() {
+-  if (await confirmar("Tem certeza que deseja excluir esta nota?")) {
++  if (
++    await confirmar(
++      "Tem certeza que deseja excluir esta nota? Nas entradas antigas sem rastreio transacional, o registro será excluído mantendo o estoque atual. Nas entradas rastreadas, o estoque será estornado se houver saldo suficiente. Os produtos cadastrados serão mantidos.",
++    )
++  ) {
+     // Excluir do banco de dados via API
+     const entradaId =
+       window.currentEntradaId ||
+@@ -2508,13 +2462,22 @@ async function excluirNota() {
+             method: "DELETE",
+           },
+         );
+-        if (!res.ok) {
+-          console.warn("Excluir nota falhou:", res.status, res.statusText);
+-        } else {
+-          console.log("✅ Nota", entradaId, "excluída do banco");
++        const body = await res.json().catch(() => null);
++        if (!res.ok || !body?.success) {
++          showErrorToast(
++            body?.error ||
++              body?.erro ||
++              "O servidor não confirmou a exclusão da nota.",
++          );
++          return;
+         }
++        if (body.estoquePreservado)
++          showSimpleToast(
++            "Entrada antiga excluída. O estoque atual foi mantido.",
++          );
+       } catch (e) {
+-        console.error("Erro ao excluir nota do banco:", e);
++        showErrorToast("Não foi possível excluir a nota. " + e.message);
++        return;
+       }
+     }
+     // Limpar sessionStorage
+diff --git a/frontend/compras/entrada-mercadoria.html b/frontend/compras/entrada-mercadoria.html
+index 7ac0d8a..5d2f0a2 100644
+--- a/frontend/compras/entrada-mercadoria.html
++++ b/frontend/compras/entrada-mercadoria.html
+@@ -1279,6 +1279,7 @@
+           <button
+             class="btn-action-footer btn-espelho disabled-action"
+             id="btnEspelho"
++            hidden
+             disabled
+           >
+             <i class="fas fa-file-alt"></i>
+@@ -1289,7 +1290,9 @@
+     </div>
+ 
+     <!-- Script do menu (copiar para sua página) -->
+-    <script src="./entrada-mercadoria.js"></script>
++    <style>#btnEspelho[hidden]{display:none!important} #entradaDocumentoAviso+button[hidden]{display:none!important}</style>
++    <script src="./entrada-documentos.js?v=20261208-fiscal30"></script>
++    <script src="./entrada-mercadoria.js?v=20261208-exclusao32"></script>
+     <!-- Script global do calendário (copia do dashboard) -->
+     <script src="../novo-atendimento-global.js?v=20261127-codigos1"></script>
+   </body>
+diff --git a/frontend/compras/entrada-mercadoria.js b/frontend/compras/entrada-mercadoria.js
+index 6fb0baf..c79150b 100644
+--- a/frontend/compras/entrada-mercadoria.js
++++ b/frontend/compras/entrada-mercadoria.js
+@@ -789,8 +789,11 @@ async function criarRascunhoNoServidor(parsed) {
+     } catch (e) {
+       /* noop */
+     }
+-    const res = await fetch("/api/entrada/manual", {
+-      method: "POST",
++    const fiscalId = parsed._entradaId;
++    delete payload._entradaId;
++    if (payload.dataEmissao) payload.dataEmissao = String(payload.dataEmissao).slice(0,10);
++    const res = await fetch("/api/entrada/manual" + (fiscalId ? "/"+encodeURIComponent(fiscalId) : ""), {
++      method: fiscalId ? "PUT" : "POST",
+       headers: { "Content-Type": "application/json" },
+       body: JSON.stringify(payload),
+     });
+@@ -943,48 +946,21 @@ function configurarEventListenersEntrada() {
+           fileInput.addEventListener("change", async function () {
+             const f = this.files && this.files[0];
+             if (!f) return;
+-            const text = await f.text();
++            let fiscal;
++            try { fiscal = await window.PetHubEntradaDocumentos.importar(f); }
++            catch(e) { showEntradaToast(e.message,6000);this.value="";return; }
++            const text = fiscal.text;
++            if (fiscal.existente) {
++              showEntradaToast("Esta chave já foi importada. Abrindo a entrada existente.");
++              window.location.href = "./entrada-manual.html?id="+encodeURIComponent(fiscal.saved.id);
++              return;
++            }
+             // tentar parsear o XML no cliente (mais rápido e evita idas desnecessárias ao servidor)
+             try {
+               const parsed = parseNFeXml(text);
+               if (parsed && parsed.items && parsed.items.length > 0) {
+-                // VALIDAÇÃO ANTI-DUPLICAÇÃO: verificar se já existe entrada com mesmo número+chave
+-                try {
+-                  const checkRes = await fetch("/api/entrada/manual");
+-                  if (checkRes.ok) {
+-                    const entradas = await checkRes.json();
+-                    const numero = parsed.nNF || parsed.numero || "";
+-                    const chave = parsed.chNFe || parsed.chaveAcesso || "";
+-
+-                    const duplicada = entradas.find((e) => {
+-                      const numMatch =
+-                        e.numero &&
+-                        numero &&
+-                        String(e.numero).trim() === String(numero).trim();
+-                      const chaveMatch =
+-                        e.chaveAcesso &&
+-                        chave &&
+-                        String(e.chaveAcesso).trim() === String(chave).trim();
+-                      return numMatch || (chave && chaveMatch);
+-                    });
+-
+-                    if (duplicada) {
+-                      showEntradaToast(
+-                        `⚠️ Esta nota fiscal (${numero}) já foi importada! Abrindo entrada existente...`,
+-                        5000,
+-                      );
+-                      setTimeout(() => {
+-                        window.location.href =
+-                          "./entrada-manual.html?id=" +
+-                          encodeURIComponent(duplicada.id);
+-                      }, 1500);
+-                      return;
+-                    }
+-                  }
+-                } catch (err) {
+-                  console.warn("Erro ao verificar duplicação:", err);
+-                }
+-
++                // O backend já preservou os bytes originais e criou um único rascunho.
++                parsed._entradaId = fiscal.saved.id;
+                 // checar correspondências para cada item
+                 try {
+                   const candidates = await findCandidatesForItems(parsed.items);
+@@ -1023,6 +999,11 @@ function configurarEventListenersEntrada() {
+                     } catch (e) {
+                       console.warn("criarRascunhoNoServidor falhou", e);
+                     }
++                    // O rascunho fiscal já existe; nunca criar outra entrada por falha no mapeamento.
++                    if (fiscal?.saved?.id) {
++                      window.location.href = "./entrada-manual.html?id=" + encodeURIComponent(fiscal.saved.id);
++                      return;
++                    }
+                     // fallback para sessionStorage se servidor não responder
+                     try {
+                       sessionStorage.setItem(
+@@ -1046,6 +1027,11 @@ function configurarEventListenersEntrada() {
+               );
+             }
+ 
++            // Mesmo se o parser local falhar, o XML e o rascunho já estão persistidos.
++            if (fiscal?.saved?.id) {
++              window.location.href="./entrada-manual.html?id="+encodeURIComponent(fiscal.saved.id);
++              return;
++            }
+             // fallback: enviar ao servidor para parsing/validação
+             try {
+               const res = await fetch("/api/entrada/import-xml", {
+@@ -2771,7 +2757,8 @@ function configurarEventListenersEntrada() {
+           <h3 style="margin:0 0 10px;font-size:18px;color:#b71c1c;">Excluir entrada(s)?</h3>
+           <p style="margin:0 0 22px;color:#444;font-size:14px;line-height:1.5;">
+             Os dados de <strong>${selecionados.length} entrada(s)</strong> serão <strong>excluídos permanentemente</strong> do sistema e do banco de dados.<br><br>
+-            <span style="color:#666;">Os produtos cadastrados <strong>não serão removidos</strong>.</span>
++            <span style="color:#666;">Os produtos cadastrados <strong>não serão removidos</strong>.<br>
++            Nas entradas antigas sem rastreio transacional, somente o registro será excluído e o estoque atual será mantido. Nas entradas rastreadas, o estoque será estornado se houver saldo suficiente.</span>
+           </p>
+           <div style="display:flex;gap:12px;justify-content:center;">
+             <button id="__btnCancelarExcluir" style="padding:10px 24px;border-radius:6px;border:1px solid #ccc;background:#f5f5f5;cursor:pointer;font-size:14px;">Cancelar</button>
+@@ -2806,8 +2793,10 @@ function configurarEventListenersEntrada() {
+             const res = await fetch("/api/entrada/manual/" + id, {
+               method: "DELETE",
+             });
+-            if (!res.ok) throw new Error("Status " + res.status);
+-            return { id, ok: true };
++            const body = await res.json().catch(() => null);
++            if (!res.ok) throw new Error(body?.error || body?.erro || "Não foi possível excluir a entrada (HTTP " + res.status + ").");
++            if (!body?.success) throw new Error("O servidor não confirmou a exclusão da entrada.");
++            return { id, ok: true, estoquePreservado:body.estoquePreservado === true };
+           } catch (err) {
+             console.error("Erro ao excluir entrada", id, err);
+             return { id, ok: false, err: String(err) };
+@@ -2815,31 +2804,16 @@ function configurarEventListenersEntrada() {
+         }),
+       );
+ 
+-      // SEMPRE remover do cache local — o usuário já confirmou a exclusão
+-      selecionados.forEach((id) => {
+-        entradasData = entradasData.filter((e) => String(e.id) !== String(id));
+-      });
+-
+-      const failed = apiResults.filter((r) => !r.ok);
+-      if (failed.length) {
+-        console.warn("Entradas que falharam no servidor:", failed);
+-        try {
+-          showEntradaToast(
+-            `Removido da lista. ${failed.length} entrada(s) podem não ter sido excluídas do banco — verifique se o servidor está ativo.`,
+-            5200,
+-          );
+-        } catch (e) {
+-          alert(
+-            `Removido da lista. ${failed.length} entrada(s) podem não ter sido excluídas do banco.`,
+-          );
+-        }
+-      } else {
+-        try {
+-          showEntradaToast(
+-            `${selecionados.length} entrada(s) excluída(s) com sucesso.`,
+-          );
+-        } catch (e) {}
+-      }
++      // Remover da lista somente as exclusões confirmadas pelo servidor.
++      const removidos = new Set(apiResults.filter(r=>r.ok).map(r=>String(r.id)));
++      entradasData = entradasData.filter(e=>!removidos.has(String(e.id)));
++      const failed = apiResults.filter(r=>!r.ok);
++      const preservados = apiResults.filter(r=>r.ok && r.estoquePreservado).length;
++      const mensagens = [];
++      if(removidos.size) mensagens.push(`${removidos.size} entrada(s) excluída(s) com sucesso.`);
++      if(preservados) mensagens.push(`O estoque de ${preservados} entrada(s) antiga(s) foi mantido por falta de rastreio transacional.`);
++      if(failed.length) mensagens.push(`${failed.length} entrada(s) não excluída(s) e mantida(s) na lista. `+failed.map(r=>`Entrada ${r.id}: ${r.err}`).join(' '));
++      showEntradaToast(mensagens.join(' '),failed.length || preservados ? 9000 : 4000);
+ 
+       // Reaplicar filtro/pesquisa e renderizar
+       realizarPesquisaEntrada();
+@@ -2848,7 +2822,7 @@ function configurarEventListenersEntrada() {
+     });
+   }
+ 
+-  if (btnDANFE) {
++  if (btnDANFE && !window.PetHubEntradaDocumentos) {
+     btnDANFE.addEventListener("click", () => {
+       const selecionados = obterItensSelecionados();
+       if (selecionados.length === 0) {
+@@ -2878,7 +2852,7 @@ function configurarEventListenersEntrada() {
+     });
+   }
+ 
+-  if (btnDownloadXML) {
++  if (btnDownloadXML && !window.PetHubEntradaDocumentos) {
+     btnDownloadXML.addEventListener("click", () => {
+       const selecionados = obterItensSelecionados();
+       if (selecionados.length === 0) {
+@@ -2944,6 +2918,10 @@ function realizarPesquisaEntrada() {
+   );
+ }
+ 
++function escaparTextoEntrada(value) {
++  return String(value ?? "-").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
++}
++
+ function renderizarTabelaEntradas() {
+   const tbody = document.getElementById("entradasTableBody");
+ 
+@@ -3006,14 +2984,14 @@ function renderizarTabelaEntradas() {
+ 
+     row.innerHTML = `
+             <td>
+-                <input type="checkbox" data-id="${entrada.id}">
++                <input type="checkbox" data-id="${escaparTextoEntrada(entrada.id)}">
+             </td>
+-            <td>${entrada.fornecedor || "-"}</td>
+-            <td>${entrada.numero || "-"}</td>
+-            <td>${entrada.emissao || "-"}</td>
++            <td>${escaparTextoEntrada(entrada.fornecedor || "-")}</td>
++            <td>${escaparTextoEntrada(entrada.numero || "-")}</td>
++            <td>${escaparTextoEntrada(entrada.emissao || "-")}</td>
+             <td>${valorDisplay}</td>
+-            <td>${capitalizeStatus(entrada.situacao)}</td>
+-            <td>${entrada.relProdutos || "-"}</td>
++            <td>${escaparTextoEntrada(capitalizeStatus(entrada.situacao))}</td>
++            <td>${escaparTextoEntrada(entrada.relProdutos || "-")}</td>
+         `;
+ 
+     // Adicionar evento de clique para abrir entrada
+diff --git a/package-lock.json b/package-lock.json
+index 9bf3be6..c2a5ebd 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -39,7 +39,8 @@
+         "stimulsoft-reports-js": "^2025.4.2",
+         "web-push": "^3.6.7",
+         "xlsx": "^0.18.5",
+-        "xml2js": "^0.6.2"
++        "xml2js": "^0.6.2",
++        "sax": "1.4.3"
+       },
+       "devDependencies": {
+         "@types/express": "^5.0.6",
+diff --git a/package.json b/package.json
+index c8334e0..2895a04 100644
+--- a/package.json
++++ b/package.json
+@@ -42,7 +42,8 @@
+     "xlsx": "^0.18.5",
+     "xml2js": "^0.6.2",
+     "openai": "7.64.0",
+-    "ajv": "8.20.0"
++    "ajv": "8.20.0",
++    "sax": "1.4.3"
+   },
+   "devDependencies": {
+     "@types/express": "^5.0.6",
+diff --git a/backend/routes/entradaDocumentosRoutes.js b/backend/routes/entradaDocumentosRoutes.js
+new file mode 100644
+index 0000000..2da44b7
+--- /dev/null
++++ b/backend/routes/entradaDocumentosRoutes.js
+@@ -0,0 +1,111 @@
++"use strict";
++const express = require("express"),
++  X = require("../services/entradaFiscal");
++const { exigePermissao } = require("../middleware/exigePermissao");
++function criar(ERP, movimentos) {
++  const r = express.Router(),
++    s = X.criar(ERP);
++  r.use(exigePermissao("compras.entrada"));
++  const tratar = (fn) => async (req, res) => {
++    try {
++      if (
++        !Number.isSafeInteger(Number(req.user?.empresaId)) ||
++        Number(req.user.empresaId) < 1
++      )
++        throw X.erro("Empresa não identificada.", 403);
++      res.set({
++        "Cache-Control": "private, no-store",
++        "X-Content-Type-Options": "nosniff",
++      });
++      await fn(req, res);
++    } catch (e) {
++      res
++        .status(e.status || 500)
++        .json({
++          error: e.status
++            ? e.message
++            : "Não foi possível recuperar o documento fiscal. Tente novamente.",
++          erro: e.status
++            ? e.message
++            : "Não foi possível recuperar o documento fiscal. Tente novamente.",
++        });
++    }
++  };
++  r.get(
++    "/:id/documento",
++    tratar(async (req, res) =>
++      res.json(await s.status(req.user.empresaId, req.params.id)),
++    ),
++  );
++  r.get(
++    "/:id/xml",
++    tratar(async (req, res) => {
++      const { n } = await s.original(req.user.empresaId, req.params.id);
++      res.set({
++        "Content-Type": "application/xml",
++        "Content-Disposition": `attachment; filename="NFe-${n.chave}.xml"`,
++      });
++      res.send(n.bytes);
++    }),
++  );
++  r.get(
++    "/:id/danfe",
++    tratar(async (req, res) => {
++      const { n } = await s.original(req.user.empresaId, req.params.id);
++      const bytes = await require("../services/entradaFiscal/danfe").gerar(n);
++      res.set({
++        "Content-Type": "application/pdf",
++        "Content-Disposition": `inline; filename="DANFE-${n.chave}.pdf"`,
++      });
++      res.send(bytes);
++    }),
++  );
++  r.put(
++    "/:id/xml",
++    tratar(async (req, res) =>
++      res.json(
++        await s.vincular(
++          req.user.empresaId,
++          req.params.id,
++          X.original(req.body.xmlOriginalBase64),
++        ),
++      ),
++    ),
++  );
++  r.post(
++    "/generate-danfe",
++    tratar(async () => {
++      throw X.erro(
++        "Selecione uma entrada e utilize o XML original vinculado. Não é permitido gerar DANFE com dados fiscais enviados como JSON.",
++        422,
++      );
++    }),
++  );
++  r.post(
++    "/import-xml",
++    tratar(async (req, res) => {
++      const bytes = req.body.xmlOriginalBase64
++        ? X.original(req.body.xmlOriginalBase64)
++        : typeof req.body.content === "string"
++          ? Buffer.from(req.body.content, "utf8")
++          : null;
++      const n = await X.analisar(bytes);
++      await s.preparar();
++      const existente = await ERP.Entrada.findOne({
++        where: { empresa_id: req.user.empresaId, chaveAcesso: n.chave },
++      });
++      if (existente) {
++        await s.vincular(req.user.empresaId, existente.id, bytes);
++        return res.json({ ok: true, existente: true, saved: existente });
++      }
++      req.documentoFiscal = n;
++      req.body = {
++        ...X.rascunho(n),
++        xmlOriginalBase64: bytes.toString("base64"),
++      };
++      await movimentos.gravarEntrada(req, res);
++    }),
++  );
++  return r;
++}
++module.exports = { criar };
+diff --git a/backend/scripts/preparar-documentos-entrada.js b/backend/scripts/preparar-documentos-entrada.js
+new file mode 100644
+index 0000000..21b0c48
+--- /dev/null
++++ b/backend/scripts/preparar-documentos-entrada.js
+@@ -0,0 +1,17 @@
++"use strict";
++// Criação incremental de uma tabela, sem modificar entradas/estoque/financeiro.
++require("dotenv").config({
++  path: require("node:path").resolve(__dirname, "../../.env"),
++});
++const ERP = require("../models");
++require("../services/entradaFiscal")
++  .criar(ERP)
++  .preparar()
++  .then(() => console.log("Tabela de XMLs originais das entradas preparada."))
++  .catch(() => {
++    console.error(
++      "Não foi possível preparar a tabela de documentos fiscais. Confira o banco e as permissões do usuário SQL.",
++    );
++    process.exitCode = 1;
++  })
++  .finally(() => ERP.sequelize.close());
+diff --git a/backend/services/entradaFiscal/code128.json b/backend/services/entradaFiscal/code128.json
+new file mode 100644
+index 0000000..f36050e
+--- /dev/null
++++ b/backend/services/entradaFiscal/code128.json
+@@ -0,0 +1 @@
++["212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213", "221312", "231212", "112232", "122132", "122231", "113222", "123122", "123221", "223211", "221132", "221231", "213212", "223112", "312131", "311222", "321122", "321221", "312212", "322112", "322211", "212123", "212321", "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313", "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121", "313121", "211331", "231131", "213113", "213311", "213131", "311123", "311321", "331121", "312113", "312311", "332111", "314111", "221411", "431111", "111224", "111422", "121124", "121421", "141122", "141221", "112214", "112412", "122114", "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111", "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112", "421211", "212141", "214121", "412121", "111143", "111341", "131141", "114113", "114311", "411113", "411311", "113141", "114131", "311141", "411131", "211412", "211214", "211232", "2331112"]
+diff --git a/backend/services/entradaFiscal/danfe.js b/backend/services/entradaFiscal/danfe.js
+new file mode 100644
+index 0000000..67b6bfb
+--- /dev/null
++++ b/backend/services/entradaFiscal/danfe.js
+@@ -0,0 +1,519 @@
++"use strict";
++const PDFDocument = require("pdfkit"),
++  { lista, texto, erro } = require("./xml");
++const patterns = require("./code128.json");
++const cash = (v) => {
++  const s = texto(v);
++  if (!s) return "";
++  const [a, b = ""] = s.split(".");
++  return a.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (b ? "," + b : "");
++};
++const date = (v) =>
++  texto(v).replace(
++    /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}:\d{2}).*)?$/,
++    (m, a, b, c, d) => `${c}/${b}/${a}${d ? " " + d : ""}`,
++  );
++const docFiscal = (v) => {
++  const s = texto(v);
++  return s.length === 14
++    ? s.replace(/^(..)(...)(...)(....)(..)$/, "$1.$2.$3/$4-$5")
++    : s.length === 11
++      ? s.replace(/^(...)(...)(...)(..)$/, "$1.$2.$3-$4")
++      : s;
++};
++const address = (e) =>
++  [e?.xLgr, e?.nro, e?.xCpl, e?.xBairro, e?.xMun, e?.UF, e?.CEP]
++    .filter(Boolean)
++    .join(" · ");
++function simbolos(chave) {
++  const dados = chave.match(/../g).map(Number);
++  let sum = 105;
++  dados.forEach((n, i) => (sum += n * (i + 1)));
++  return [105, ...dados, sum % 103, 106];
++}
++function barras(doc, chave, x, y, w, h) {
++  const symbols = simbolos(chave),
++    total = symbols.reduce(
++      (n, v) => n + [...patterns[v]].reduce((n, c) => n + Number(c), 0),
++      20,
++    ),
++    u = w / total;
++  let pos = x + 10 * u;
++  for (const v of symbols) {
++    let bar = true;
++    for (const width of patterns[v]) {
++      const bw = Number(width) * u;
++      if (bar) doc.rect(pos, y, bw, h).fill("black");
++      pos += bw;
++      bar = !bar;
++    }
++  }
++}
++function gerar(n) {
++  if (!n.danfe)
++    throw erro(
++      "DANFE disponível somente para NF-e modelo 55, versões 3.10/4.00, emissão normal ou SVC e impressão retrato/paisagem. O XML original pode ser baixado.",
++      422,
++    );
++  return new Promise((resolve, reject) => {
++    const doc = new PDFDocument({
++        size: "A4",
++        layout: texto(n.ide.tpImp) === "2" ? "landscape" : "portrait",
++        margin: 18,
++        bufferPages: true,
++        info: {
++          Title: `DANFE NF-e ${n.numero}`,
++          Author: texto(n.emitente.xNome),
++        },
++      }),
++      chunks = [];
++    doc.on("data", (b) => chunks.push(b));
++    doc.on("end", () => resolve(Buffer.concat(chunks)));
++    doc.on("error", reject);
++    try {
++      const M = 18,
++        W = doc.page.width - M * 2,
++        BOTTOM = doc.page.height - 38;
++      let y = M;
++      function t(v, x, yy, w, size = 8, bold = false, align = "left", height) {
++        doc
++          .font(bold ? "Helvetica-Bold" : "Helvetica")
++          .fontSize(size)
++          .fillColor("black")
++          .text(String(v ?? ""), x, yy, {
++            width: w,
++            align,
++            lineGap: 0,
++            ...(height ? { height, ellipsis: true } : {}),
++          });
++      }
++      function cell(label, value, x, yy, w, h = 29, size = 8) {
++        doc.lineWidth(0.45).rect(x, yy, w, h).stroke();
++        t(label, x + 3, yy + 3, w - 6, 5.5, false, "left", 11);
++        t(value, x + 3, yy + 14, w - 6, size, false, "left", h - 16);
++      }
++      function grid(values, h = 29) {
++        const w = W / values.length;
++        h = Math.max(
++          h,
++          ...values.map(
++            ([l, v]) =>
++              doc
++                .font("Helvetica")
++                .fontSize(8)
++                .heightOfString(String(v ?? ""), { width: w - 6 }) + 24,
++          ),
++        );
++        values.forEach(([l, v], i) => cell(l, v, M + w * i, y, w, h));
++        y += h;
++      }
++      function title(v) {
++        t(v, M, y + 3, W, 7, true);
++        y += 14;
++      }
++      function aviso() {
++        const message = n.homologacao
++          ? "EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO — SEM VALOR FISCAL"
++          : !n.autorizado
++            ? "SEM PROTOCOLO VÁLIDO DE AUTORIZAÇÃO — SEM VALOR FISCAL"
++            : "";
++        if (message) {
++          t(message, M, y, W, 11, true, "center");
++          y += 24;
++        }
++      }
++      function topo(completo) {
++        aviso();
++        if (completo) {
++          cell(
++            `RECEBEMOS DE ${texto(n.emitente.xNome)} OS PRODUTOS CONSTANTES DA NOTA FISCAL INDICADA AO LADO`,
++            "DATA DE RECEBIMENTO                         IDENTIFICAÇÃO E ASSINATURA DO RECEBEDOR",
++            M,
++            y,
++            W - 100,
++            32,
++            7,
++          );
++          cell(
++            "NF-e",
++            `Nº ${n.numero}   SÉRIE ${n.serie}`,
++            M + W - 100,
++            y,
++            100,
++            32,
++            9,
++          );
++          y += 37;
++        }
++        const h = 97,
++          emitW = W * 0.45,
++          danfeW = 78,
++          keyW = W - emitW - danfeW;
++        doc.rect(M, y, emitW, h).stroke();
++        t(n.emitente.xNome, M + 5, y + 8, emitW - 10, 11, true, "center", 30);
++        t(
++          address(n.emitente.enderEmit),
++          M + 6,
++          y + 42,
++          emitW - 12,
++          7,
++          false,
++          "center",
++          27,
++        );
++        t(
++          `CNPJ ${docFiscal(n.emitente.CNPJ)}   IE ${texto(n.emitente.IE)}\nFone ${texto(n.emitente.enderEmit?.fone)}`,
++          M + 5,
++          y + 72,
++          emitW - 10,
++          7,
++          false,
++          "center",
++          22,
++        );
++        const x = M + emitW;
++        doc.rect(x, y, danfeW, h).stroke();
++        t("DANFE", x + 3, y + 6, danfeW - 6, 12, true, "center");
++        t(
++          "Documento Auxiliar da Nota Fiscal Eletrônica",
++          x + 4,
++          y + 23,
++          danfeW - 8,
++          6.5,
++          false,
++          "center",
++          24,
++        );
++        t(
++          `${texto(n.ide.tpNF) === "0" ? "0 - ENTRADA" : "1 - SAÍDA"}\nNº ${n.numero}\nSÉRIE ${n.serie}`,
++          x + 4,
++          y + 52,
++          danfeW - 8,
++          8,
++          true,
++          "center",
++          42,
++        );
++        const kx = x + danfeW;
++        doc.rect(kx, y, keyW, h).stroke();
++        barras(doc, n.chave, kx + 5, y + 7, keyW - 10, 39);
++        t("CHAVE DE ACESSO", kx + 4, y + 49, keyW - 8, 5.5);
++        t(
++          n.chave.match(/.{1,4}/g).join(" "),
++          kx + 4,
++          y + 59,
++          keyW - 8,
++          6.5,
++          true,
++          "center",
++          18,
++        );
++        t(
++          "Consulta de autenticidade no Portal Nacional da NF-e\nwww.nfe.fazenda.gov.br/portal",
++          kx + 4,
++          y + 78,
++          keyW - 8,
++          6,
++          false,
++          "center",
++          17,
++        );
++        y += h;
++        grid(
++          [
++            ["NATUREZA DA OPERAÇÃO", texto(n.ide.natOp)],
++            [
++              "PROTOCOLO DE AUTORIZAÇÃO DE USO",
++              n.prot
++                ? `${texto(n.prot.nProt)} ${date(n.prot.dhRecbto)} (cStat ${texto(n.prot.cStat)})`
++                : "SEM PROTOCOLO DE AUTORIZAÇÃO",
++            ],
++          ],
++          31,
++        );
++        if (!completo) return;
++        grid([
++          ["INSCRIÇÃO ESTADUAL", texto(n.emitente.IE)],
++          ["INSCRIÇÃO ESTADUAL DO SUBST. TRIBUTÁRIO", texto(n.emitente.IEST)],
++          ["CNPJ", docFiscal(n.emitente.CNPJ)],
++          ["REGIME TRIBUTÁRIO (CRT)", texto(n.emitente.CRT)],
++        ]);
++        title("DESTINATÁRIO / REMETENTE");
++        const d = n.destinatario,
++          e = d.enderDest || {};
++        grid([
++          ["NOME / RAZÃO SOCIAL", texto(d.xNome)],
++          ["CNPJ / CPF", docFiscal(d.CNPJ || d.CPF)],
++          ["DATA DA EMISSÃO", date(n.ide.dhEmi || n.ide.dEmi)],
++        ]);
++        grid([
++          ["ENDEREÇO", [e.xLgr, e.nro, e.xCpl].filter(Boolean).join(", ")],
++          ["BAIRRO / DISTRITO", texto(e.xBairro)],
++          ["CEP", texto(e.CEP)],
++        ]);
++        grid([
++          ["MUNICÍPIO / UF", `${texto(e.xMun)} / ${texto(e.UF)}`],
++          ["FONE / FAX", texto(e.fone)],
++          ["INSCRIÇÃO ESTADUAL", texto(d.IE)],
++          ["ENTRADA / SAÍDA", date(n.ide.dhSaiEnt || n.ide.dSaiEnt)],
++        ]);
++        const f = n.inf.cobr?.fat;
++        if (f) {
++          title("FATURA");
++          grid([
++            ["NÚMERO", texto(f.nFat)],
++            ["VALOR ORIGINAL", cash(f.vOrig)],
++            ["DESCONTO", cash(f.vDesc)],
++            ["VALOR LÍQUIDO", cash(f.vLiq)],
++          ]);
++        }
++        title("CÁLCULO DO IMPOSTO");
++        const v = n.total;
++        grid([
++          ["BASE CÁLCULO ICMS", cash(v.vBC)],
++          ["VALOR ICMS", cash(v.vICMS)],
++          ["BASE CÁLCULO ICMS ST", cash(v.vBCST)],
++          ["VALOR ICMS ST", cash(v.vST)],
++          ["VALOR TOTAL PRODUTOS", cash(v.vProd)],
++        ]);
++        grid([
++          ["VALOR FRETE", cash(v.vFrete)],
++          ["VALOR SEGURO", cash(v.vSeg)],
++          ["DESCONTO", cash(v.vDesc)],
++          ["OUTRAS DESPESAS", cash(v.vOutro)],
++          ["VALOR IPI", cash(v.vIPI)],
++          ["VALOR TOTAL DA NOTA", cash(v.vNF)],
++        ]);
++        grid([
++          ["PIS", cash(v.vPIS)],
++          ["COFINS", cash(v.vCOFINS)],
++          ["II", cash(v.vII)],
++          ["ICMS DESONERADO", cash(v.vICMSDeson)],
++          ["FCP", cash(v.vFCP)],
++          ["TRIBUTOS APROXIMADOS", cash(v.vTotTrib)],
++        ]);
++        const tr = n.inf.transp || {},
++          transport = tr.transporta || {},
++          vol = lista(tr.vol)[0] || {},
++          veiculo = tr.veicTransp || {};
++        title("TRANSPORTADOR / VOLUMES TRANSPORTADOS");
++        grid([
++          ["RAZÃO SOCIAL", texto(transport.xNome)],
++          ["FRETE POR CONTA", texto(tr.modFrete)],
++          ["CÓDIGO ANTT", texto(veiculo.RNTC)],
++          ["PLACA / UF", `${texto(veiculo.placa)} ${texto(veiculo.UF)}`],
++          ["CNPJ / CPF", docFiscal(transport.CNPJ || transport.CPF)],
++        ]);
++        grid([
++          ["ENDEREÇO", texto(transport.xEnder)],
++          ["MUNICÍPIO / UF", `${texto(transport.xMun)} ${texto(transport.UF)}`],
++          ["INSCRIÇÃO ESTADUAL", texto(transport.IE)],
++        ]);
++        grid([
++          ["QUANTIDADE", texto(vol.qVol)],
++          ["ESPÉCIE", texto(vol.esp)],
++          ["MARCA / NUMERAÇÃO", `${texto(vol.marca)} ${texto(vol.nVol)}`],
++          ["PESO BRUTO", cash(vol.pesoB)],
++          ["PESO LÍQUIDO", cash(vol.pesoL)],
++        ]);
++      }
++      const cols = [
++        ["CÓDIGO", 0.065],
++        ["DESCRIÇÃO DOS PRODUTOS / SERVIÇOS", 0.275],
++        ["NCM / SH", 0.068],
++        ["CST / CSOSN", 0.05],
++        ["CFOP", 0.043],
++        ["UNID.", 0.037],
++        ["QUANT.", 0.067],
++        ["VALOR UNITÁRIO", 0.08],
++        ["VALOR TOTAL", 0.075],
++        ["BC ICMS", 0.07],
++        ["V. ICMS", 0.057],
++        ["V. IPI", 0.048],
++        ["ALÍQ. ICMS / IPI", 0.065],
++      ];
++      const factor = cols.reduce((s, c) => s + c[1], 0);
++      const widths = cols.map((c) => (W * c[1]) / factor);
++      function cabItens() {
++        title("DADOS DOS PRODUTOS / SERVIÇOS");
++        let x = M;
++        cols.forEach(([name], i) => {
++          doc.rect(x, y, widths[i], 24).stroke();
++          t(name, x + 2, y + 4, widths[i] - 4, 5, true, "left", 19);
++          x += widths[i];
++        });
++        y += 24;
++      }
++      function pagina(itens = false) {
++        doc.addPage();
++        y = M;
++        topo(false);
++        if (itens) cabItens();
++      }
++      function wrap(value, w, size = 7) {
++        doc.font("Helvetica").fontSize(size);
++        const result = [];
++        for (const paragraph of String(value).split("\n")) {
++          let line = "";
++          for (const word of paragraph.split(/\s+/)) {
++            if (doc.widthOfString(word) > w) {
++              if (line) {
++                result.push(line);
++                line = "";
++              }
++              let fragment = "";
++              for (const ch of word) {
++                if (doc.widthOfString(fragment + ch) > w) {
++                  result.push(fragment);
++                  fragment = "";
++                }
++                fragment += ch;
++              }
++              line = fragment;
++              continue;
++            }
++            if (line && doc.widthOfString(line + " " + word) > w) {
++              result.push(line);
++              line = word;
++            } else line += (line ? " " : "") + word;
++          }
++          result.push(line);
++        }
++        return result;
++      }
++      function flat(o, prefix = "") {
++        const vals = [];
++        for (const [k, v] of Object.entries(o || {})) {
++          if (k === "$") continue;
++          const name = prefix ? prefix + "." + k : k;
++          if (v && typeof v === "object") vals.push(...flat(v, name));
++          else if (texto(v)) vals.push(`${name}: ${texto(v)}`);
++        }
++        return vals;
++      }
++      topo(true);
++      if (y > BOTTOM - 60) pagina();
++      cabItens();
++      for (const item of n.itens) {
++        const p = item.prod,
++          imp = item.imposto || {},
++          icms =
++            Object.values(imp.ICMS || {}).find(
++              (v) => v && typeof v === "object",
++            ) || {},
++          ipi = imp.IPI?.IPITrib || {};
++        const desc = [
++          texto(p.xProd),
++          texto(item.infAdProd),
++          ...flat(imp.PIS, "PIS"),
++          ...flat(imp.COFINS, "COFINS"),
++          ...flat(imp.IBSCBS, "IBS/CBS"),
++          ...flat(imp.IS, "IS"),
++        ]
++          .filter(Boolean)
++          .join("\n");
++        const lines = wrap(desc, widths[1] - 6);
++        let first = true;
++        while (lines.length) {
++          if (y > BOTTOM - 24) pagina(true);
++          const max = Math.max(1, Math.floor((BOTTOM - y - 6) / 9)),
++            chunk = lines.splice(0, max),
++            h = Math.max(24, chunk.length * 9 + 6);
++          let x = M;
++          const vals = first
++            ? [
++                texto(p.cProd),
++                chunk.join("\n"),
++                texto(p.NCM),
++                texto(icms.orig) + texto(icms.CST || icms.CSOSN),
++                texto(p.CFOP),
++                texto(p.uCom),
++                cash(p.qCom),
++                cash(p.vUnCom),
++                cash(p.vProd),
++                cash(icms.vBC),
++                cash(icms.vICMS),
++                cash(ipi.vIPI),
++                `${cash(icms.pICMS)} / ${cash(ipi.pIPI)}`,
++              ]
++            : ["", chunk.join("\n"), ...Array(11).fill("")];
++          vals.forEach((v, i) => {
++            doc.rect(x, y, widths[i], h).stroke();
++            t(
++              v,
++              x + 3,
++              y + 3,
++              widths[i] - 6,
++              i === 1 ? 7 : 6,
++              false,
++              i === 1 ? "left" : "right",
++              h - 4,
++            );
++            x += widths[i];
++          });
++          y += h;
++          first = false;
++        }
++      }
++      const adicionais = [
++        n.inf.infAdic?.infAdFisco,
++        lista(n.inf.transp?.vol).length > 1
++          ? flat(n.inf.transp.vol, "VOLUMES").join("\n")
++          : "",
++        address(n.emitente.enderEmit).length > 110
++          ? "Endereço completo do emitente: " + address(n.emitente.enderEmit)
++          : "",
++        address(n.destinatario.enderDest).length > 110
++          ? "Endereço completo do destinatário: " +
++            address(n.destinatario.enderDest)
++          : "",
++        n.inf.infAdic?.infCpl,
++        ...flat(n.inf.total?.IBSCBSTot, "TOTAIS IBS/CBS"),
++        ...flat(n.inf.total?.ISTot, "TOTAIS IS"),
++        ...flat(n.inf.cobr?.dup, "DUPLICATAS"),
++        ...flat(n.inf.pag, "PAGAMENTO"),
++        n.prot
++          ? `Protocolo incluído no XML importado: ${texto(n.prot.nProt)}. Situação atual não consultada na SEFAZ.`
++          : "Documento sem protocolo de autorização.",
++      ]
++        .filter(Boolean)
++        .join("\n");
++      const lines = wrap(adicionais, W - 8, 7);
++      let first = true;
++      while (lines.length) {
++        if (y > BOTTOM - 50) pagina();
++        title(
++          first
++            ? "DADOS ADICIONAIS — INFORMAÇÕES COMPLEMENTARES"
++            : "DADOS ADICIONAIS — CONTINUAÇÃO",
++        );
++        const max = Math.max(1, Math.floor((BOTTOM - y - 8) / 9)),
++          chunk = lines.splice(0, max),
++          h = chunk.length * 9 + 8;
++        doc.rect(M, y, W, h).stroke();
++        t(chunk.join("\n"), M + 4, y + 4, W - 8, 7, false, "left", h - 4);
++        y += h;
++        first = false;
++      }
++      const range = doc.bufferedPageRange();
++      for (let i = 0; i < range.count; i++) {
++        doc.switchToPage(i);
++        t(
++          `NF-e ${n.numero} · Série ${n.serie}     Página ${i + 1} de ${range.count}`,
++          M,
++          doc.page.height - 25,
++          W,
++          7,
++          false,
++          "right",
++          10,
++        );
++      }
++      doc.end();
++    } catch (e) {
++      doc.destroy();
++      reject(e);
++    }
++  });
++}
++module.exports = { gerar, simbolos };
+diff --git a/backend/services/entradaFiscal/index.js b/backend/services/entradaFiscal/index.js
+new file mode 100644
+index 0000000..c9578c6
+--- /dev/null
++++ b/backend/services/entradaFiscal/index.js
+@@ -0,0 +1,235 @@
++"use strict";
++const { DataTypes, QueryTypes, Op, fn, col, where } = require("sequelize");
++const X = require("./xml");
++const AUSENTE =
++  "O XML original desta nota fiscal não está disponível. Não foi possível gerar o DANFE ou realizar o download.";
++function modelo(db) {
++  return (
++    db.models.EntradaDocumentoFiscal ||
++    db.define(
++      "EntradaDocumentoFiscal",
++      {
++        empresa_id: {
++          type: DataTypes.INTEGER,
++          primaryKey: true,
++          allowNull: false,
++        },
++        entrada_id: {
++          type: DataTypes.INTEGER,
++          primaryKey: true,
++          allowNull: false,
++        },
++        chave: { type: DataTypes.STRING(44), allowNull: false },
++        sha256: { type: DataTypes.STRING(64), allowNull: false },
++        original: { type: DataTypes.BLOB("long"), allowNull: false },
++      },
++      { tableName: "entrada_documentos_fiscais" },
++    )
++  );
++}
++function criar(ERP) {
++  const db = ERP.Entrada.sequelize,
++    Documento = modelo(db);
++  let pronto;
++  const preparar = () =>
++    (pronto ??= Documento.sync().catch((e) => {
++      pronto = null;
++      throw e;
++    }));
++  const empresa = (v) => {
++    const n = Number(v);
++    if (!Number.isSafeInteger(n) || n < 1)
++      throw X.erro("Empresa não identificada.", 403);
++    return n;
++  };
++  async function entrada(emp, id, transaction) {
++    emp = empresa(emp);
++    if (!/^[1-9]\d*$/.test(String(id)) || !Number.isSafeInteger(Number(id)))
++      throw X.erro("Entrada não encontrada.", 404);
++    const row = await ERP.Entrada.findOne({
++      where: { id, empresa_id: emp },
++      transaction,
++      ...(transaction ? { lock: transaction.LOCK.UPDATE } : {}),
++    });
++    if (!row) throw X.erro("Entrada não encontrada nesta empresa.", 404);
++    return row;
++  }
++  function conferir(row, n, { vincular = false } = {}) {
++    if (vincular && !X.chaveValida(String(row.chaveAcesso || "")))
++      throw X.erro(
++        "Esta entrada manual não possui chave fiscal para comprovar o vínculo.",
++        409,
++      );
++    if (row.chaveAcesso && String(row.chaveAcesso) !== n.chave)
++      throw X.erro("O XML pertence a outra nota fiscal.", 409);
++    for (const [k, v] of [
++      ["numero", n.numero],
++      ["serie", n.serie],
++    ])
++      if (
++        row[k] != null &&
++        String(row[k]).trim() &&
++        Number(row[k]) !== Number(v)
++      )
++        throw X.erro("Número ou série do XML divergem da entrada.", 409);
++    if (
++      vincular &&
++      row.valorTotal != null &&
++      Math.round(Number(row.valorTotal) * 100) !==
++        Math.round(Number(n.total.vNF) * 100)
++    )
++      throw X.erro(
++        "O valor da nota diverge da entrada. Nenhum lançamento foi alterado.",
++        409,
++      );
++  }
++  async function gravar(emp, id, n, transaction) {
++    await preparar();
++    const row = await entrada(emp, id, transaction);
++    conferir(row, n);
++    const old = await Documento.findOne({
++      where: { empresa_id: empresa(emp), entrada_id: id },
++      transaction,
++      ...(transaction ? { lock: transaction.LOCK.UPDATE } : {}),
++    });
++    if (old) {
++      if (old.sha256 !== n.sha256)
++        throw X.erro(
++          "Já existe um XML original diferente vinculado a esta entrada.",
++          409,
++        );
++      return;
++    }
++    await Documento.create(
++      {
++        empresa_id: empresa(emp),
++        entrada_id: id,
++        chave: n.chave,
++        sha256: n.sha256,
++        original: n.bytes,
++      },
++      { transaction },
++    );
++  }
++  async function original(emp, id) {
++    await preparar();
++    const row = await entrada(emp, id);
++    const doc = await Documento.findOne({
++      where: { empresa_id: empresa(emp), entrada_id: id },
++    });
++    let bytes;
++    if (doc) {
++      bytes = Buffer.from(doc.original);
++      const n = await X.analisar(bytes);
++      if (n.sha256 !== doc.sha256 || n.chave !== doc.chave)
++        throw X.erro(
++          "O XML armazenado falhou na verificação de integridade.",
++          409,
++        );
++      conferir(row, n);
++      return { row, n };
++    }
++    // Colunas legadas: leitura somente na mesma linha e empresa. Nunca procurar por nome/número ou em tabela global sem autoria.
++    const cols = await db
++      .getQueryInterface()
++      .describeTable(ERP.Entrada.getTableName());
++    const nomes = [
++      "xmlContent",
++      "xmlOriginal",
++      "xml_content",
++      "xml_original",
++    ].filter((k) => Object.hasOwn(cols, k));
++    if (nomes.length) {
++      const q = db.getQueryInterface().queryGenerator;
++      const rows = await db.query(
++        `SELECT ${nomes.map((k) => q.quoteIdentifier(k)).join(",")} FROM ${q.quoteTable(ERP.Entrada.getTableName())} WHERE id=:id AND empresa_id=:emp`,
++        { replacements: { id, emp: empresa(emp) }, type: QueryTypes.SELECT },
++      );
++      for (const k of nomes) {
++        const v = rows[0]?.[k];
++        if (!v) continue;
++        const n = await X.analisar(
++          Buffer.isBuffer(v) ? v : Buffer.from(v, "utf8"),
++        );
++        conferir(row, n);
++        return { row, n };
++      }
++    }
++    throw X.erro(AUSENTE, 404);
++  }
++  async function status(emp, id) {
++    const row = await entrada(emp, id);
++    try {
++      const { n } = await original(emp, id);
++      return {
++        disponivel: true,
++        danfeDisponivel: n.danfe,
++        chave: n.chave,
++        sha256: n.sha256,
++        mensagem: n.danfe
++          ? ""
++          : "XML disponível. O DANFE desta modalidade fiscal não é suportado.",
++      };
++    } catch (e) {
++      if (!e.status) throw e;
++      return {
++        disponivel: false,
++        danfeDisponivel: false,
++        podeVincular: X.chaveValida(String(row.chaveAcesso || "")),
++        mensagem: e.message,
++      };
++    }
++  }
++  async function vincular(emp, id, bytes) {
++    const n = await X.analisar(bytes);
++    await preparar();
++    await db.transaction(async (transaction) => {
++      const row = await entrada(emp, id, transaction);
++      conferir(row, n, { vincular: true });
++      await gravar(emp, id, n, transaction);
++    });
++    return { success: true, chave: n.chave };
++  }
++  async function fornecedor(emp, n, transaction) {
++    if (!ERP.Fornecedor) return;
++    const cnpj = X.texto(n.emitente.CNPJ);
++    let f = await ERP.Fornecedor.findOne({
++      where: {
++        empresa_id: empresa(emp),
++        [Op.and]: where(
++          fn(
++            "REPLACE",
++            fn("REPLACE", fn("REPLACE", col("cnpj"), ".", ""), "/", ""),
++            "-",
++            "",
++          ),
++          cnpj,
++        ),
++      },
++      transaction,
++    });
++    if (!f)
++      f = await ERP.Fornecedor.create(
++        {
++          empresa_id: empresa(emp),
++          nome: X.texto(n.emitente.xNome),
++          cnpj,
++          inscEstadual: X.texto(n.emitente.IE),
++        },
++        { transaction },
++      );
++    return f;
++  }
++  return {
++    Documento,
++    preparar,
++    entrada,
++    gravar,
++    original,
++    status,
++    vincular,
++    conferir,
++    fornecedor,
++  };
++}
++module.exports = { criar, modelo, AUSENTE, ...X };
+diff --git a/backend/services/entradaFiscal/xml.js b/backend/services/entradaFiscal/xml.js
+new file mode 100644
+index 0000000..dbb76c2
+--- /dev/null
++++ b/backend/services/entradaFiscal/xml.js
+@@ -0,0 +1,233 @@
++"use strict";
++const { TextDecoder } = require("node:util");
++const crypto = require("node:crypto"),
++  xml2js = require("xml2js"),
++  sax = require("sax");
++const MAX_BYTES = 5 * 1024 * 1024,
++  NS = "http://www.portalfiscal.inf.br/nfe";
++const erro = (m, status = 422) =>
++  Object.assign(Error(m), { status, publica: true });
++const lista = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]);
++const texto = (v) =>
++  typeof v === "string" || typeof v === "number" ? String(v) : "";
++function original(base64) {
++  if (
++    typeof base64 !== "string" ||
++    !base64 ||
++    base64.length > Math.ceil(MAX_BYTES / 3) * 4 ||
++    !/^[A-Za-z0-9+/]*={0,2}$/.test(base64) ||
++    base64.length % 4
++  )
++    throw erro("Arquivo XML ausente, inválido ou maior que 5 MB.", 400);
++  const b = Buffer.from(base64, "base64");
++  if (!b.length || b.length > MAX_BYTES || b.toString("base64") !== base64)
++    throw erro("Arquivo XML inválido ou maior que 5 MB.", 400);
++  return b;
++}
++function decodificar(b) {
++  let encoding = "utf-8";
++  if (b[0] === 255 && b[1] === 254) encoding = "utf-16le";
++  else if (b[0] === 254 && b[1] === 255) encoding = "utf-16be";
++  else {
++    const declared = b
++      .subarray(0, 200)
++      .toString("ascii")
++      .match(/encoding\s*=\s*["']([^"']+)["']/i)?.[1]
++      ?.toLowerCase();
++    if (declared) {
++      if (
++        !["utf-8", "utf8", "iso-8859-1", "windows-1252", "us-ascii"].includes(
++          declared,
++        )
++      )
++        throw erro("Codificação XML não suportada.");
++      encoding = declared === "utf8" ? "utf-8" : declared;
++    }
++  }
++  try {
++    return new TextDecoder(encoding, { fatal: true }).decode(b);
++  } catch {
++    throw erro("A codificação do XML é inválida.");
++  }
++}
++function chaveValida(k) {
++  if (!/^\d{44}$/.test(k)) return false;
++  let s = 0,
++    p = 2;
++  for (let i = 42; i >= 0; i--) {
++    s += Number(k[i]) * p;
++    p = p === 9 ? 2 : p + 1;
++  }
++  const dv = 11 - (s % 11);
++  return Number(k[43]) === (dv >= 10 ? 0 : dv);
++}
++async function analisar(bytes) {
++  if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > MAX_BYTES)
++    throw erro("Arquivo XML inválido ou maior que 5 MB.", 400);
++  const xml = decodificar(bytes);
++  if (/<!\s*(DOCTYPE|ENTITY)/i.test(xml))
++    throw erro("XML com DTD ou entidades externas não é permitido.");
++  let parsed;
++  try {
++    let depth = 0,
++      nodes = 0;
++    const p = sax.parser(true, { xmlns: true });
++    p.onopentag = (n) => {
++      if (++depth > 64 || ++nodes > 100000) throw Error("limite");
++      if (
++        ["NFe", "nfeProc", "infNFe", "emit", "dest", "det", "protNFe"].includes(
++          n.local,
++        ) &&
++        n.uri !== NS
++      )
++        throw Error("namespace");
++    };
++    p.onclosetag = () => depth--;
++    p.write(xml).close();
++    parsed = await xml2js.parseStringPromise(xml, {
++      explicitArray: false,
++      trim: false,
++      strict: true,
++      tagNameProcessors: [xml2js.processors.stripPrefix],
++    });
++  } catch {
++    throw erro(
++      "XML fiscal malformado, com namespace inválido ou estrutura excessiva.",
++    );
++  }
++  const proc = parsed.nfeProc,
++    nota = proc?.NFe || parsed.NFe,
++    inf = nota?.infNFe;
++  if (
++    !inf ||
++    Array.isArray(inf) ||
++    Array.isArray(nota) ||
++    Array.isArray(proc) ||
++    !inf.ide ||
++    !inf.emit ||
++    !inf.dest
++  )
++    throw erro("O arquivo deve conter uma única NF-e completa.");
++  if (
++    [inf.ide, inf.emit, inf.dest].some(
++      (v) => !v || typeof v !== "object" || Array.isArray(v),
++    ) ||
++    !texto(inf.emit.xNome) ||
++    !texto(inf.dest.xNome) ||
++    texto(inf.emit.xNome).length > 60 ||
++    texto(inf.dest.xNome).length > 60
++  )
++    throw erro("Identificação de emitente/destinatário inválida.");
++  const ide = inf.ide,
++    k = texto(inf.$?.Id).replace(/^NFe/, "");
++  if (!chaveValida(k)) throw erro("Chave de acesso da NF-e inválida.");
++  if (
++    k.slice(0, 2) !== texto(ide.cUF) ||
++    k.slice(2, 6) !==
++      texto(ide.dhEmi || ide.dEmi)
++        .slice(2, 7)
++        .replace("-", "") ||
++    k.slice(6, 20) !== texto(inf.emit.CNPJ) ||
++    k.slice(20, 22) !== texto(ide.mod) ||
++    Number(k.slice(22, 25)) !== Number(ide.serie) ||
++    Number(k.slice(25, 34)) !== Number(ide.nNF) ||
++    k[34] !== texto(ide.tpEmis)
++  )
++    throw erro("A chave de acesso diverge dos dados da NF-e.");
++  const civil = texto(ide.dhEmi || ide.dEmi).slice(0, 10),
++    d = new Date(civil + "T00:00:00Z");
++  if (
++    !/^\d{4}-\d{2}-\d{2}$/.test(civil) ||
++    !Number.isFinite(+d) ||
++    d.toISOString().slice(0, 10) !== civil ||
++    !["1", "2"].includes(texto(ide.tpAmb))
++  )
++    throw erro("Data ou ambiente fiscal inválido.");
++  const itens = lista(inf.det);
++  if (
++    !itens.length ||
++    itens.length > 1000 ||
++    itens.some((d) => !d.prod || !texto(d.prod.xProd))
++  )
++    throw erro("NF-e sem produtos válidos ou com mais de 1.000 itens.");
++  const total = inf.total?.ICMSTot;
++  if (!total || !/^\d+(?:\.\d{1,2})?$/.test(texto(total.vNF)))
++    throw erro("Valor total da NF-e ausente ou inválido.");
++  const prot = proc?.protNFe?.infProt;
++  if (Array.isArray(prot) || (prot && texto(prot.chNFe) !== k))
++    throw erro("O protocolo de autorização não corresponde à NF-e.");
++  const versao = texto(inf.$?.versao),
++    danfe =
++      texto(ide.mod) === "55" &&
++      ["3.10", "4.00"].includes(versao) &&
++      ["1", "6", "7"].includes(texto(ide.tpEmis)) &&
++      ["1", "2"].includes(texto(ide.tpImp));
++  return {
++    bytes,
++    xml,
++    inf,
++    ide,
++    itens,
++    prot,
++    chave: k,
++    numero: texto(ide.nNF),
++    serie: texto(ide.serie),
++    emitente: inf.emit,
++    destinatario: inf.dest,
++    total,
++    versao,
++    danfe,
++    autorizado: !!(
++      prot &&
++      ["100", "150"].includes(texto(prot.cStat)) &&
++      texto(prot.nProt)
++    ),
++    homologacao: texto(ide.tpAmb) === "2",
++    sha256: crypto.createHash("sha256").update(bytes).digest("hex"),
++  };
++}
++function rascunho(n) {
++  const t = n.total,
++    transp = n.inf.transp || {};
++  return {
++    fornecedor: texto(n.emitente.xNome),
++    numero: n.numero,
++    serie: n.serie,
++    chaveAcesso: n.chave,
++    dataEmissao: texto(n.ide.dhEmi || n.ide.dEmi).slice(0, 10),
++    valorTotal: t.vNF,
++    totalProdutos: t.vProd,
++    frete: t.vFrete || 0,
++    seguro: t.vSeg || 0,
++    desconto: t.vDesc || 0,
++    despesa: t.vOutro || 0,
++    icmsST: t.vST || 0,
++    ipi: t.vIPI || 0,
++    transportador: texto(transp.transporta?.xNome),
++    fretePorConta: texto(transp.modFrete),
++    observacao: texto(n.inf.infAdic?.infCpl),
++    situacao: "pendente",
++    itens: n.itens.map(({ prod: p }) => ({
++      codigo: texto(p.cProd),
++      ncm: texto(p.NCM),
++      cfop: texto(p.CFOP),
++      descricao: texto(p.xProd),
++      unidade: texto(p.uCom),
++      quantidade: texto(p.qCom),
++      unitario: texto(p.vUnCom),
++      totalBruto: texto(p.vProd),
++      fator: 1,
++      entEstoque: texto(p.qCom),
++    })),
++  };
++}
++module.exports = {
++  analisar,
++  original,
++  rascunho,
++  chaveValida,
++  erro,
++  MAX_BYTES,
++  lista,
++  texto,
++};
+diff --git a/frontend/compras/entrada-documentos.js b/frontend/compras/entrada-documentos.js
+new file mode 100644
+index 0000000..a905811
+--- /dev/null
++++ b/frontend/compras/entrada-documentos.js
+@@ -0,0 +1,289 @@
++(() => {
++  "use strict";
++  const base = "/api/entrada",
++    MAX = 5 * 1024 * 1024;
++  let ocupado = false,
++    seq = 0,
++    controle,
++    metadata = null,
++    metaId = null;
++  const ids = () =>
++    [
++      ...document.querySelectorAll(
++        '.entradas-table tbody input[type="checkbox"]:checked',
++      ),
++    ].map((n) => String(n.dataset.id));
++  const headers = () => {
++    const token = window.MobileAuth?.getToken?.();
++    return token ? { Authorization: "Bearer " + token } : {};
++  };
++  async function request(url, options = {}) {
++    const r = await fetch(url, {
++      credentials: "include",
++      cache: "no-store",
++      headers: headers(),
++      ...options,
++    });
++    if (!r.ok) {
++      const d = await r.json().catch(() => ({}));
++      throw Error(
++        d.error || d.erro || "Não foi possível recuperar o documento fiscal.",
++      );
++    }
++    return r;
++  }
++  async function arquivo(file) {
++    if (!file || !file.size || file.size > MAX)
++      throw Error("Selecione um XML de até 5 MB.");
++    const bytes = new Uint8Array(await file.arrayBuffer());
++    let binary = "";
++    for (let i = 0; i < bytes.length; i += 16384)
++      binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
++    return { bytes, base64: btoa(binary) };
++  }
++  function decode(bytes) {
++    let enc = "utf-8";
++    if (bytes[0] === 255 && bytes[1] === 254) enc = "utf-16le";
++    else if (bytes[0] === 254 && bytes[1] === 255) enc = "utf-16be";
++    else {
++      const decl = new TextDecoder("ascii")
++        .decode(bytes.subarray(0, 200))
++        .match(/encoding\s*=\s*["']([^"']+)["']/i);
++      if (decl) enc = decl[1];
++    }
++    return new TextDecoder(enc, { fatal: true }).decode(bytes);
++  }
++  async function importar(file) {
++    const { bytes, base64 } = await arquivo(file);
++    const button = document.getElementById("btnImportarXML");
++    if (button) button.disabled = true;
++    try {
++      const r = await request(base + "/import-xml", {
++          method: "POST",
++          headers: { ...headers(), "Content-Type": "application/json" },
++          body: JSON.stringify({
++            filename: file.name,
++            xmlOriginalBase64: base64,
++          }),
++        }),
++        d = await r.json();
++      const saved = d.saved || d;
++      if (!saved.id)
++        throw Error(
++          "O servidor não confirmou o salvamento da entrada e do XML.",
++        );
++      return { saved, existente: !!d.existente, text: decode(bytes) };
++    } finally {
++      if (button) button.disabled = false;
++    }
++  }
++  window.PetHubEntradaDocumentos = { importar };
++  function start() {
++    const pdf = document.getElementById("btnDANFE"),
++      xml = document.getElementById("btnDownloadXML"),
++      mirror = document.getElementById("btnEspelho");
++    if (!pdf || !xml) return;
++    if (mirror) mirror.hidden = true;
++    const footer = pdf.closest(".actions-footer"),
++      hint = document.createElement("p");
++    hint.id = "entradaDocumentoAviso";
++    hint.setAttribute("role", "status");
++    hint.style.cssText =
++      "text-align:center;color:#697582;font-size:13px;margin:12px 8px;";
++    footer.after(hint);
++    const attach = document.createElement("button");
++    attach.type = "button";
++    attach.textContent = "Vincular XML original";
++    attach.className = "btn-action-footer";
++    attach.hidden = true;
++    hint.after(attach);
++    const orig = new Map([
++      [pdf, pdf.innerHTML],
++      [xml, xml.innerHTML],
++    ]);
++    function avisar(v) {
++      hint.textContent = v;
++    }
++    function estado(message) {
++      for (const [b, ok] of [
++        [pdf, metadata?.danfeDisponivel],
++        [xml, metadata?.disponivel],
++      ]) {
++        b.disabled = ocupado || !ok;
++        b.classList.toggle("disabled-action", b.disabled);
++        b.setAttribute("aria-busy", String(ocupado));
++      }
++      attach.hidden = !metadata?.podeVincular || !!metadata?.disponivel;
++      attach.disabled = ocupado;
++      if (message) avisar(message);
++    }
++    async function atualizar() {
++      const chosen = ids(),
++        n = ++seq;
++      controle?.abort();
++      metadata = null;
++      metaId = null;
++      estado();
++      if (chosen.length !== 1) {
++        avisar(
++          chosen.length > 1
++            ? "Selecione apenas uma nota fiscal para visualizar o DANFE ou baixar o XML."
++            : "Selecione uma entrada de mercadoria que possua um XML fiscal vinculado.",
++        );
++        return;
++      }
++      metaId = chosen[0];
++      avisar("Conferindo XML fiscal da entrada selecionada…");
++      controle = new AbortController();
++      try {
++        const r = await request(
++          base + "/" + encodeURIComponent(metaId) + "/documento",
++          { signal: controle.signal },
++        );
++        const d = await r.json();
++        if (n !== seq) return;
++        metadata = d;
++        estado(
++          d.mensagem ||
++            (d.disponivel
++              ? "XML fiscal disponível."
++              : "Esta entrada não possui XML fiscal vinculado."),
++        );
++      } catch (e) {
++        if (n === seq && e.name !== "AbortError") estado(e.message);
++      }
++    }
++    const urls = new Set();
++    function guardar(url) {
++      urls.add(url);
++      setTimeout(() => {
++        URL.revokeObjectURL(url);
++        urls.delete(url);
++      }, 300000);
++    }
++    window.addEventListener("pagehide", () => {
++      for (const url of urls) URL.revokeObjectURL(url);
++    });
++    async function abrir(tipo) {
++      const chosen = ids();
++      if (
++        ocupado ||
++        chosen.length !== 1 ||
++        chosen[0] !== metaId ||
++        !metadata?.disponivel
++      ) {
++        avisar(
++          "Selecione uma entrada de mercadoria que possua um XML fiscal vinculado.",
++        );
++        return;
++      }
++      const id = chosen[0];
++      let tab;
++      if (tipo === "danfe") {
++        tab = window.open("about:blank", "_blank");
++        if (!tab) {
++          avisar(
++            "O navegador bloqueou a nova aba. Permita pop-ups para este site e tente novamente.",
++          );
++          return;
++        }
++        tab.opener = null;
++        tab.document.body.textContent = "Gerando DANFE…";
++      }
++      ocupado = true;
++      const button = tipo === "danfe" ? pdf : xml;
++      button.textContent =
++        tipo === "danfe" ? "Gerando DANFE…" : "Baixando XML…";
++      estado("Recuperando o documento fiscal…");
++      try {
++        const r = await request(
++            base + "/" + encodeURIComponent(id) + "/" + tipo,
++          ),
++          mime = (r.headers.get("content-type") || "").split(";")[0];
++        if (mime !== (tipo === "danfe" ? "application/pdf" : "application/xml"))
++          throw Error(
++            "O servidor retornou um formato de documento inesperado.",
++          );
++        const blob = await r.blob();
++        if (!blob.size) throw Error("O documento recebido está vazio.");
++        if (ids().length !== 1 || ids()[0] !== id) {
++          tab?.close();
++          return;
++        }
++        const url = URL.createObjectURL(blob);
++        guardar(url);
++        if (tab) tab.location.replace(url);
++        else {
++          const a = document.createElement("a");
++          a.href = url;
++          a.download = "NFe-" + metadata.chave + ".xml";
++          document.body.append(a);
++          a.click();
++          a.remove();
++        }
++        avisar(
++          tipo === "danfe"
++            ? "DANFE aberto em uma nova aba."
++            : "Download do XML original iniciado.",
++        );
++      } catch (e) {
++        tab?.close();
++        avisar(e.message);
++      } finally {
++        ocupado = false;
++        for (const [b, markup] of orig) b.innerHTML = markup;
++        estado();
++      }
++    }
++    pdf.addEventListener("click", () => abrir("danfe"));
++    xml.addEventListener("click", () => abrir("xml"));
++    attach.addEventListener("click", () => {
++      const current = ids();
++      if (current.length !== 1 || current[0] !== metaId || ocupado) return;
++      const id = current[0],
++        input = document.createElement("input");
++      input.type = "file";
++      input.accept = ".xml,application/xml,text/xml";
++      input.onchange = async () => {
++        if (!input.files?.[0]) return;
++        if (ids().length !== 1 || ids()[0] !== id) {
++          avisar("A seleção foi alterada. Selecione novamente a nota correta.");
++          return;
++        }
++        ocupado = true;
++        let resultado;
++        estado("Validando o XML original…");
++        try {
++          const { base64 } = await arquivo(input.files[0]);
++          await request(base + "/" + encodeURIComponent(id) + "/xml", {
++            method: "PUT",
++            headers: { ...headers(), "Content-Type": "application/json" },
++            body: JSON.stringify({ xmlOriginalBase64: base64 }),
++          });
++          resultado =
++            "XML original vinculado. O estoque e o financeiro não foram alterados.";
++        } catch (e) {
++          resultado = e.message;
++        } finally {
++          ocupado = false;
++          await atualizar();
++          if (ids().length === 1 && ids()[0] === id) avisar(resultado);
++        }
++      };
++      input.click();
++    });
++    document.addEventListener("change", (e) => {
++      if (e.target.matches('#selectAll,.entradas-table input[type="checkbox"]'))
++        atualizar();
++    });
++    const body = document.getElementById("entradasTableBody");
++    if (body)
++      new MutationObserver(() => atualizar()).observe(body, {
++        childList: true,
++      });
++    atualizar();
++  }
++  if (document.readyState === "loading")
++    document.addEventListener("DOMContentLoaded", start, { once: true });
++  else start();
++})();
+diff --git a/tests/entrada-fiscal/documentos.test.cjs b/tests/entrada-fiscal/documentos.test.cjs
+new file mode 100644
+index 0000000..3e55336
+--- /dev/null
++++ b/tests/entrada-fiscal/documentos.test.cjs
+@@ -0,0 +1,501 @@
++const { test } = require("node:test"),
++  assert = require("node:assert/strict"),
++  fs = require("node:fs"),
++  os = require("node:os"),
++  path = require("node:path"),
++  cp = require("node:child_process");
++const { xml, chave, ambiente } = require("./fixture.cjs");
++function textoPDF(bytes) {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pethub-danfe-"));
++  try {
++    const file = path.join(dir, "nota.pdf");
++    fs.writeFileSync(file, bytes);
++    return cp.execFileSync("pdftotext", ["-layout", file, "-"], {
++      encoding: "utf8",
++    });
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++}
++test("XML original completo persiste, seleção identifica entrada, DANFE usa snapshot e consultas não movimentam estoque", async (t) => {
++  const f = await ambiente(t),
++    bytes = xml(),
++    r = await f.importar(bytes);
++  assert.equal(r.status, 201, JSON.stringify(r.data));
++  const id = r.data.id;
++  const snapshot = JSON.stringify(
++      await f.ERP.Produto.findAll({
++        attributes: { exclude: ["imagemVersoes"] },
++      }),
++    ),
++    financeiro = await f.ERP.Entrada.findByPk(id);
++  assert.equal(financeiro.situacao, "pendente");
++  assert.equal(financeiro.estoqueProcessado, false);
++  const meta = await f.call("/" + id + "/documento");
++  assert.equal(meta.data.disponivel, true);
++  assert.equal(meta.data.danfeDisponivel, true);
++  const raw = await f.call("/" + id + "/xml");
++  assert.equal(raw.status, 200);
++  assert.deepEqual(raw.bytes, bytes);
++  assert.match(
++    raw.headers.get("content-disposition"),
++    new RegExp("NFe-" + chave() + "\\.xml"),
++  );
++  assert.match(raw.headers.get("cache-control"), /no-store/);
++  const pdf = await f.call("/" + id + "/danfe");
++  assert.equal(pdf.status, 200, JSON.stringify(pdf.data));
++  assert.equal(pdf.bytes.subarray(0, 4).toString(), "%PDF");
++  assert.match(pdf.headers.get("content-type"), /application\/pdf/);
++  const text = textoPDF(pdf.bytes);
++  for (const v of [
++    "DANFE",
++    "FORNECEDOR",
++    "DESTINAT",
++    "123456789",
++    "135260000000001",
++    "Produto de teste 1",
++    "23099010",
++    "5102",
++    "102,00",
++    "HOMOLOGA",
++    "SEM VALOR FISCAL",
++    "Página 1 de",
++  ])
++    assert.ok(text.includes(v), v);
++  await f.ERP.Produto.update(
++    { nome: "PRODUTO MODIFICADO DEPOIS", preco: 9999 },
++    { where: { id: "produto-1" } },
++  );
++  assert.ok(
++    !textoPDF((await f.call("/" + id + "/danfe")).bytes).includes(
++      "PRODUTO MODIFICADO DEPOIS",
++    ),
++  );
++  await f.ERP.Produto.update(
++    { nome: "Produto exclusivo 1", preco: 19.9 },
++    { where: { id: "produto-1" } },
++  );
++  const before = JSON.stringify(
++    (await f.ERP.Entrada.findByPk(id)).get({ plain: true }),
++  );
++  await f.call("/" + id + "/xml");
++  await f.call("/" + id + "/danfe");
++  assert.equal(
++    JSON.stringify((await f.ERP.Entrada.findByPk(id)).get({ plain: true })),
++    before,
++  );
++  assert.equal(await f.ERP.HistoricoEstoque.count(), 0);
++  assert.equal(await f.ERP.ContaReceber.count(), 0);
++  const again = await f.importar(bytes);
++  assert.equal(again.status, 200, JSON.stringify(again.data));
++  assert.equal(again.data.saved.id, id);
++  assert.equal(await f.ERP.Entrada.count(), 1);
++  const second = await f.importar(xml({ numero: "124" }));
++  assert.equal(second.status, 201);
++  assert.notEqual(second.data.id, id);
++  assert.deepEqual((await f.call("/" + id + "/xml")).bytes, bytes);
++});
++test("SaaS: IDs adulterados, XML e DANFE de outra empresa, sessão ausente e permissões são bloqueados", async (t) => {
++  const f = await ambiente(t),
++    r = await f.importar(xml()),
++    id = r.data.id;
++  for (const suffix of ["/xml", "/danfe", "/documento"])
++    assert.equal((await f.call("/" + id + suffix, { empresa: 2 })).status, 404);
++  assert.equal(
++    (
++      await f.call("/" + id + "/xml", {
++        empresa: 2,
++        method: "PUT",
++        body: { xmlOriginalBase64: xml().toString("base64") },
++      })
++    ).status,
++    404,
++  );
++  assert.equal(
++    (await f.call("/" + id + "/xml", { empresa: null })).status,
++    401,
++  );
++  await f.ERP.Usuario.update(
++    { permissoes: ["cliente.novo"] },
++    { where: { id: 1 } },
++  );
++  assert.equal((await f.call("/" + id + "/xml")).status, 403);
++  assert.equal((await f.call("/" + id + "/danfe")).status, 403);
++});
++test("XMLs inválidos/XXE/oversize e protocolo/chave divergentes são rejeitados sem criar entrada ou fornecedor", async (t) => {
++  const f = await ambiente(t);
++  const cases = [
++    Buffer.from("<NFe><quebrado>"),
++    Buffer.from(
++      '<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><x>&e;</x>',
++    ),
++    Buffer.alloc(5 * 1024 * 1024 + 1, 65),
++    Buffer.from(
++      xml()
++        .toString()
++        .replace("chNFe>" + chave(), "chNFe>" + chave("999")),
++    ),
++    Buffer.from(xml().toString().replace("<nNF>123</nNF>", "<nNF>999</nNF>")),
++  ];
++  for (const b of cases) {
++    const r = await f.importar(b);
++    assert.ok([400, 413, 422].includes(r.status), JSON.stringify(r.data));
++  }
++  assert.equal(await f.ERP.Entrada.count(), 0);
++  assert.equal(await f.ERP.Fornecedor.count(), 0);
++  assert.equal(
++    (
++      await f.call("/generate-danfe", {
++        method: "POST",
++        body: { fornecedor: "Inventado" },
++      })
++    ).status,
++    422,
++  );
++});
++test("notas manuais e antigas sem XML mostram motivo; vinculação original não altera lançamento, estoque ou financeiro", async (t) => {
++  const f = await ambiente(t),
++    row = await f.ERP.Entrada.create({
++      empresa_id: 1,
++      fornecedor: "FORNECEDOR FICTÍCIO LTDA",
++      numero: "123",
++      serie: "1",
++      chaveAcesso: chave(),
++      valorTotal: 102,
++      situacao: "concluido",
++      itens: [],
++    });
++  await row.reload();
++  const before = JSON.stringify(row.get({ plain: true }));
++  const meta = (await f.call("/" + row.id + "/documento")).data;
++  assert.equal(meta.disponivel, false);
++  assert.equal(meta.podeVincular, true);
++  assert.match(meta.mensagem, /XML original.*não está disponível/);
++  assert.equal((await f.call("/" + row.id + "/xml")).status, 404);
++  assert.equal((await f.call("/" + row.id + "/danfe")).status, 404);
++  assert.equal(
++    (
++      await f.call("/" + row.id + "/xml", {
++        method: "PUT",
++        body: { xmlOriginalBase64: xml({ numero: "999" }).toString("base64") },
++      })
++    ).status,
++    409,
++  );
++  assert.equal(
++    (
++      await f.call("/" + row.id + "/xml", {
++        method: "PUT",
++        body: { xmlOriginalBase64: xml().toString("base64") },
++      })
++    ).status,
++    200,
++  );
++  assert.deepEqual((await f.call("/" + row.id + "/xml")).bytes, xml());
++  await row.reload();
++  assert.equal(JSON.stringify(row.get({ plain: true })), before);
++  assert.equal(await f.ERP.HistoricoEstoque.count(), 0);
++  const manual = await f.ERP.Entrada.create({
++    empresa_id: 1,
++    numero: "M-123",
++    itens: [],
++    situacao: "pendente",
++  });
++  const m = (await f.call("/" + manual.id + "/documento")).data;
++  assert.equal(m.disponivel, false);
++  assert.equal(m.podeVincular, false);
++  assert.equal(
++    (
++      await f.call("/" + manual.id + "/xml", {
++        method: "PUT",
++        body: { xmlOriginalBase64: xml().toString("base64") },
++      })
++    ).status,
++    409,
++  );
++});
++test("múltiplas páginas e informação adicional longa não cortam produtos nem repetem contagem", async (t) => {
++  const f = await ambiente(t),
++    r = await f.importar(
++      xml({
++        itens: 130,
++        descricao:
++          "Descrição extensa de ração para cães com diferentes nutrientes e instruções de conservação",
++        extra: "Informações adicionais importantes. ".repeat(180),
++      }),
++    );
++  assert.equal(r.status, 201, JSON.stringify(r.data));
++  const pdf = await f.call("/" + r.data.id + "/danfe");
++  assert.equal(pdf.status, 200, JSON.stringify(pdf.data));
++  const text = textoPDF(pdf.bytes);
++  assert.match(text, /130/);
++  assert.ok(text.includes("Informações adicionais importantes."));
++  assert.ok((text.match(/Página \d+ de/g) || []).length > 2);
++  assert.ok(!text.includes("DANFE (Simplificado)"));
++});
++test("nota sem protocolo é marcada sem autorização; modalidade não suportada mantém download XML", async (t) => {
++  const f = await ambiente(t),
++    r = await f.importar(xml({ protocolo: false }));
++  assert.equal(r.status, 201);
++  const pdf = await f.call("/" + r.data.id + "/danfe");
++  assert.match(textoPDF(pdf.bytes), /SEM PROTOCOLO/);
++  const unsupported = Buffer.from(
++    xml({ numero: "125" })
++      .toString()
++      .replaceAll('versao="4.00"', 'versao="2.00"'),
++  );
++  const other = await f.importar(unsupported);
++  assert.equal(other.status, 201);
++  assert.deepEqual(
++    (await f.call("/" + other.data.id + "/xml")).bytes,
++    unsupported,
++  );
++  assert.equal((await f.call("/" + other.data.id + "/danfe")).status, 422);
++});
++test("XML legado na própria linha é recuperado sem escrever e não é confundido com tabela global", async (t) => {
++  const f = await ambiente(t),
++    { DataTypes } = require("sequelize");
++  await f.db
++    .getQueryInterface()
++    .addColumn(f.ERP.Entrada.getTableName(), "xmlContent", {
++      type: DataTypes.TEXT,
++    });
++  const row = await f.ERP.Entrada.create({
++    empresa_id: 1,
++    numero: "123",
++    serie: "1",
++    chaveAcesso: chave(),
++    valorTotal: 102,
++    itens: [],
++  });
++  await f.db.query(
++    "UPDATE entradas_mercadoria SET xmlContent=:xml WHERE id=:id AND empresa_id=1",
++    { replacements: { id: row.id, xml: xml().toString("utf8") } },
++  );
++  assert.deepEqual((await f.call("/" + row.id + "/xml")).bytes, xml());
++  assert.equal((await f.call("/" + row.id + "/danfe")).status, 200);
++  assert.equal(
++    (await f.call("/" + row.id + "/xml", { empresa: 2 })).status,
++    404,
++  );
++  const Doc = f.db.models.EntradaDocumentoFiscal;
++  assert.equal(await Doc.count(), 0);
++});
++test("persistência sobrevive fechamento e nova conexão do servidor de teste com banco em arquivo", async () => {
++  const { Sequelize } = require("sequelize"),
++    vm = require("node:vm"),
++    { createRequire } = require("node:module");
++  const dir = fs.mkdtempSync(
++      path.join(os.tmpdir(), "pethub-xml-persistencia-"),
++    ),
++    file = path.join(dir, "banco.sqlite");
++  function conexao() {
++    const db = new Sequelize({
++      dialect: "sqlite",
++      storage: file,
++      logging: false,
++      dialectModule: {
++        ...require("../helpers/sqlite-caixa"),
++        Database: class extends require("../helpers/sqlite-caixa").Database {
++          constructor(filename, mode, done) {
++            super(":memory:", mode, done);
++            this.db.close();
++            this.db = new (require("node:sqlite").DatabaseSync)(filename);
++          }
++        },
++      },
++    });
++    const srcFile = path.resolve(__dirname, "../../backend/models/Entrada.js"),
++      module = { exports: {} };
++    vm.runInNewContext(fs.readFileSync(srcFile, "utf8"), {
++      module,
++      exports: module.exports,
++      require: (n) =>
++        n === "./Cliente" ? { sequelize: db } : createRequire(srcFile)(n),
++    });
++    return { db, Entrada: module.exports };
++  }
++  let current = conexao();
++  try {
++    await current.db.sync();
++    const row = await current.Entrada.create({
++      empresa_id: 7,
++      numero: "123",
++      serie: "1",
++      chaveAcesso: chave(),
++      valorTotal: 102,
++      itens: [],
++    });
++    let s = require("../../backend/services/entradaFiscal").criar({
++      Entrada: current.Entrada,
++    });
++    await s.preparar();
++    await s.gravar(
++      7,
++      row.id,
++      await require("../../backend/services/entradaFiscal").analisar(xml()),
++    );
++    const id = row.id;
++    await current.db.close();
++    current = conexao();
++    s = require("../../backend/services/entradaFiscal").criar({
++      Entrada: current.Entrada,
++    });
++    const after = await s.original(7, id);
++    assert.deepEqual(after.n.bytes, xml());
++    assert.equal(after.n.chave, chave());
++    await assert.rejects(
++      () => s.original(8, id),
++      /não encontrada nesta empresa/,
++    );
++  } finally {
++    await current.db.close();
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++test("código de barras CODE-128C inclui Start C, chave completa, módulo 103 e Stop", () => {
++  const { simbolos } = require("../../backend/services/entradaFiscal/danfe"),
++    k = chave(),
++    codes = simbolos(k);
++  assert.equal(codes[0], 105);
++  assert.equal(codes.at(-1), 106);
++  assert.equal(
++    codes
++      .slice(1, -2)
++      .map((n) => String(n).padStart(2, "0"))
++      .join(""),
++    k,
++  );
++  const expected = JSON.parse(
++    cp.execFileSync(
++      "python",
++      [
++        "-c",
++        "import json;from reportlab.graphics.barcode.code128 import Code128;b=Code128('" +
++          k +
++          "');b.validate();print(json.dumps(b.encode()))",
++      ],
++      { encoding: "utf8" },
++    ),
++  );
++  assert.deepEqual(codes, expected);
++});
++
++test("falha ao persistir XML reverte entrada e fornecedor na mesma transação", async (t) => {
++  const f = await ambiente(t),
++    Doc = f.db.models.EntradaDocumentoFiscal;
++  Doc.addHook("beforeCreate", "falhar", () => {
++    throw Error("Falha simulada de armazenamento");
++  });
++  const r = await f.importar(xml());
++  assert.equal(r.status, 500);
++  assert.equal(await f.ERP.Entrada.count(), 0);
++  assert.equal(await f.ERP.Fornecedor.count(), 0);
++  assert.equal(await Doc.count(), 0);
++  assert.equal(await f.ERP.HistoricoEstoque.count(), 0);
++  Doc.removeHook("beforeCreate", "falhar");
++  assert.equal((await f.importar(xml())).status, 201);
++});
++test("codificação ISO-8859-1 e UTF-16 preserva bytes; arquivo divergente não substitui original", async (t) => {
++  const f = await ambiente(t);
++  for (const [numero, encoding, nodeEncoding] of [
++    ["126", "ISO-8859-1", "latin1"],
++    ["127", "UTF-16", "utf16le"],
++  ]) {
++    const source = xml({ numero, encoding })
++      .toString()
++      .replace(/^\ufeff/, "");
++    const bytes =
++      nodeEncoding === "utf16le"
++        ? Buffer.concat([
++            Buffer.from([255, 254]),
++            Buffer.from(source, nodeEncoding),
++          ])
++        : Buffer.from(source, nodeEncoding);
++    const r = await f.importar(bytes);
++    assert.equal(r.status, 201, JSON.stringify(r.data));
++    assert.deepEqual((await f.call("/" + r.data.id + "/xml")).bytes, bytes);
++    assert.equal((await f.call("/" + r.data.id + "/danfe")).status, 200);
++    const other = Buffer.concat([
++      bytes,
++      Buffer.from(nodeEncoding === "utf16le" ? " \0" : " "),
++    ]);
++    assert.equal(
++      (
++        await f.call("/" + r.data.id + "/xml", {
++          method: "PUT",
++          body: { xmlOriginalBase64: other.toString("base64") },
++        })
++      ).status,
++      409,
++    );
++    assert.deepEqual((await f.call("/" + r.data.id + "/xml")).bytes, bytes);
++  }
++});
++
++test("fornecedor já cadastrado com CNPJ formatado é reaproveitado somente dentro da empresa", async (t) => {
++  const f = await ambiente(t);
++  await f.ERP.Fornecedor.create({
++    empresa_id: 1,
++    nome: "Nome comercial já cadastrado",
++    cnpj: "12.345.678/0001-95",
++  });
++  await f.ERP.Fornecedor.create({
++    empresa_id: 2,
++    nome: "Outra empresa",
++    cnpj: "12.345.678/0001-95",
++  });
++  assert.equal((await f.importar(xml())).status, 201);
++  assert.equal(await f.ERP.Fornecedor.count({ where: { empresa_id: 1 } }), 1);
++  assert.equal(await f.ERP.Fornecedor.count({ where: { empresa_id: 2 } }), 1);
++});
++
++test("regressão: rascunho, finalização e exclusão preservam entrada, custo e estorno do estoque", async (t) => {
++  const f = await ambiente(t);
++  const before = Number(
++    (await f.ERP.Produto.findByPk("produto-1")).estoqueAtual,
++  );
++  const r = await f.call("/manual", {
++    method: "POST",
++    body: {
++      numero: "M-regressao",
++      situacao: "pendente",
++      itens: [
++        {
++          produtoId: "produto-1",
++          quantidade: 2,
++          fator: 3,
++          unitario: 30,
++          entEstoque: 6,
++        },
++      ],
++    },
++  });
++  assert.equal(r.status, 201, JSON.stringify(r.data));
++  const id = r.data.id;
++  assert.equal(
++    Number((await f.ERP.Produto.findByPk("produto-1")).estoqueAtual),
++    before,
++  );
++  const done = await f.call("/manual/" + id, {
++    method: "PUT",
++    body: { situacao: "concluido" },
++  });
++  assert.equal(done.status, 200, JSON.stringify(done.data));
++  const product = await f.ERP.Produto.findByPk("produto-1");
++  assert.equal(Number(product.estoqueAtual), before + 6);
++  assert.equal(Number(product.custoBase), 10);
++  assert.equal(
++    (await f.call("/manual/" + id, { method: "DELETE", empresa: 2 })).status,
++    404,
++  );
++  assert.equal(
++    (await f.call("/manual/" + id, { method: "DELETE" })).status,
++    200,
++  );
++  assert.equal(await f.ERP.Entrada.findByPk(id), null);
++  assert.equal(
++    Number((await f.ERP.Produto.findByPk("produto-1")).estoqueAtual),
++    before,
++  );
++});
+diff --git a/tests/entrada-fiscal/exclusao-interface.test.cjs b/tests/entrada-fiscal/exclusao-interface.test.cjs
+new file mode 100644
+index 0000000..7ef99fe
+--- /dev/null
++++ b/tests/entrada-fiscal/exclusao-interface.test.cjs
+@@ -0,0 +1,106 @@
++const { test } = require("node:test"),
++  assert = require("node:assert/strict"),
++  fs = require("node:fs"),
++  path = require("node:path"),
++  { JSDOM } = require("jsdom");
++const root = path.resolve(__dirname, "../..");
++async function pagina(t, { falhas = [] } = {}) {
++  const dom = new JSDOM(
++      fs.readFileSync(
++        path.join(root, "frontend/compras/entrada-mercadoria.html"),
++        "utf8",
++      ),
++      {
++        url: "https://pethub.test/compras/entrada-mercadoria.html",
++        runScripts: "outside-only",
++        pretendToBeVisual: true,
++      },
++    ),
++    w = dom.window;
++  t.after(() => w.close());
++  const calls = [],
++    errors = [];
++  w.console = { log() {}, debug() {}, warn() {}, error() {} };
++  w.alert = () => {};
++  w.requestAnimationFrame = (fn) => fn();
++  w.setTimeout = () => 0;
++  w.setInterval = () => 0;
++  w.addEventListener("error", (e) => {
++    errors.push(e.error);
++    e.preventDefault();
++  });
++  w.fetch = async (url, o = {}) => {
++    calls.push({ url, options: o });
++    if (o.method === "DELETE") {
++      const id = Number(url.split("/").at(-1));
++      return new Response(
++        JSON.stringify(
++          falhas.includes(id)
++            ? { error: "Estoque insuficiente para Produto teste." }
++            : { success: true, estoquePreservado: true },
++        ),
++        { status: falhas.includes(id) ? 409 : 200 },
++      );
++    }
++    return new Response(
++      JSON.stringify(
++        String(url) === "/api/entrada/manual"
++          ? [1, 2].map((id) => ({
++              id,
++              fornecedor: "Fornecedor " + id,
++              numero: "M-" + id,
++              situacao: "concluido",
++              valorTotal: 2000,
++              itens: [],
++              estoqueProcessado: false,
++            }))
++          : [],
++      ),
++    );
++  };
++  w.eval(
++    fs.readFileSync(
++      path.join(root, "frontend/compras/entrada-mercadoria.js"),
++      "utf8",
++    ),
++  );
++  await new Promise((r) => setImmediate(r));
++  await new Promise((r) => setImmediate(r));
++  return { w, calls, errors };
++}
++async function excluir(f, ids) {
++  const { w } = f;
++  for (const id of ids) {
++    const c = w.document.querySelector('tbody input[data-id="' + id + '"]');
++    assert.ok(c);
++    c.checked = true;
++  }
++  w.document.getElementById("btnIgnorar").click();
++  const confirmar = w.document.getElementById("__btnConfirmarExcluir");
++  assert.ok(confirmar);
++  assert.ok(
++    confirmar.parentElement.parentElement.textContent.includes(
++      "estoque atual será mantido",
++    ),
++  );
++  confirmar.click();
++  await new Promise((r) => setImmediate(r));
++  await new Promise((r) => setImmediate(r));
++}
++test("falha real do servidor mantém nota na lista e mostra motivo em vez de sucesso falso", async (t) => {
++  const f = await pagina(t, { falhas: [1] });
++  await excluir(f, [1]);
++  assert.ok(f.w.document.querySelector('tbody input[data-id="1"]'));
++  assert.ok(f.w.document.body.textContent.includes("Estoque insuficiente"));
++  assert.ok(f.w.document.body.textContent.includes("mantida(s) na lista"));
++});
++test("lote parcial remove somente sucesso, preserva falha e avisa sobre estoque legado", async (t) => {
++  const f = await pagina(t, { falhas: [2] });
++  await excluir(f, [1, 2]);
++  assert.equal(f.w.document.querySelector('tbody input[data-id="1"]'), null);
++  assert.ok(f.w.document.querySelector('tbody input[data-id="2"]'));
++  assert.ok(
++    f.w.document.body.textContent.includes("foi mantido por falta de rastreio"),
++  );
++  assert.equal(f.calls.filter((c) => c.options.method === "DELETE").length, 2);
++});
+diff --git a/tests/entrada-fiscal/exclusao-legada.test.cjs b/tests/entrada-fiscal/exclusao-legada.test.cjs
+new file mode 100644
+index 0000000..56e0f09
+--- /dev/null
++++ b/tests/entrada-fiscal/exclusao-legada.test.cjs
+@@ -0,0 +1,131 @@
++const { test } = require("node:test"),
++  assert = require("node:assert/strict");
++const { ambiente } = require("./fixture.cjs");
++async function antiga(f, body = {}) {
++  return f.ERP.Entrada.create({
++    empresa_id: 1,
++    numero: "M-1795741292200",
++    fornecedor: "Fornecedor fictício",
++    situacao: "concluido",
++    valorTotal: 2000,
++    itens: [],
++    ...body,
++  });
++}
++test("entrada antiga da imagem sem itens pode ser excluída; saldo e produtos permanecem iguais", async (t) => {
++  const f = await ambiente(t),
++    row = await antiga(f),
++    antes = JSON.stringify(await f.ERP.Produto.findAll());
++  const r = await f.call("/manual/" + row.id, { method: "DELETE" });
++  assert.equal(r.status, 200, JSON.stringify(r.data));
++  assert.equal(r.data.success, true);
++  assert.equal(r.data.estoquePreservado, true);
++  assert.match(r.data.mensagem, /estoque atual foi mantido/);
++  assert.equal(await f.ERP.Entrada.findByPk(row.id), null);
++  assert.equal(JSON.stringify(await f.ERP.Produto.findAll()), antes);
++  assert.equal(await f.ERP.HistoricoEstoque.count(), 0);
++});
++test("legada com itens não presume quantidades/associações nem estorna estoque de qualquer empresa", async (t) => {
++  const f = await ambiente(t),
++    row = await antiga(f, {
++      itens: [
++        { produtoId: "produto-1", quantidade: 100 },
++        { produtoId: "produto-2", entEstoque: 999 },
++      ],
++    }),
++    antes = JSON.stringify(await f.ERP.Produto.findAll());
++  const r = await f.call("/manual/" + row.id, { method: "DELETE" });
++  assert.equal(r.status, 200);
++  assert.equal(r.data.estoquePreservado, true);
++  assert.equal(JSON.stringify(await f.ERP.Produto.findAll()), antes);
++  assert.equal(await f.ERP.HistoricoEstoque.count(), 0);
++});
++test("SaaS: ID de outra empresa e DELETE sem autenticação não excluem notas nem alteram saldos", async (t) => {
++  const f = await ambiente(t),
++    a = await antiga(f),
++    b = await antiga(f, { empresa_id: 2, numero: "outra" });
++  assert.equal(
++    (await f.call("/manual/" + a.id, { method: "DELETE", empresa: 2 })).status,
++    404,
++  );
++  assert.ok(await f.ERP.Entrada.findByPk(a.id));
++  assert.equal(
++    (await f.call("/manual/" + b.id, { method: "DELETE" })).status,
++    404,
++  );
++  assert.ok(await f.ERP.Entrada.findByPk(b.id));
++  assert.equal(
++    (await f.call("/manual/" + a.id, { method: "DELETE", empresa: null }))
++      .status,
++    401,
++  );
++  assert.equal(
++    (await f.call("/manual/" + b.id, { method: "DELETE", empresa: 2 })).status,
++    200,
++  );
++  assert.ok(await f.ERP.Entrada.findByPk(a.id));
++  assert.equal(
++    (await f.call("/manual/" + a.id, { method: "DELETE" })).status,
++    200,
++  );
++});
++test("entrada rastreada continua estornando estoque e mantém registro caso o estorno fique sem saldo", async (t) => {
++  const f = await ambiente(t),
++    produto = await f.ERP.Produto.findByPk("produto-1");
++  const r = await f.call("/manual", {
++    method: "POST",
++    body: {
++      numero: "nova",
++      situacao: "concluido",
++      itens: [
++        {
++          produtoId: produto.id,
++          quantidade: 2,
++          fator: 1,
++          entEstoque: 2,
++          unitario: 10,
++        },
++      ],
++    },
++  });
++  assert.equal(r.status, 201);
++  await produto.reload();
++  assert.equal(Number(produto.estoqueAtual), 17);
++  const del = await f.call("/manual/" + r.data.id, { method: "DELETE" });
++  assert.equal(del.status, 200);
++  assert.equal(del.data.estoquePreservado, false);
++  await produto.reload();
++  assert.equal(Number(produto.estoqueAtual), 15);
++  const bloqueada = await antiga(f, {
++    estoqueProcessado: true,
++    itens: [{ produtoId: produto.id, quantidade: 16, entEstoque: 16 }],
++  });
++  const fail = await f.call("/manual/" + bloqueada.id, { method: "DELETE" });
++  assert.equal(fail.status, 409);
++  assert.match(fail.data.error, /Estoque insuficiente/);
++  assert.ok(await f.ERP.Entrada.findByPk(bloqueada.id));
++  await produto.reload();
++  assert.equal(Number(produto.estoqueAtual), 15);
++});
++test("entrada rastreada não permite estornar produto de outra empresa; rascunho exclui sem movimentar estoque", async (t) => {
++  const f = await ambiente(t),
++    r = await antiga(f, {
++      estoqueProcessado: true,
++      itens: [{ produtoId: "produto-2", entEstoque: 1 }],
++    });
++  assert.equal(
++    (await f.call("/manual/" + r.id, { method: "DELETE" })).status,
++    404,
++  );
++  assert.ok(await f.ERP.Entrada.findByPk(r.id));
++  assert.equal(
++    Number((await f.ERP.Produto.findByPk("produto-2")).estoqueAtual),
++    15,
++  );
++  const draft = await antiga(f, { situacao: "pendente" });
++  assert.equal(
++    (await f.call("/manual/" + draft.id, { method: "DELETE" })).status,
++    200,
++  );
++  assert.equal(await f.ERP.HistoricoEstoque.count(), 0);
++});
+diff --git a/tests/entrada-fiscal/fixture.cjs b/tests/entrada-fiscal/fixture.cjs
+new file mode 100644
+index 0000000..3c28919
+--- /dev/null
++++ b/tests/entrada-fiscal/fixture.cjs
+@@ -0,0 +1,118 @@
++const crypto = require("node:crypto");
++function chave(numero = "123", serie = "1") {
++  const s =
++    "35" +
++    "2612" +
++    "12345678000195" +
++    "55" +
++    serie.padStart(3, "0") +
++    numero.padStart(9, "0") +
++    "1" +
++    "12345678";
++  let sum = 0,
++    w = 2;
++  for (let i = 42; i >= 0; i--) {
++    sum += Number(s[i]) * w;
++    w = w === 9 ? 2 : w + 1;
++  }
++  const dv = 11 - (sum % 11);
++  return s + (dv >= 10 ? 0 : dv);
++}
++function xml({
++  numero = "123",
++  serie = "1",
++  itens = 2,
++  protocolo = true,
++  extra = "",
++  descricao = "Produto de teste",
++  encoding = "UTF-8",
++} = {}) {
++  const k = chave(numero, serie);
++  return Buffer.from(
++    `\ufeff<?xml version="1.0" encoding="${encoding}"?>\n<nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe versao="4.00" Id="NFe${k}"><ide><cUF>35</cUF><natOp>Compra de mercadorias</natOp><mod>55</mod><serie>${serie}</serie><nNF>${numero}</nNF><dhEmi>2026-12-08T10:20:30-03:00</dhEmi><tpNF>1</tpNF><tpImp>1</tpImp><tpEmis>1</tpEmis><tpAmb>2</tpAmb></ide><emit><CNPJ>12345678000195</CNPJ><xNome>FORNECEDOR FICTÍCIO LTDA</xNome><IE>123456789</IE><CRT>3</CRT><enderEmit><xLgr>Rua de Teste</xLgr><nro>10</nro><xBairro>Centro</xBairro><xMun>São Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><fone>1133334444</fone></enderEmit></emit><dest><CNPJ>11111111111111</CNPJ><xNome>DESTINATÁRIO FICTÍCIO</xNome><IE>ISENTO</IE><enderDest><xLgr>Rua Exemplo</xLgr><nro>20</nro><xBairro>Bairro</xBairro><xMun>Belo Horizonte</xMun><UF>MG</UF><CEP>30000000</CEP></enderDest></dest>${Array.from({ length: itens }, (_, i) => `<det nItem="${i + 1}"><prod><cProd>P${i + 1}</cProd><xProd>${descricao} ${i + 1}</xProd><NCM>23099010</NCM><CFOP>5102</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>25.5000000000</vUnCom><vProd>51.00</vProd></prod><imposto><ICMS><ICMS00><orig>0</orig><CST>00</CST><vBC>51.00</vBC><pICMS>18.00</pICMS><vICMS>9.18</vICMS></ICMS00></ICMS><PIS><PISAliq><CST>01</CST><vBC>51.00</vBC><pPIS>1.65</pPIS><vPIS>0.84</vPIS></PISAliq></PIS><COFINS><COFINSAliq><CST>01</CST><vCOFINS>3.88</vCOFINS></COFINSAliq></COFINS><IPI><IPITrib><CST>50</CST><pIPI>0.00</pIPI><vIPI>0.00</vIPI></IPITrib></IPI></imposto><infAdProd>Preservar informação fiscal ${i + 1}</infAdProd></det>`).join("")}<total><ICMSTot><vBC>${itens * 51}.00</vBC><vICMS>${(itens * 9.18).toFixed(2)}</vICMS><vBCST>0.00</vBCST><vST>0.00</vST><vProd>${itens * 51}.00</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vPIS>1.68</vPIS><vCOFINS>7.76</vCOFINS><vOutro>0.00</vOutro><vNF>${itens * 51}.00</vNF><vTotTrib>20.00</vTotTrib></ICMSTot></total><transp><modFrete>9</modFrete><vol><qVol>2</qVol><esp>CAIXAS</esp><pesoL>10.000</pesoL><pesoB>11.000</pesoB></vol></transp><infAdic><infCpl>Documento fictício de homologação — conteúdo &amp; assinatura preservados. ${extra}</infCpl></infAdic></infNFe><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignatureValue>ASSINATURA-FICTICIA-NAO-VALIDA</SignatureValue></Signature></NFe>${protocolo ? `<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><chNFe>${k}</chNFe><dhRecbto>2026-12-08T10:20:40-03:00</dhRecbto><nProt>135260000000001</nProt><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e (simulado)</xMotivo></infProt></protNFe>` : ""}</nfeProc>\n`,
++    "utf8",
++  );
++}
++// Exercita o objeto de exportação real usado pelo app, sem conectar ao banco de produção.
++function registroProducao(f) {
++  const fs = require("node:fs"),
++    path = require("node:path"),
++    vm = require("node:vm");
++  const source = fs.readFileSync(
++    path.resolve(__dirname, "../../backend/models/index.js"),
++    "utf8",
++  );
++  const exportsCode = source.slice(source.indexOf("module.exports = {"));
++  const module = { exports: {} };
++  const context = {
++    module,
++    sequelize: f.db,
++    require(spec) {
++      if (spec === "../services/midias")
++        return { modelo: () => f.db.models.MidiaArquivo };
++      return f.load("backend/models/" + spec.replace(/^\.\//, "") + ".js");
++    },
++  };
++  for (const m of exportsCode.matchAll(/^  (\w+),/gm))
++    context[m[1]] = f.ERP[m[1]];
++  vm.runInNewContext(exportsCode, context);
++  return module.exports;
++}
++async function ambiente(t) {
++  const f = await require("../multiempresa/fixture.cjs").fixture(t, {
++      somenteModelos: true,
++    }),
++    express = require("express"),
++    jwt = require("jsonwebtoken");
++  const app = express();
++  app.use(express.json({ limit: "12mb" }));
++  app.use(f.load("backend/middleware/authUser.js").authUser);
++  const registry = registroProducao(f);
++  const mov = f
++    .load("backend/routes/movimentacoesEstoqueRoutes.js")
++    .criarRotas(registry);
++  app.use("/api", mov);
++  app.use(
++    "/api/entrada",
++    f.load("backend/routes/entradaDocumentosRoutes.js").criar(registry, mov),
++  );
++  const server = app.listen(0, "127.0.0.1");
++  await new Promise((r) => server.once("listening", r));
++  t.after(
++    () =>
++      new Promise((r) => {
++        server.closeAllConnections();
++        server.close(r);
++      }),
++  );
++  const base = "http://127.0.0.1:" + server.address().port;
++  const call = async (path, { empresa = 1, method = "GET", body } = {}) => {
++    const token = empresa
++      ? jwt.sign({ id: empresa, empresaId: empresa }, f.secret, {
++          expiresIn: "1h",
++        })
++      : null;
++    const r = await fetch(base + "/api/entrada" + path, {
++      method,
++      headers: {
++        ...(token ? { Authorization: "Bearer " + token } : {}),
++        "Content-Type": "application/json",
++      },
++      body: body ? JSON.stringify(body) : undefined,
++    });
++    const bytes = Buffer.from(await r.arrayBuffer());
++    let data;
++    try {
++      data = JSON.parse(bytes);
++    } catch {}
++    return { status: r.status, headers: r.headers, bytes, data };
++  };
++  const importar = (bytes, empresa = 1) =>
++    call("/import-xml", {
++      empresa,
++      method: "POST",
++      body: { xmlOriginalBase64: bytes.toString("base64") },
++    });
++  return { ...f, call, importar };
++}
++module.exports = { xml, chave, ambiente, registroProducao };
+diff --git a/tests/entrada-fiscal/interface.test.cjs b/tests/entrada-fiscal/interface.test.cjs
+new file mode 100644
+index 0000000..03a653a
+--- /dev/null
++++ b/tests/entrada-fiscal/interface.test.cjs
+@@ -0,0 +1,155 @@
++const { test } = require("node:test"),
++  assert = require("node:assert/strict"),
++  fs = require("node:fs"),
++  path = require("node:path"),
++  { JSDOM } = require("jsdom");
++const code = fs.readFileSync(
++  path.join(__dirname, "../../frontend/compras/entrada-documentos.js"),
++  "utf8",
++);
++async function page(t) {
++  const d = new JSDOM(
++      '<table class="entradas-table"><thead><input type="checkbox" id="selectAll"></thead><tbody id="entradasTableBody">' +
++        [1, 2, 3, 4]
++          .map(
++            (id) => `<tr><td><input type="checkbox" data-id="${id}"></td></tr>`,
++          )
++          .join("") +
++        '</tbody></table><div class="actions-footer"><button id="btnDANFE" disabled>DANFE</button><button id="btnDownloadXML" disabled>XML</button><button id="btnEspelho">Espelho</button></div>',
++      {
++        url: "https://pethub.test/compras/entrada-mercadoria.html",
++        runScripts: "outside-only",
++      },
++    ),
++    w = d.window;
++  t.after(() => w.close());
++  const calls = [],
++    downloads = [],
++    popups = [];
++  let popupBloqueado = false;
++  w.URL.createObjectURL = (blob) => {
++    downloads.push(blob);
++    return "blob:documento-" + downloads.length;
++  };
++  w.URL.revokeObjectURL = () => {};
++  w.setTimeout = () => 0;
++  w.fetch = async (url, options) => {
++    calls.push({ url, options });
++    const id = /entrada\/(\d+)/.exec(url)?.[1];
++    if (url.endsWith("/documento"))
++      return new Response(
++        JSON.stringify(
++          id === "1"
++            ? { disponivel: true, danfeDisponivel: true, chave: "CHAVE1" }
++            : id === "4"
++              ? {
++                  disponivel: true,
++                  danfeDisponivel: false,
++                  chave: "CHAVE4",
++                  mensagem: "Modalidade não suportada para DANFE.",
++                }
++              : {
++                  disponivel: false,
++                  podeVincular: id === "3",
++                  mensagem:
++                    id === "2"
++                      ? "Entrada manual sem XML fiscal vinculado."
++                      : "O XML original desta nota fiscal não está disponível.",
++                },
++        ),
++        { headers: { "Content-Type": "application/json" } },
++      );
++    if (url.endsWith("/danfe"))
++      return new Response(Buffer.from("%PDF-1.4 PDF de teste"), {
++        headers: { "Content-Type": "application/pdf" },
++      });
++    return new Response("<NFe>original</NFe>", {
++      headers: { "Content-Type": "application/xml" },
++    });
++  };
++  w.open = () => {
++    if (popupBloqueado) return null;
++    const tab = {
++      document: { body: {} },
++      location: {
++        replace(url) {
++          tab.url = url;
++        },
++      },
++      close() {
++        tab.closed = true;
++      },
++    };
++    popups.push(tab);
++    return tab;
++  };
++  w.HTMLAnchorElement.prototype.click = function () {
++    calls.push({ download: this.download, href: this.href });
++  };
++  w.eval(code);
++  await new Promise((r) => setImmediate(r));
++  const tick = async () => {
++    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
++  };
++  async function choose(ids) {
++    for (const input of w.document.querySelectorAll("tbody input"))
++      input.checked = ids.includes(Number(input.dataset.id));
++    const target = w.document.querySelector("tbody input");
++    target.dispatchEvent(new w.Event("change", { bubbles: true }));
++    await tick();
++  }
++  return {
++    w,
++    calls,
++    downloads,
++    popups,
++    choose,
++    tick,
++    setPopupBloqueado(v) {
++      popupBloqueado = v;
++    },
++  };
++}
++test("seleção nenhuma/única/múltipla/manual atualiza botões imediatamente e Espelho fica oculto", async (t) => {
++  const p = await page(t),
++    $ = (id) => p.w.document.getElementById(id);
++  assert.equal($("btnDANFE").disabled, true);
++  assert.equal($("btnDownloadXML").disabled, true);
++  assert.equal($("btnEspelho").hidden, true);
++  await p.choose([1]);
++  assert.equal($("btnDANFE").disabled, false);
++  assert.equal($("btnDownloadXML").disabled, false);
++  await p.choose([1, 3]);
++  assert.equal($("btnDANFE").disabled, true);
++  assert.match($("entradaDocumentoAviso").textContent, /apenas uma/);
++  await p.choose([2]);
++  assert.equal($("btnDownloadXML").disabled, true);
++  assert.match($("entradaDocumentoAviso").textContent, /manual/);
++  await p.choose([]);
++  assert.equal($("btnDANFE").disabled, true);
++  await p.choose([4]);
++  assert.equal($("btnDANFE").disabled, true);
++  assert.equal($("btnDownloadXML").disabled, false);
++});
++test("DANFE abre aba sincronamente, faz requisição autenticada por ID e XML inicia download com nome correto", async (t) => {
++  const p = await page(t),
++    $ = (id) => p.w.document.getElementById(id);
++  await p.choose([1]);
++  $("btnDANFE").click();
++  assert.equal(p.popups.length, 1);
++  assert.equal($("btnDANFE").disabled, true);
++  await p.tick();
++  assert.equal(p.popups[0].url, "blob:documento-1");
++  assert.equal(p.popups[0].opener, null);
++  assert.equal(
++    p.calls.find((c) => c.url?.endsWith("/1/danfe")).options.credentials,
++    "include",
++  );
++  $("btnDownloadXML").click();
++  await p.tick();
++  assert.ok(p.calls.some((c) => c.download === "NFe-CHAVE1.xml"));
++  assert.equal(p.downloads.length, 2);
++  p.setPopupBloqueado(true);
++  $("btnDANFE").click();
++  assert.match($("entradaDocumentoAviso").textContent, /bloqueou a nova aba/);
++});
+diff --git a/tests/entrada-fiscal/manual-interface.test.cjs b/tests/entrada-fiscal/manual-interface.test.cjs
+new file mode 100644
+index 0000000..3b43898
+--- /dev/null
++++ b/tests/entrada-fiscal/manual-interface.test.cjs
+@@ -0,0 +1,255 @@
++const { test } = require("node:test"),
++  assert = require("node:assert/strict"),
++  fs = require("node:fs"),
++  path = require("node:path"),
++  { JSDOM } = require("jsdom");
++const root = path.resolve(__dirname, "../..");
++async function pagina(t, { id = "60002", postHandler } = {}) {
++  const dom = new JSDOM(
++      fs.readFileSync(
++        path.join(root, "frontend/compras/entrada-manual.html"),
++        "utf8",
++      ),
++      {
++        url:
++          "https://pethub.test/compras/entrada-manual.html" +
++          (id ? "?id=" + id : ""),
++        runScripts: "outside-only",
++        pretendToBeVisual: true,
++      },
++    ),
++    w = dom.window;
++  t.after(() => w.close());
++  const errors = [],
++    calls = [],
++    intervalos = [],
++    timers = [];
++  w.console = { log() {}, debug() {}, warn() {}, error() {} };
++  w.alert = () => {};
++  w.requestAnimationFrame = (fn) => fn();
++  w.setTimeout = (fn, ms) => {
++    timers.push({ fn, ms });
++    return timers.length;
++  };
++  w.setInterval = (fn, ms) => {
++    intervalos.push({ fn, ms });
++    return intervalos.length;
++  };
++  w.addEventListener("error", (e) => {
++    errors.push(e.error);
++    e.preventDefault();
++  });
++  const entrada = {
++    id: 60002,
++    fornecedor: "Fornecedor",
++    numero: "655076",
++    serie: "1",
++    dataEmissao: "2026-04-16",
++    dataEntrada: "2026-12-08",
++    itens: Array.from({ length: 4 }, (_, i) => ({
++      id: 1796742732034,
++      codigo: String(i),
++      descricao: "Produto " + i,
++      quantidade: 1,
++      fator: 1,
++      unitario: 10,
++      totalBruto: 10,
++      ...(i === 0 ? { produtoId: "produto-1", matchedId: "produto-1" } : {}),
++    })),
++  };
++  w.sessionStorage.setItem(
++    "entradaImported",
++    JSON.stringify({
++      numero: "NOTA-ANTIGA",
++      items: [{ descricao: "Item de outra nota" }],
++    }),
++  );
++  w.sessionStorage.setItem("entradaImported_auto", "1");
++  w.fetch = async (url, options = {}) => {
++    calls.push({ url: String(url), options });
++    if (/\/api\/entrada\/manual/.test(url) && options.method)
++      return postHandler
++        ? postHandler(url, options)
++        : new Response(
++            JSON.stringify({
++              ...entrada,
++              ...JSON.parse(options.body),
++              id: 60002,
++              estoqueProcessado: true,
++            }),
++            { status: 200 },
++          );
++    if (String(url).endsWith("/api/entrada/manual/60002"))
++      return new Response(JSON.stringify(entrada));
++    return new Response("[]");
++  };
++  w.eval(
++    fs.readFileSync(
++      path.join(root, "frontend/components/quantidades.js"),
++      "utf8",
++    ),
++  );
++  w.eval(
++    fs.readFileSync(
++      path.join(root, "frontend/compras/entrada-manual.js"),
++      "utf8",
++    ),
++  );
++  await new Promise((r) => setImmediate(r));
++  await new Promise((r) => setImmediate(r));
++  return { w, errors, calls, intervalos, timers, entrada };
++}
++test("reabrir por ID ignora sessão antiga, usa linhas únicas e altera somente o item escolhido sem erro de dashboard", async (t) => {
++  const f = await pagina(t),
++    { w } = f;
++  assert.deepEqual(f.errors, []);
++  assert.equal(w.currentEntradaId, 60002);
++  assert.equal(w.document.querySelector("#numero").value, "655076");
++  const itens = w.itensEntrada;
++  assert.equal(itens.length, 4);
++  assert.equal(new Set(itens.map((i) => i.id)).size, 4);
++  assert.equal(itens[0].produtoId, "produto-1");
++  const campo = w.document.querySelectorAll(
++    'input[data-field="quantidade"]',
++  )[2];
++  campo.value = "6";
++  campo.dispatchEvent(new w.Event("input", { bubbles: true }));
++  assert.deepEqual(
++    Array.from(w.itensEntrada, (i) => i.quantidade),
++    [1, 1, 6, 1],
++  );
++  assert.deepEqual(f.errors, []);
++});
++test("finalização bloqueia clique repetido e autosave, não lança estoque no navegador e conserva ID após sucesso", async (t) => {
++  let release;
++  const pending = new Promise((r) => (release = r)),
++    f = await pagina(t, {
++      postHandler: async (url, o) => {
++        await pending;
++        return new Response(
++          JSON.stringify({
++            ...JSON.parse(o.body),
++            id: 60002,
++            estoqueProcessado: true,
++          }),
++        );
++      },
++    }),
++    { w } = f;
++  const first = w.finalizarEntrada();
++  const second = w.finalizarEntrada();
++  await w.salvarRascunhoSilencioso();
++  for (const timer of f.intervalos) timer.fn();
++  await second;
++  assert.equal(f.calls.filter((c) => c.options.method === "PUT").length, 1);
++  assert.equal(w.document.getElementById("btnFinalizar").disabled, true);
++  release();
++  await first;
++  await w.salvarRascunhoSilencioso();
++  assert.equal(f.calls.filter((c) => c.options.method === "PUT").length, 1);
++  assert.ok(
++    !f.calls.some((c) => /\/api\/itens/.test(c.url) && c.options.method),
++  );
++  assert.equal(w.currentEntradaId, 60002);
++  assert.equal(w.document.getElementById("btnFinalizar").disabled, true);
++  assert.deepEqual(f.errors, []);
++});
++test("erro ao finalizar mantém o rascunho e permite nova tentativa sem criar outro lançamento", async (t) => {
++  const f = await pagina(t, {
++    postHandler: () =>
++      new Response(JSON.stringify({ error: "Falha simulada de banco" }), {
++        status: 500,
++      }),
++  });
++  await f.w.finalizarEntrada();
++  assert.equal(f.w.currentEntradaId, 60002);
++  assert.equal(f.w.document.getElementById("btnFinalizar").disabled, false);
++  assert.equal(f.w.itensEntrada.length, 4);
++  assert.ok(f.w.document.body.textContent.includes("Falha simulada de banco"));
++  assert.ok(
++    !f.calls.some((c) => c.options.method === "POST" && /entrada/.test(c.url)),
++  );
++});
++test("finalizar aguarda rascunho em andamento e usa o mesmo ID sem concorrência", async (t) => {
++  let release;
++  const gate = new Promise((r) => (release = r));
++  let n = 0;
++  const f = await pagina(t, {
++    postHandler: async (url, o) => {
++      const body = JSON.parse(o.body);
++      if (++n === 1) await gate;
++      return new Response(
++        JSON.stringify({
++          ...body,
++          id: 60002,
++          estoqueProcessado: body.situacao === "concluido",
++        }),
++      );
++    },
++  });
++  const save = f.w.salvarRascunhoSilencioso();
++  const finish = f.w.finalizarEntrada();
++  await new Promise((r) => setImmediate(r));
++  assert.equal(n, 1);
++  release();
++  await save;
++  await finish;
++  assert.equal(n, 2);
++  const writes = f.calls.filter((c) => c.options.method === "PUT");
++  assert.ok(writes.every((c) => c.url === "/api/entrada/manual/60002"));
++  assert.equal(JSON.parse(writes[0].options.body).situacao, "pendente");
++  assert.equal(JSON.parse(writes[1].options.body).situacao, "concluido");
++});
++test("resposta sem confirmação de estoque não dispara criação de produtos pelo navegador", async (t) => {
++  const f = await pagina(t, {
++    postHandler: () =>
++      new Response(JSON.stringify({ id: 60002, situacao: "concluido" })),
++  });
++  await f.w.finalizarEntrada();
++  assert.equal(f.w.currentEntradaId, 60002);
++  assert.equal(f.w.document.getElementById("btnFinalizar").disabled, false);
++  assert.ok(
++    !f.calls.some((c) => /\/api\/itens/.test(c.url) && c.options.method),
++  );
++  assert.ok(
++    f.w.document.body.textContent.includes("não confirmou a finalização"),
++  );
++});
++
++test("exclusão recusada pelo servidor preserva formulário, itens e ID em edição", async (t) => {
++  const f = await pagina(t, {
++    postHandler: () =>
++      new Response(
++        JSON.stringify({ error: "Estoque insuficiente para excluir." }),
++        { status: 409 },
++      ),
++  });
++  f.w.confirmar = async () => true;
++  await f.w.excluirNota();
++  assert.equal(f.w.currentEntradaId, 60002);
++  assert.equal(f.w.itensEntrada.length, 4);
++  assert.equal(f.w.document.getElementById("numero").value, "655076");
++  assert.ok(
++    f.w.document.body.textContent.includes(
++      "Estoque insuficiente para excluir.",
++    ),
++  );
++});
++test("exclusão de nota legada confirmada limpa formulário e informa preservação do estoque", async (t) => {
++  const f = await pagina(t, {
++    postHandler: () =>
++      new Response(JSON.stringify({ success: true, estoquePreservado: true })),
++  });
++  let aviso = "";
++  f.w.confirmar = async (msg) => {
++    aviso = msg;
++    return true;
++  };
++  await f.w.excluirNota();
++  assert.ok(aviso.includes("mantendo o estoque atual"));
++  assert.equal(f.w.currentEntradaId, null);
++  assert.equal(f.w.itensEntrada.length, 0);
++  assert.ok(
++    f.w.document.body.textContent.includes("estoque atual foi mantido"),
++  );
++});
+diff --git a/tests/entrada-fiscal/retomada.test.cjs b/tests/entrada-fiscal/retomada.test.cjs
+new file mode 100644
+index 0000000..4d2caef
+--- /dev/null
++++ b/tests/entrada-fiscal/retomada.test.cjs
+@@ -0,0 +1,117 @@
++const { test } = require("node:test"),
++  assert = require("node:assert/strict");
++const { ambiente, xml } = require("./fixture.cjs");
++test("registro de produção disponibiliza histórico e permite finalizar XML retomado com produtos novos e já vinculados", async (t) => {
++  const f = await ambiente(t),
++    { registroProducao } = require("./fixture.cjs");
++  assert.equal(registroProducao(f).HistoricoEstoque, f.ERP.HistoricoEstoque);
++  const r = await f.importar(xml({ itens: 4 }));
++  assert.equal(r.status, 201);
++  const id = r.data.id;
++  const p = await f.ERP.Produto.findByPk("produto-1"),
++    antes = Number(p.estoqueAtual);
++  const itens = [
++    {
++      id: 1796742732034,
++      codigo: "P1",
++      descricao: "Produto já vinculado",
++      matchedId: p.id,
++      produtoId: p.id,
++      quantidade: 1,
++      fator: 1,
++      entEstoque: 1,
++      unitario: 115.5,
++    },
++    ...[118.3, 146.94, 184.9].map((unitario, i) => ({
++      id: 1796742732034,
++      codigo: "P" + (i + 2),
++      descricao: "Produto novo " + i,
++      quantidade: i === 2 ? 6 : 1,
++      fator: 1,
++      entEstoque: i === 2 ? 6 : 1,
++      unitario,
++      ncm: "23099010",
++    })),
++  ];
++  assert.equal(
++    (
++      await f.call("/manual/" + id, {
++        method: "PUT",
++        body: { itens, situacao: "pendente" },
++      })
++    ).status,
++    200,
++  );
++  const reopened = await f.call("/manual/" + id);
++  assert.equal(reopened.data.itens.length, 4);
++  const done = await f.call("/manual/" + id, {
++    method: "PUT",
++    body: { ...reopened.data, situacao: "concluido" },
++  });
++  assert.equal(done.status, 200, JSON.stringify(done.data));
++  assert.equal(done.data.estoqueProcessado, true);
++  assert.equal(await f.ERP.HistoricoEstoque.count(), 4);
++  assert.equal(
++    Number((await f.ERP.Produto.findByPk(p.id)).estoqueAtual),
++    antes + 1,
++  );
++  for (let i = 0; i < 4; i++) {
++    const item = done.data.itens[i],
++      prod = await f.ERP.Produto.findByPk(item.produtoId);
++    assert.equal(Number(prod.custoBase), itens[i].unitario);
++    assert.equal(
++      Number(prod.estoqueAtual),
++      i === 0 ? antes + 1 : itens[i].quantidade,
++    );
++    assert.equal(prod.empresa_id, 1);
++  }
++  const docs = await f.call("/" + id + "/documento");
++  assert.equal(docs.data.disponivel, true);
++  assert.deepEqual((await f.call("/" + id + "/xml")).bytes, xml({ itens: 4 }));
++  assert.equal((await f.call("/" + id + "/danfe")).status, 200);
++  const repeat = await f.call("/manual/" + id, {
++    method: "PUT",
++    body: { ...done.data, situacao: "concluido" },
++  });
++  assert.equal(repeat.status, 200);
++  assert.equal(await f.ERP.HistoricoEstoque.count(), 4);
++  assert.equal(
++    (
++      await f.call("/manual/" + id, {
++        method: "PUT",
++        empresa: 2,
++        body: { itens, situacao: "concluido" },
++      })
++    ).status,
++    404,
++  );
++});
++test("falha de histórico desfaz produtos e estoque; retomada posterior conclui uma única vez", async (t) => {
++  const f = await ambiente(t),
++    r = await f.importar(xml()),
++    id = r.data.id,
++    antes = await f.ERP.Produto.count();
++  f.ERP.HistoricoEstoque.addHook("beforeCreate", "falha", () => {
++    throw Error("Falha simulada de histórico");
++  });
++  const failed = await f.call("/manual/" + id, {
++    method: "PUT",
++    body: { situacao: "concluido" },
++  });
++  assert.equal(failed.status, 500);
++  assert.equal(await f.ERP.Produto.count(), antes);
++  assert.equal(await f.ERP.HistoricoEstoque.count(), 0);
++  assert.equal((await f.ERP.Entrada.findByPk(id)).situacao, "pendente");
++  f.ERP.HistoricoEstoque.removeHook("beforeCreate", "falha");
++  assert.equal(
++    (
++      await f.call("/manual/" + id, {
++        method: "PUT",
++        body: { situacao: "concluido" },
++      })
++    ).status,
++    200,
++  );
++  assert.equal(await f.ERP.Produto.count(), antes + 2);
++  assert.equal(await f.ERP.HistoricoEstoque.count(), 2);
++});

@@ -2757,7 +2757,8 @@ function configurarEventListenersEntrada() {
           <h3 style="margin:0 0 10px;font-size:18px;color:#b71c1c;">Excluir entrada(s)?</h3>
           <p style="margin:0 0 22px;color:#444;font-size:14px;line-height:1.5;">
             Os dados de <strong>${selecionados.length} entrada(s)</strong> serão <strong>excluídos permanentemente</strong> do sistema e do banco de dados.<br><br>
-            <span style="color:#666;">Os produtos cadastrados <strong>não serão removidos</strong>.</span>
+            <span style="color:#666;">Os produtos cadastrados <strong>não serão removidos</strong>.<br>
+            Nas entradas antigas sem rastreio transacional, somente o registro será excluído e o estoque atual será mantido. Nas entradas rastreadas, o estoque será estornado se houver saldo suficiente.</span>
           </p>
           <div style="display:flex;gap:12px;justify-content:center;">
             <button id="__btnCancelarExcluir" style="padding:10px 24px;border-radius:6px;border:1px solid #ccc;background:#f5f5f5;cursor:pointer;font-size:14px;">Cancelar</button>
@@ -2792,8 +2793,10 @@ function configurarEventListenersEntrada() {
             const res = await fetch("/api/entrada/manual/" + id, {
               method: "DELETE",
             });
-            if (!res.ok) throw new Error("Status " + res.status);
-            return { id, ok: true };
+            const body = await res.json().catch(() => null);
+            if (!res.ok) throw new Error(body?.error || body?.erro || "Não foi possível excluir a entrada (HTTP " + res.status + ").");
+            if (!body?.success) throw new Error("O servidor não confirmou a exclusão da entrada.");
+            return { id, ok: true, estoquePreservado:body.estoquePreservado === true };
           } catch (err) {
             console.error("Erro ao excluir entrada", id, err);
             return { id, ok: false, err: String(err) };
@@ -2801,31 +2804,16 @@ function configurarEventListenersEntrada() {
         }),
       );
 
-      // SEMPRE remover do cache local — o usuário já confirmou a exclusão
-      selecionados.forEach((id) => {
-        entradasData = entradasData.filter((e) => String(e.id) !== String(id));
-      });
-
-      const failed = apiResults.filter((r) => !r.ok);
-      if (failed.length) {
-        console.warn("Entradas que falharam no servidor:", failed);
-        try {
-          showEntradaToast(
-            `Removido da lista. ${failed.length} entrada(s) podem não ter sido excluídas do banco — verifique se o servidor está ativo.`,
-            5200,
-          );
-        } catch (e) {
-          alert(
-            `Removido da lista. ${failed.length} entrada(s) podem não ter sido excluídas do banco.`,
-          );
-        }
-      } else {
-        try {
-          showEntradaToast(
-            `${selecionados.length} entrada(s) excluída(s) com sucesso.`,
-          );
-        } catch (e) {}
-      }
+      // Remover da lista somente as exclusões confirmadas pelo servidor.
+      const removidos = new Set(apiResults.filter(r=>r.ok).map(r=>String(r.id)));
+      entradasData = entradasData.filter(e=>!removidos.has(String(e.id)));
+      const failed = apiResults.filter(r=>!r.ok);
+      const preservados = apiResults.filter(r=>r.ok && r.estoquePreservado).length;
+      const mensagens = [];
+      if(removidos.size) mensagens.push(`${removidos.size} entrada(s) excluída(s) com sucesso.`);
+      if(preservados) mensagens.push(`O estoque de ${preservados} entrada(s) antiga(s) foi mantido por falta de rastreio transacional.`);
+      if(failed.length) mensagens.push(`${failed.length} entrada(s) não excluída(s) e mantida(s) na lista. `+failed.map(r=>`Entrada ${r.id}: ${r.err}`).join(' '));
+      showEntradaToast(mensagens.join(' '),failed.length || preservados ? 9000 : 4000);
 
       // Reaplicar filtro/pesquisa e renderizar
       realizarPesquisaEntrada();

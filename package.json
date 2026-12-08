@@ -42,7 +42,8 @@
     "xlsx": "^0.18.5",
     "xml2js": "^0.6.2",
     "openai": "7.64.0",
-    "ajv": "8.20.0"
+    "ajv": "8.20.0",
+    "sax": "1.4.3"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

@@ -215,3 +215,41 @@ test("resposta sem confirmação de estoque não dispara criação de produtos p
     f.w.document.body.textContent.includes("não confirmou a finalização"),
   );
 });
+
+test("exclusão recusada pelo servidor preserva formulário, itens e ID em edição", async (t) => {
+  const f = await pagina(t, {
+    postHandler: () =>
+      new Response(
+        JSON.stringify({ error: "Estoque insuficiente para excluir." }),
+        { status: 409 },
+      ),
+  });
+  f.w.confirmar = async () => true;
+  await f.w.excluirNota();
+  assert.equal(f.w.currentEntradaId, 60002);
+  assert.equal(f.w.itensEntrada.length, 4);
+  assert.equal(f.w.document.getElementById("numero").value, "655076");
+  assert.ok(
+    f.w.document.body.textContent.includes(
+      "Estoque insuficiente para excluir.",
+    ),
+  );
+});
+test("exclusão de nota legada confirmada limpa formulário e informa preservação do estoque", async (t) => {
+  const f = await pagina(t, {
+    postHandler: () =>
+      new Response(JSON.stringify({ success: true, estoquePreservado: true })),
+  });
+  let aviso = "";
+  f.w.confirmar = async (msg) => {
+    aviso = msg;
+    return true;
+  };
+  await f.w.excluirNota();
+  assert.ok(aviso.includes("mantendo o estoque atual"));
+  assert.equal(f.w.currentEntradaId, null);
+  assert.equal(f.w.itensEntrada.length, 0);
+  assert.ok(
+    f.w.document.body.textContent.includes("estoque atual foi mantido"),
+  );
+});
