@@ -789,8 +789,11 @@ async function criarRascunhoNoServidor(parsed) {
     } catch (e) {
       /* noop */
     }
-    const res = await fetch("/api/entrada/manual", {
-      method: "POST",
+    const fiscalId = parsed._entradaId;
+    delete payload._entradaId;
+    if (payload.dataEmissao) payload.dataEmissao = String(payload.dataEmissao).slice(0,10);
+    const res = await fetch("/api/entrada/manual" + (fiscalId ? "/"+encodeURIComponent(fiscalId) : ""), {
+      method: fiscalId ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
@@ -943,48 +946,21 @@ function configurarEventListenersEntrada() {
           fileInput.addEventListener("change", async function () {
             const f = this.files && this.files[0];
             if (!f) return;
-            const text = await f.text();
+            let fiscal;
+            try { fiscal = await window.PetHubEntradaDocumentos.importar(f); }
+            catch(e) { showEntradaToast(e.message,6000);this.value="";return; }
+            const text = fiscal.text;
+            if (fiscal.existente) {
+              showEntradaToast("Esta chave já foi importada. Abrindo a entrada existente.");
+              window.location.href = "./entrada-manual.html?id="+encodeURIComponent(fiscal.saved.id);
+              return;
+            }
             // tentar parsear o XML no cliente (mais rápido e evita idas desnecessárias ao servidor)
             try {
               const parsed = parseNFeXml(text);
               if (parsed && parsed.items && parsed.items.length > 0) {
-                // VALIDAÇÃO ANTI-DUPLICAÇÃO: verificar se já existe entrada com mesmo número+chave
-                try {
-                  const checkRes = await fetch("/api/entrada/manual");
-                  if (checkRes.ok) {
-                    const entradas = await checkRes.json();
-                    const numero = parsed.nNF || parsed.numero || "";
-                    const chave = parsed.chNFe || parsed.chaveAcesso || "";
-
-                    const duplicada = entradas.find((e) => {
-                      const numMatch =
-                        e.numero &&
-                        numero &&
-                        String(e.numero).trim() === String(numero).trim();
-                      const chaveMatch =
-                        e.chaveAcesso &&
-                        chave &&
-                        String(e.chaveAcesso).trim() === String(chave).trim();
-                      return numMatch || (chave && chaveMatch);
-                    });
-
-                    if (duplicada) {
-                      showEntradaToast(
-                        `⚠️ Esta nota fiscal (${numero}) já foi importada! Abrindo entrada existente...`,
-                        5000,
-                      );
-                      setTimeout(() => {
-                        window.location.href =
-                          "./entrada-manual.html?id=" +
-                          encodeURIComponent(duplicada.id);
-                      }, 1500);
-                      return;
-                    }
-                  }
-                } catch (err) {
-                  console.warn("Erro ao verificar duplicação:", err);
-                }
-
+                // O backend já preservou os bytes originais e criou um único rascunho.
+                parsed._entradaId = fiscal.saved.id;
                 // checar correspondências para cada item
                 try {
                   const candidates = await findCandidatesForItems(parsed.items);
@@ -1023,6 +999,11 @@ function configurarEventListenersEntrada() {
                     } catch (e) {
                       console.warn("criarRascunhoNoServidor falhou", e);
                     }
+                    // O rascunho fiscal já existe; nunca criar outra entrada por falha no mapeamento.
+                    if (fiscal?.saved?.id) {
+                      window.location.href = "./entrada-manual.html?id=" + encodeURIComponent(fiscal.saved.id);
+                      return;
+                    }
                     // fallback para sessionStorage se servidor não responder
                     try {
                       sessionStorage.setItem(
@@ -1046,6 +1027,11 @@ function configurarEventListenersEntrada() {
               );
             }
 
+            // Mesmo se o parser local falhar, o XML e o rascunho já estão persistidos.
+            if (fiscal?.saved?.id) {
+              window.location.href="./entrada-manual.html?id="+encodeURIComponent(fiscal.saved.id);
+              return;
+            }
             // fallback: enviar ao servidor para parsing/validação
             try {
               const res = await fetch("/api/entrada/import-xml", {
@@ -2848,7 +2834,7 @@ function configurarEventListenersEntrada() {
     });
   }
 
-  if (btnDANFE) {
+  if (btnDANFE && !window.PetHubEntradaDocumentos) {
     btnDANFE.addEventListener("click", () => {
       const selecionados = obterItensSelecionados();
       if (selecionados.length === 0) {
@@ -2878,7 +2864,7 @@ function configurarEventListenersEntrada() {
     });
   }
 
-  if (btnDownloadXML) {
+  if (btnDownloadXML && !window.PetHubEntradaDocumentos) {
     btnDownloadXML.addEventListener("click", () => {
       const selecionados = obterItensSelecionados();
       if (selecionados.length === 0) {
@@ -2944,6 +2930,10 @@ function realizarPesquisaEntrada() {
   );
 }
 
+function escaparTextoEntrada(value) {
+  return String(value ?? "-").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+}
+
 function renderizarTabelaEntradas() {
   const tbody = document.getElementById("entradasTableBody");
 
@@ -3006,14 +2996,14 @@ function renderizarTabelaEntradas() {
 
     row.innerHTML = `
             <td>
-                <input type="checkbox" data-id="${entrada.id}">
+                <input type="checkbox" data-id="${escaparTextoEntrada(entrada.id)}">
             </td>
-            <td>${entrada.fornecedor || "-"}</td>
-            <td>${entrada.numero || "-"}</td>
-            <td>${entrada.emissao || "-"}</td>
+            <td>${escaparTextoEntrada(entrada.fornecedor || "-")}</td>
+            <td>${escaparTextoEntrada(entrada.numero || "-")}</td>
+            <td>${escaparTextoEntrada(entrada.emissao || "-")}</td>
             <td>${valorDisplay}</td>
-            <td>${capitalizeStatus(entrada.situacao)}</td>
-            <td>${entrada.relProdutos || "-"}</td>
+            <td>${escaparTextoEntrada(capitalizeStatus(entrada.situacao))}</td>
+            <td>${escaparTextoEntrada(entrada.relProdutos || "-")}</td>
         `;
 
     // Adicionar evento de clique para abrir entrada

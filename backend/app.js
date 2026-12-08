@@ -352,18 +352,16 @@ app.use("/api/instancias", authUser, instanciaRoutes);
 // Movimentações manuais: uma transação para documento, saldo e histórico.
 /* GRANEL_AUTH_ESCOPO_V2 */
 app.use(["/api/entrada/manual", "/api/saida/manual"], authUser);
-app.use(
-  "/api",
-  require("./routes/movimentacoesEstoqueRoutes").criarRotas(
-    require("./models"),
-  ),
-);
+const movimentosEstoque = require("./routes/movimentacoesEstoqueRoutes").criarRotas(require("./models"));
+app.use("/api", movimentosEstoque);
+// Documentos fiscais usam o XML original e ficam antes das rotas legadas.
+app.use("/api/entrada", authUser, require("./routes/entradaDocumentosRoutes").criar(require("./models"), movimentosEstoque));
 // Integrar módulo Entrada de Mercadoria (Prisma + TypeScript)
 // entrada-mercadoria (compiled router)
 try {
-  const entradaRouter = require("./entrada-mercadoria/dist/routes/entradaRouter");
+  const entradaRouter = require("./entrada-mercadoria/runtime/routes/entradaRouter");
   app.use("/api/entrada", authUser, entradaRouter);
-  console.log("Mounted entrada-mercadoria from dist");
+  console.log("Mounted entrada-mercadoria runtime");
 } catch (err) {
   console.error("Módulo de compras indisponível:", err.message);
   app.use("/api/entrada", authUser, (req, res) =>

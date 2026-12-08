@@ -20,7 +20,7 @@ function criarRotas(models) {
       if (!req.user?.empresaId) throw erro("Empresa não identificada.", 403);
       await fn(req, res);
     } catch (e) {
-      console.error("[Movimentação estoque]", e.message);
+      console.error("[Movimentação estoque]", req.documentoFiscal || req.body?.xmlOriginalBase64 ? e.name : e.message);
       res
         .status(e.status || 500)
         .json({
@@ -59,6 +59,16 @@ function criarRotas(models) {
         const saved = await financeiro.salvar(emp, req.body, req.params.id);
         return res.status(req.params.id ? 200 : 201).json(saved);
       }
+      const fiscal = name === "entrada" && (req.documentoFiscal || req.body?.xmlOriginalBase64)
+        ? require("../services/entradaFiscal").criar(models) : null;
+      let documento = req.documentoFiscal;
+      if (fiscal) {
+        let permitido = false;
+        await require("../middleware/exigePermissao").exigePermissao("compras.entrada")(req,res,()=>{permitido=true;});
+        if (!permitido) return;
+        documento ||= await require("../services/entradaFiscal").analisar(require("../services/entradaFiscal").original(req.body.xmlOriginalBase64));
+        await fiscal.preparar();
+      }
       const saved = await db.transaction(async (transaction) => {
         let row = req.params.id
           ? await Model.findOne({
@@ -69,6 +79,11 @@ function criarRotas(models) {
           : null;
         if (req.params.id && !row)
           throw erro("Movimentação não encontrada.", 404);
+        if (fiscal && !row) {
+          if (models.Empresa) await models.Empresa.findByPk(emp,{transaction,lock:transaction.LOCK.UPDATE});
+          const existente = await Model.findOne({where:{empresa_id:emp,chaveAcesso:documento.chave},transaction});
+          if (existente) throw erro("Esta chave já possui entrada cadastrada. Atualize a lista para abrir a entrada existente.",409);
+        }
         if (row && concluido(row.situacao)) {
           if (!row.estoqueProcessado)
             throw erro(
@@ -110,6 +125,15 @@ function criarRotas(models) {
           );
         }
         const data = { ...(row?.toJSON() || {}), ...req.body };
+        if (fiscal) {
+          fiscal.conferir(data,documento);
+          if (row) fiscal.conferir(row,documento,{vincular:true});
+          data.chaveAcesso = documento.chave;
+          data.numero = documento.numero;
+          data.serie = documento.serie;
+          await fiscal.fornecedor(emp,documento,transaction);
+        }
+        delete data.xmlOriginalBase64;
         delete data.id;
         delete data.empresa_id;
         delete data.estoqueProcessado;
@@ -236,6 +260,7 @@ function criarRotas(models) {
             { ...data, estoqueProcessado: concluido(data.situacao) },
             { transaction },
           );
+        if (fiscal) await fiscal.gravar(emp,row.id,documento,transaction);
         return {
           ...row.toJSON(),
           updatedProducts: updated,
@@ -244,6 +269,7 @@ function criarRotas(models) {
       });
       res.status(req.params.id ? 200 : 201).json(saved);
     }
+    if (name === "entrada") r.gravarEntrada = gravar;
     r.post(base, handle(gravar));
     r.put(base + "/:id", handle(gravar));
     r.delete(

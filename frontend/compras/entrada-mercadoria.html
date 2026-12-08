@@ -1279,6 +1279,7 @@
           <button
             class="btn-action-footer btn-espelho disabled-action"
             id="btnEspelho"
+            hidden
             disabled
           >
             <i class="fas fa-file-alt"></i>
@@ -1289,7 +1290,9 @@
     </div>
 
     <!-- Script do menu (copiar para sua página) -->
-    <script src="./entrada-mercadoria.js"></script>
+    <style>#btnEspelho[hidden]{display:none!important} #entradaDocumentoAviso+button[hidden]{display:none!important}</style>
+    <script src="./entrada-documentos.js?v=20261208-fiscal30"></script>
+    <script src="./entrada-mercadoria.js?v=20261208-fiscal30"></script>
     <!-- Script global do calendário (copia do dashboard) -->
     <script src="../novo-atendimento-global.js?v=20261127-codigos1"></script>
   </body>
