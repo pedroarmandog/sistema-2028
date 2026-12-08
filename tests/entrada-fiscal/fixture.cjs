@@ -33,6 +33,31 @@ function xml({
     "utf8",
   );
 }
+// Exercita o objeto de exportação real usado pelo app, sem conectar ao banco de produção.
+function registroProducao(f) {
+  const fs = require("node:fs"),
+    path = require("node:path"),
+    vm = require("node:vm");
+  const source = fs.readFileSync(
+    path.resolve(__dirname, "../../backend/models/index.js"),
+    "utf8",
+  );
+  const exportsCode = source.slice(source.indexOf("module.exports = {"));
+  const module = { exports: {} };
+  const context = {
+    module,
+    sequelize: f.db,
+    require(spec) {
+      if (spec === "../services/midias")
+        return { modelo: () => f.db.models.MidiaArquivo };
+      return f.load("backend/models/" + spec.replace(/^\.\//, "") + ".js");
+    },
+  };
+  for (const m of exportsCode.matchAll(/^  (\w+),/gm))
+    context[m[1]] = f.ERP[m[1]];
+  vm.runInNewContext(exportsCode, context);
+  return module.exports;
+}
 async function ambiente(t) {
   const f = await require("../multiempresa/fixture.cjs").fixture(t, {
       somenteModelos: true,
@@ -42,13 +67,14 @@ async function ambiente(t) {
   const app = express();
   app.use(express.json({ limit: "12mb" }));
   app.use(f.load("backend/middleware/authUser.js").authUser);
+  const registry = registroProducao(f);
   const mov = f
     .load("backend/routes/movimentacoesEstoqueRoutes.js")
-    .criarRotas(f.ERP);
+    .criarRotas(registry);
   app.use("/api", mov);
   app.use(
     "/api/entrada",
-    f.load("backend/routes/entradaDocumentosRoutes.js").criar(f.ERP, mov),
+    f.load("backend/routes/entradaDocumentosRoutes.js").criar(registry, mov),
   );
   const server = app.listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
@@ -89,4 +115,4 @@ async function ambiente(t) {
     });
   return { ...f, call, importar };
 }
-module.exports = { xml, chave, ambiente };
+module.exports = { xml, chave, ambiente, registroProducao };

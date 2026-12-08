@@ -181,6 +181,7 @@ module.exports = {
   Produto,
   Fornecedor,
   Entrada,
+  HistoricoEstoque: require("./HistoricoEstoque"),
   Saida,
   ContaReceber,
   MovimentoHaver,

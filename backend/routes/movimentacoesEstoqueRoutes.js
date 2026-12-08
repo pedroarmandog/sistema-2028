@@ -179,11 +179,14 @@ function criarRotas(models) {
                 positivo: true,
               }),
               fator = Q.numero(it.fator ?? 1, { positivo: true });
-            const entrada = Q.embalagem(
-              qtd,
-              fator,
-              it.unitario ?? it.custo ?? null,
-            );
+            // XML permite até dez casas no unitário. O cadastro de custo usa centavos;
+            // o documento fiscal original continua intocado no armazenamento fiscal.
+            let custo = it.unitario ?? it.custo ?? null;
+            if (custo != null && custo !== "") {
+              try { custo = C.centavos(custo) / 100; }
+              catch { throw erro("Custo da embalagem inválido."); }
+            }
+            const entrada = Q.embalagem(qtd, fator, custo);
             const peso = name === "entrada" ? entrada.quantidade : qtd;
             if (
               name === "entrada" &&

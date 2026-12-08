@@ -242,7 +242,20 @@ async function salvarRascunhoSilencioso() {
   }
 }
 
+let entradaFinalizando = false;
+let entradaFinalizada = false;
+let rascunhoEmCurso = null;
 async function salvarRascunhoInterno(payload, silencioso = false) {
+  if (entradaFinalizando || entradaFinalizada) return false;
+  if (rascunhoEmCurso) return rascunhoEmCurso;
+  rascunhoEmCurso = gravarRascunhoServidor(payload, silencioso);
+  try {
+    return await rascunhoEmCurso;
+  } finally {
+    rascunhoEmCurso = null;
+  }
+}
+async function gravarRascunhoServidor(payload, silencioso = false) {
   try {
     // Adicionar flag de rascunho
     payload.situacao = "pendente";
@@ -436,19 +449,6 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   });
 
-  // Simular carregamento de dados
-  setTimeout(() => {
-    loadDashboardData();
-  }, 2000);
-
-  // Carregar estatísticas imediatamente
-  updateStatistics();
-
-  // Atualizar dados a cada 30 segundos
-  setInterval(() => {
-    updateStatistics();
-  }, 30000);
-
   // Garantir que submenus abram por clique (painel lateral) mesmo que a função de persistência não exista
   try {
     setupSubmenuClickHandlers();
@@ -592,6 +592,19 @@ function setupSubmenuClickHandlers() {
 
 let itensEntrada = [];
 let itemCounter = 1;
+let sequenciaLinhaEntrada = Date.now();
+function proximaLinhaEntrada() {
+  return ++sequenciaLinhaEntrada;
+}
+function escaparCampoEntrada(value) {
+  return String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+}
 // estado temporário para preservar foco/seleção durante re-renders
 let __editingState = null;
 
@@ -650,28 +663,30 @@ function inicializarEntradaManual() {
       Boolean(editingRaw) ||
       (Boolean(importedRaw) && String(importedAutoFlag) === "1");
 
+    if (entradaId) window.currentEntradaId = entradaId;
     if (entradaId || hasImportedData) {
-      // populate imported entrada (se houver)
-      try {
-        setTimeout(() => {
-          try {
-            checkAndPopulateImportedEntrada();
-          } catch (e) {
-            console.warn("populate imported failed", e);
-          }
-        }, 50);
-      } catch (e) {}
-      // populate draft/editing entrada (se houver)
-      try {
-        setTimeout(() => {
-          try {
-            checkAndPopulateDraft();
-          } catch (e) {
-            console.warn("populate draft failed", e);
-          }
-        }, 60);
-      } catch (e) {}
-
+      if (!entradaId) {
+        // populate imported entrada (se houver)
+        try {
+          setTimeout(() => {
+            try {
+              checkAndPopulateImportedEntrada();
+            } catch (e) {
+              console.warn("populate imported failed", e);
+            }
+          }, 50);
+        } catch (e) {}
+        // populate draft/editing entrada (se houver)
+        try {
+          setTimeout(() => {
+            try {
+              checkAndPopulateDraft();
+            } catch (e) {
+              console.warn("populate draft failed", e);
+            }
+          }, 60);
+        } catch (e) {}
+      }
       // Se um id foi passado, tentar carregar do servidor (caso o usuário tenha aberto ?id=123)
       if (entradaId) {
         (async function () {
@@ -1015,7 +1030,7 @@ function debounce(fn, wait) {
 
 function adicionarItem() {
   const item = {
-    id: Date.now(),
+    id: proximaLinhaEntrada(),
     numero: itemCounter++,
     codigo: "",
     descricao: "",
@@ -1071,9 +1086,9 @@ function renderizarItens() {
     const tr = document.createElement("tr");
     tr.innerHTML = `
             <td>${item.numero}</td>
-            <td><input type="text" value="${item.codigo || ""}" data-id="${item.id}" data-field="codigo" class="input-readonly" readonly style="width:80px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" /></td>
-            <td><input type="text" value="${item.descricao || ""}" data-id="${item.id}" data-field="descricao" style="width:150px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" /></td>
-            <td><input type="date" value="${item.validade || ""}" data-id="${item.id}" data-field="validade" style="width:130px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" /></td>
+            <td><input type="text" value="${escaparCampoEntrada(item.codigo || "")}" data-id="${item.id}" data-field="codigo" class="input-readonly" readonly style="width:80px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" /></td>
+            <td><input type="text" value="${escaparCampoEntrada(item.descricao || "")}" data-id="${item.id}" data-field="descricao" style="width:150px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" /></td>
+            <td><input type="date" value="${escaparCampoEntrada(item.validade || "")}" data-id="${item.id}" data-field="validade" style="width:130px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" /></td>
             <td><input type="text" inputmode="decimal" value="${item.quantidade || ""}" data-id="${item.id}" data-field="quantidade" style="width:80px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" step="0.001" /></td>
             <td><input type="text" inputmode="decimal" value="${item.fator || ""}" data-id="${item.id}" data-field="fator" style="width:60px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" step="0.001" /></td>
             <td><input type="text" inputmode="decimal" value="${item.entEstoque || ""}" data-id="${item.id}" data-field="entEstoque" style="width:80px;padding:4px;border:1px solid #dee2e6;border-radius:4px;" step="0.001" /></td>
@@ -1287,11 +1302,20 @@ function selectProduto(produto, inputEl, dropdownEl) {
   // encontrar no array de itensEntrada e atualizar campos básicos
   const item = itensEntrada.find((i) => i.id === id);
   if (item) {
-    item.matchedId = produto.id; item.produtoId=produto.id; item.unidade=produto.unidade || "UN";
-    item.fator=Number(produto.fatorCompra)||1; item.entEstoque=window.PetHubQuantidades.embalagem(item.quantidade,item.fator).quantidade;
+    item.matchedId = produto.id;
+    item.produtoId = produto.id;
+    item.unidade = produto.unidade || "UN";
+    item.fator = Number(produto.fatorCompra) || 1;
+    item.entEstoque = window.PetHubQuantidades.embalagem(
+      item.quantidade,
+      item.fator,
+    ).quantidade;
     item.codigo = produto.codigo || "";
     item.descricao = produto.nome || produto.descricao || "";
-    item.unitario = produto.custoBase!=null ? Number(produto.custoBase)*item.fator : (item.unitario||0);
+    item.unitario =
+      produto.custoBase != null
+        ? Number(produto.custoBase) * item.fator
+        : item.unitario || 0;
     item.totalBruto = item.quantidade * item.unitario;
     item.totalAquisicao = item.totalBruto;
     renderizarItens();
@@ -1316,7 +1340,12 @@ function atualizarItem(id, field, value) {
   // durante a digitação — isso evita que o input seja recriado e o dropdown desapareça.
   if (["quantidade", "fator", "entEstoque", "unitario"].includes(field)) {
     item[field] = Number(String(value).replace(",", ".")) || 0;
-    if(["quantidade","fator"].includes(field)) item.entEstoque=item.quantidade>0&&item.fator>0?window.PetHubQuantidades.embalagem(item.quantidade,item.fator).quantidade:0;
+    if (["quantidade", "fator"].includes(field))
+      item.entEstoque =
+        item.quantidade > 0 && item.fator > 0
+          ? window.PetHubQuantidades.embalagem(item.quantidade, item.fator)
+              .quantidade
+          : 0;
     // Recalcular totais do item
     item.totalBruto = item.quantidade * item.unitario;
     item.totalAquisicao = item.totalBruto; // Simplificado
@@ -1549,7 +1578,7 @@ function checkAndPopulateDraft() {
           0;
         return {
           ...it,
-          id: it.id || Date.now() + _num,
+          id: proximaLinhaEntrada(),
           numero: it.numero || _num,
           quantidade: quantidade,
           unitario: unitario,
@@ -1657,7 +1686,7 @@ function applyDraftData(entrada) {
           0;
         return {
           ...it,
-          id: it.id || Date.now() + _num,
+          id: proximaLinhaEntrada(),
           numero: it.numero || _num,
           quantidade: quantidade,
           unitario: unitario,
@@ -1693,6 +1722,8 @@ function applyDraftData(entrada) {
 
 function populateFromImported(obj) {
   try {
+    if (obj._entradaId || obj.id)
+      window.currentEntradaId = obj._entradaId || obj.id;
     if (obj.fornecedor) {
       const fEl = document.getElementById("fornecedor");
       const fIdEl = document.getElementById("fornecedorId");
@@ -1729,14 +1760,16 @@ function populateFromImported(obj) {
         const validadeISO = normalizeDateToISO(validadeRaw);
 
         const item = {
-          id: Date.now() + idx,
+          ...it,
+          id: proximaLinhaEntrada(),
           numero: itemCounter++,
           codigo: it.codigo || it.cProd || "",
           descricao: it.descricao || it.xProd || "",
           validade: validadeISO || "",
           quantidade: quantidade,
-          fator: 1,
-          entEstoque: quantidade,
+          fator: Number(it.fator) || 1,
+          entEstoque:
+            Number(it.entEstoque) || quantidade * (Number(it.fator) || 1),
           unitario: unitario,
           totalBruto: total,
           totalAquisicao: total,
@@ -2212,7 +2245,15 @@ function formatarMoeda(valor) {
 }
 
 async function finalizarEntrada() {
+  if (entradaFinalizando || entradaFinalizada) return;
+  entradaFinalizando = true;
+  const botoes = [
+    document.getElementById("btnFinalizar"),
+    document.getElementById("btnSalvarRascunho"),
+  ].filter(Boolean);
+  botoes.forEach((b) => (b.disabled = true));
   try {
+    if (rascunhoEmCurso) await rascunhoEmCurso;
     // Validações básicas
     const fornecedor = document.getElementById("fornecedor")?.value.trim();
     const numero = document.getElementById("numero")?.value.trim();
@@ -2319,118 +2360,24 @@ async function finalizarEntrada() {
       }
       return;
     }
-    // Limpar ID da entrada atual
-    window.currentEntradaId = null;
-    // remover entradaImported da sessão se existir (já foi persistida no banco)
-    try {
-      sessionStorage.removeItem("entradaImported");
-    } catch (e) {}
-
-    // Se o servidor retornou o objeto criado (ou não retornou JSON), tentar criar itens em meus-itens
-    try {
-      // fallback: se body for null, construir um objeto a partir do payload e do header Location
-      let created = body || null;
-      if (!created) {
-        try {
-          const loc =
-            res.headers && res.headers.get ? res.headers.get("Location") : null;
-          const inferredId = loc ? loc.split("/").pop() : "tmp-" + Date.now();
-          created = Object.assign({}, payload, { id: inferredId });
-          console.warn(
-            "finalizarEntrada: servidor não retornou JSON, usando payload como fallback (id:",
-            inferredId,
-            ")",
-          );
-        } catch (e) {
-          created = Object.assign({}, payload, { id: "tmp-" + Date.now() });
-        }
-      }
-      if (created && created.id && !created.estoqueProcessado) {
-        // O backend já cria/atualiza produtos e estoque quando situacao = "concluido".
-        // Aqui fazemos apenas fallback para itens sem matchedId caso o backend não tenha processado.
-        const updatedIds = new Set(
-          (created.updatedProducts || []).map((p) => String(p.id)),
-        );
-        for (const it of itensEntrada) {
-          try {
-            // Se o backend já processou este item (está em updatedProducts), pular
-            if (it.matchedId && updatedIds.has(String(it.matchedId))) continue;
-
-            const fatorVal = parseInt(it.fator || 1, 10) || 1;
-            const qtdEstoque = parseInt(it.entEstoque || 0, 10) || 0;
-            const qtdFinal =
-              qtdEstoque ||
-              Math.round(parseInt(it.quantidade || 0, 10) * fatorVal);
-
-            if (it.matchedId) {
-              // Produto existente — incrementar estoque (fallback se backend não fez)
-              if (qtdFinal > 0) {
-                await fetch(
-                  "/api/itens/" + encodeURIComponent(it.matchedId) + "/estoque",
-                  {
-                    method: "PUT",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      quantidade: qtdFinal,
-                      operacao: "adicionar",
-                      dataAjuste:
-                        created.dataEntrada || new Date().toISOString(),
-                    }),
-                  },
-                );
-              }
-            } else {
-              // Produto novo — criar no catálogo (fallback se backend não fez)
-              const nomeItem = (it.descricao || it.nome || "").trim();
-              if (!nomeItem) continue;
-              await fetch("/api/itens", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  codigo: it.codigo || "",
-                  nome: nomeItem,
-                  preco: Number(it.unitario || it.preco || 0) || 0,
-                  custoBase: Number(it.unitario || it.preco || 0) || 0,
-                  ncm: it.ncm || it.NCM || "",
-                  validade: it.validade || "",
-                  estoqueAtual: qtdFinal,
-                  fatorCompra: String(fatorVal),
-                }),
-              });
-            }
-          } catch (e) {
-            console.warn("Erro processando item em meus-itens (fallback)", e);
-          }
-        }
-
-        // Garantir que a entrada esteja com status 'concluido' no servidor
-        try {
-          if ((created.situacao || "").toLowerCase() !== "concluido") {
-            await fetch(
-              "/api/entrada/manual/" + encodeURIComponent(created.id),
-              {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ situacao: "concluido" }),
-              },
-            );
-          }
-        } catch (e) {
-          console.warn("Erro atualizando situacao da entrada", e);
-        }
-        // sinalizar para a listagem injetar/mostrar esta entrada ao voltar
-        try {
-          sessionStorage.setItem(
-            "injectedSavedEntrada",
-            JSON.stringify(created),
-          );
-        } catch (e) {
-          console.warn("sessionStorage set failed", e);
-        }
-      }
-    } catch (e) {
-      console.warn("finalizarEntrada: pós-criação falhou", e);
+    if (
+      !body?.id ||
+      body.estoqueProcessado !== true ||
+      !/final|conclu/i.test(body.situacao || "")
+    ) {
+      throw new Error(
+        "O servidor não confirmou a finalização e a movimentação de estoque. Atualize a entrada antes de tentar novamente.",
+      );
     }
+    entradaFinalizada = true;
+    window.currentEntradaId = body.id;
+    for (const key of [
+      "entradaImported",
+      "entradaImported_auto",
+      "editingEntrada",
+      "mappingSelections",
+    ])
+      sessionStorage.removeItem(key);
 
     // Garantir que o fornecedor esteja cadastrado no sistema
     try {
@@ -2491,6 +2438,9 @@ async function finalizarEntrada() {
           (err && err.message ? err.message : String(err)),
       );
     }
+  } finally {
+    entradaFinalizando = false;
+    botoes.forEach((b) => (b.disabled = entradaFinalizada));
   }
 }
 
