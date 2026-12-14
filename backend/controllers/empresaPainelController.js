@@ -164,120 +164,97 @@ async function criar(req, res) {
 
 // PUT /api/admin/empresas/:id — atualizar
 async function atualizar(req, res) {
+  if (!req.adminId)
+    return res.status(403).json({ error: "Ação restrita a administradores" });
   try {
-    const empresa = await EmpresaPainel.findByPk(req.params.id);
-    if (!empresa) {
-      return res.status(404).json({ error: "Empresa não encontrada" });
-    }
-
-    const camposPermitidos = [
-      "nome_fantasia",
-      "cep",
-      "endereco",
-      "email",
-      "telefone",
-      "foto",
-      "valor_mensalidade",
-      "data_vencimento",
-    ];
-    const dados = {};
-    for (const campo of camposPermitidos) {
-      if (req.body[campo] !== undefined) {
-        let val = req.body[campo];
-        // Normalizar email vazio -> null para não quebrar validação isEmail
-        if (campo === "email") {
-          if (val === "" || (typeof val === "string" && val.trim() === "")) {
-            val = null;
-          }
-        }
-        dados[campo] = val;
-      }
-    }
-
-    await empresa.update(dados);
-    return res.json(empresa);
-  } catch (err) {
-    console.error("[admin/empresas] Erro ao atualizar:", err);
-    return res.status(500).json({ error: "Erro interno do servidor" });
+    const dados = await require("../services/acessoEmpresa/cadastro").atualizar(
+      require("../models"),
+      req.params.id,
+      req.body || {},
+      req.adminId,
+    );
+    if (dados.empresa_sistema_id)
+      require("../middleware/authUser").invalidateEmpresaCache(
+        dados.empresa_sistema_id,
+      );
+    return res.json(dados);
+  } catch (e) {
+    console.warn("[admin/editar-empresa]", e.code || e.name);
+    return res
+      .status(e.status || 500)
+      .json({
+        error: e.status
+          ? e.message
+          : "Não foi possível salvar os dados da empresa. Nenhuma alteração foi confirmada.",
+      });
+  }
+}
+async function opcoesVinculo(req, res) {
+  if (!req.adminId)
+    return res.status(403).json({ error: "Ação restrita a administradores" });
+  try {
+    return res.json(
+      await require("../services/acessoEmpresa/cadastro").opcoes(
+        require("../models"),
+        req.params.id,
+      ),
+    );
+  } catch (e) {
+    return res
+      .status(e.status || 500)
+      .json({
+        error: e.status
+          ? e.message
+          : "Não foi possível carregar o vínculo da empresa.",
+      });
   }
 }
 
 // POST /api/admin/empresas/:id/bloquear
 async function bloquear(req, res) {
+  if (!req.adminId)
+    return res.status(403).json({ error: "Ação restrita a administradores" });
   try {
-    const empresa = await EmpresaPainel.findByPk(req.params.id);
-    if (!empresa) {
-      return res.status(404).json({ error: "Empresa não encontrada" });
-    }
-
-    await empresa.update({ status: "BLOQUEADO" });
-
-    // Invalidar cache da empresa no middleware authUser para bloqueio imediato
-    try {
-      const { invalidateEmpresaCache } = require("../middleware/authUser");
-      // Buscar empresa do sistema pelo CNPJ para obter o empresaId
-      if (empresa.cnpj) {
-        const cnpjLimpo = empresa.cnpj.replace(/\D/g, "");
-        const { Empresa } = require("../models");
-        const empresaSistema = await Empresa.findOne({ where: { cnpj: cnpjLimpo }, attributes: ["id"] });
-        if (empresaSistema) {
-          invalidateEmpresaCache(empresaSistema.id);
-        }
-      }
-    } catch (cacheErr) {
-      console.warn("[admin/empresas] Erro ao invalidar cache:", cacheErr && cacheErr.message);
-    }
-
-    return res.json({ message: "Empresa bloqueada com sucesso", empresa });
+    const r = await require("../services/acessoEmpresa/administracao")
+      .criar(require("../models"), {
+        invalidar: require("../middleware/authUser").invalidateEmpresaCache,
+      })
+      .alterar(req.params.id, "bloquear", req.body || {});
+    return res.json({
+      message: "Empresa bloqueada com sucesso",
+      empresa: r.empresa,
+    });
   } catch (err) {
-    console.error("[admin/empresas] Erro ao bloquear:", err);
-    return res.status(500).json({ error: "Erro interno do servidor" });
+    console.warn("[admin/acesso-empresa]", err.code || err.name);
+    return res.status(err.status || 500).json({
+      error: err.status
+        ? err.message
+        : "Não foi possível atualizar o acesso da empresa. Nenhuma alteração foi confirmada.",
+    });
   }
 }
 
 // POST /api/admin/empresas/:id/reativar
 async function reativar(req, res) {
+  if (!req.adminId)
+    return res.status(403).json({ error: "Ação restrita a administradores" });
   try {
-    const empresa = await EmpresaPainel.findByPk(req.params.id);
-    if (!empresa) {
-      return res.status(404).json({ error: "Empresa não encontrada" });
-    }
-
-    // Calcular nova data de vencimento (30 dias a partir de hoje)
-    const novaData = new Date();
-    novaData.setDate(novaData.getDate() + 30);
-    const dataVencimento = novaData.toISOString().split("T")[0];
-
-    await empresa.update({ status: "ATIVO", data_vencimento: dataVencimento });
-
-    // Registrar pagamento
-    await PagamentoPainel.create({
-      empresa_id: empresa.id,
-      valor: empresa.valor_mensalidade,
-      data_pagamento: new Date().toISOString().split("T")[0],
-      status: "PAGO",
-      observacao: "Reativação pelo painel admin",
+    const r = await require("../services/acessoEmpresa/administracao")
+      .criar(require("../models"), {
+        invalidar: require("../middleware/authUser").invalidateEmpresaCache,
+      })
+      .alterar(req.params.id, "reativar", req.body || {});
+    return res.json({
+      message: "Empresa reativada com sucesso",
+      empresa: r.empresa,
     });
-
-    // Invalidar cache da empresa no middleware authUser para desbloqueio imediato
-    try {
-      const { invalidateEmpresaCache } = require("../middleware/authUser");
-      if (empresa.cnpj) {
-        const cnpjLimpo = empresa.cnpj.replace(/\D/g, "");
-        const { Empresa } = require("../models");
-        const empresaSistema = await Empresa.findOne({ where: { cnpj: cnpjLimpo }, attributes: ["id"] });
-        if (empresaSistema) {
-          invalidateEmpresaCache(empresaSistema.id);
-        }
-      }
-    } catch (cacheErr) {
-      console.warn("[admin/empresas] Erro ao invalidar cache na reativação:", cacheErr && cacheErr.message);
-    }
-
-    return res.json({ message: "Empresa reativada com sucesso", empresa });
   } catch (err) {
-    console.error("[admin/empresas] Erro ao reativar:", err);
-    return res.status(500).json({ error: "Erro interno do servidor" });
+    console.warn("[admin/acesso-empresa]", err.code || err.name);
+    return res.status(err.status || 500).json({
+      error: err.status
+        ? err.message
+        : "Não foi possível atualizar o acesso da empresa. Nenhuma alteração foi confirmada.",
+    });
   }
 }
 
@@ -633,56 +610,29 @@ async function faturamento(req, res) {
 
 // POST /api/admin/empresas/:id/pagamento — registrar pagamento manual
 async function registrarPagamento(req, res) {
+  if (!req.adminId)
+    return res.status(403).json({ error: "Ação restrita a administradores" });
   try {
-    const empresa = await EmpresaPainel.findByPk(req.params.id);
-    if (!empresa) {
-      return res.status(404).json({ error: "Empresa não encontrada" });
-    }
-
-    const { valor, observacao } = req.body;
-
-    const pagamento = await PagamentoPainel.create({
-      empresa_id: empresa.id,
-      valor: valor || empresa.valor_mensalidade,
-      data_pagamento: new Date().toISOString().split("T")[0],
-      status: "PAGO",
-      observacao: observacao || "Pagamento registrado manualmente",
-    });
-
-    // Atualizar vencimento (+30 dias)
-    const novaData = new Date();
-    novaData.setDate(novaData.getDate() + 30);
-    await empresa.update({
-      status: "ATIVO",
-      data_vencimento: novaData.toISOString().split("T")[0],
-    });
-
-    // Invalidar cache da empresa no middleware authUser para liberar acesso imediato
-    try {
-      const { invalidateEmpresaCache } = require("../middleware/authUser");
-      if (empresa.cnpj) {
-        const cnpjLimpo = empresa.cnpj.replace(/\D/g, "");
-        const { Empresa } = require("../models");
-        const empresaSistema = await Empresa.findOne({ where: { cnpj: cnpjLimpo }, attributes: ["id"] });
-        if (empresaSistema) {
-          invalidateEmpresaCache(empresaSistema.id);
-        }
-      }
-    } catch (cacheErr) {
-      console.warn("[admin/pagamento] Erro ao invalidar cache:", cacheErr && cacheErr.message);
-    }
-
-    return res.status(201).json({ pagamento, empresa });
+    const r = await require("../services/acessoEmpresa/administracao")
+      .criar(require("../models"), {
+        invalidar: require("../middleware/authUser").invalidateEmpresaCache,
+      })
+      .alterar(req.params.id, "pagamento", req.body || {});
+    return res.status(201).json({ pagamento: r.pagamento, empresa: r.empresa });
   } catch (err) {
-    console.error("[admin/pagamento] Erro:", err);
-    return res.status(500).json({ error: "Erro interno do servidor" });
+    console.warn("[admin/acesso-empresa]", err.code || err.name);
+    return res.status(err.status || 500).json({
+      error: err.status
+        ? err.message
+        : "Não foi possível atualizar o acesso da empresa. Nenhuma alteração foi confirmada.",
+    });
   }
 }
 
 // Verificação de vencimentos (chamado pelo cron)
 async function verificarVencimentos() {
   try {
-    const hoje = new Date().toISOString().split("T")[0];
+    const hoje = require("../services/acessoEmpresa/datas").hoje();
     const ontem = new Date(Date.now() - 86400000).toISOString().split("T")[0];
 
     // Empresas vencidas hoje → marcar como VENCIDO
@@ -860,11 +810,15 @@ async function criarCompleta(req, res) {
       { transaction: t },
     );
 
-    if(req.file){
-      const salvo=await require("../services/midias").instancia().salvar(empresaSistema.id,req.file.buffer,"logos-empresas",{publico:true});
-      logoPath=salvo.url;
-      await empresaSistema.update({logo:salvo.caminho},{transaction:t});
-      await empresaPainel.update({logo:salvo.url},{transaction:t});
+    if (req.file) {
+      const salvo = await require("../services/midias")
+        .instancia()
+        .salvar(empresaSistema.id, req.file.buffer, "logos-empresas", {
+          publico: true,
+        });
+      logoPath = salvo.url;
+      await empresaSistema.update({ logo: salvo.caminho }, { transaction: t });
+      await empresaPainel.update({ logo: salvo.url }, { transaction: t });
     }
 
     // 3. Criar usuário vinculado à empresa
@@ -997,7 +951,9 @@ async function criarCompleta(req, res) {
   } catch (err) {
     await t.rollback();
     console.error("[admin/empresas/completa] Erro ao criar:", err);
-    return res.status(err.status||500).json({ error: err.publica?err.message:"Erro interno do servidor" });
+    return res
+      .status(err.status || 500)
+      .json({ error: err.publica ? err.message : "Erro interno do servidor" });
   }
 }
 
@@ -1430,6 +1386,7 @@ module.exports = {
   criar,
   criarCompleta,
   atualizar,
+  opcoesVinculo,
   bloquear,
   reativar,
   excluir,

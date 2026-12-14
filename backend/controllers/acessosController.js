@@ -308,31 +308,17 @@ async function verificarLimiteAcessos(empresaId) {
   try {
     await limparSessoesExpiradas();
 
-    // Buscar empresa no painel via CNPJ
-    const { Empresa, Op: OpModel } = require("../models");
-    const empresa = await Empresa.findByPk(empresaId, {
-      attributes: ["cnpj"],
+    // O vínculo por ID sobrevive à correção de CNPJ sem perder o limite de sessões.
+    const ERP = require("../models");
+    const empresa = await ERP.Empresa.findByPk(empresaId, {
+      attributes: ["id", "cnpj"],
     });
-
-    let empresaPainel = null;
-
-    if (empresa && empresa.cnpj) {
-      const cnpjLimpo = empresa.cnpj.replace(/\D/g, "");
-      // SQL nativo que limpa pontuação dos dois lados para garantir o match
-      // independente do formato armazenado (com ou sem pontuação)
-      const rows = await sequelize.query(
-        `SELECT id, limite_acessos FROM empresas_painel
-         WHERE REPLACE(REPLACE(REPLACE(REPLACE(cnpj,'.',''),'/',''),'-',''),' ','') = :cnpjLimpo
-         LIMIT 1`,
-        {
-          replacements: { cnpjLimpo },
-          type: sequelize.constructor.QueryTypes.SELECT,
-        },
-      );
-      if (rows && rows.length > 0) {
-        empresaPainel = rows[0];
-      }
-    }
+    const empresaPainel = empresa
+      ? await require("../services/acessoEmpresa/vinculo").painelDaEmpresa(
+          ERP,
+          empresa,
+        )
+      : null;
 
     if (!empresaPainel) {
       console.log(

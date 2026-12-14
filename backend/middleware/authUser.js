@@ -7,130 +7,43 @@ const JWT_EXPIRES_IN = "30d"; // JWT de longa duração — a validade real é c
 // Tempo máximo de inatividade de sessão — fonte única em acessosController
 const { SESSAO_TIMEOUT_MS } = require("../controllers/acessosController");
 
-// Cache simples em memória para usuários e status de empresa
+// Cache de identidade do usuário; bloqueio da empresa é validado no banco.
 const USER_CACHE = new Map(); // key: userId -> { user, expiresAt }
 const USER_CACHE_TTL = Number(process.env.USER_CACHE_TTL_MS) || 10 * 1000; // 10s default (reduzido de 60s para garantir sincronização)
 
-const EMPRESA_BLOCKED_CACHE = new Map(); // key: empresaId -> { blocked, expiresAt }
-const EMPRESA_CACHE_TTL = Number(process.env.EMPRESA_CACHE_TTL_MS) || 10 * 1000; // 10s default (reduzido de 5min para garantir bloqueio/desbloqueio imediato)
-
-/** Exportado para permitir invalidação externa (ex: ao bloquear/reativar pelo painel) */
+/** Invalida validações em andamento após commit administrativo. */
 function invalidateEmpresaCache(empresaId) {
-  if (empresaId != null) {
-    EMPRESA_BLOCKED_CACHE.delete(String(empresaId));
-    console.log(
-      `[authUser] Cache de empresa ${empresaId} invalidado manualmente`,
-    );
-  }
+  if (empresaId != null) EM_CURSO.delete("empresa:" + Number(empresaId));
 }
 
-/**
- * Verifica se a empresa do usuário está BLOQUEADA ou VENCIDA na tabela empresas_painel.
- * Retorna true se bloqueada/vencida, false caso contrário.
- * CORREÇÃO CRÍTICA: Se CNPJ não estiver cadastrado na tabela empresas_painel,
- * faz fallback para o campo `ativa` da tabela empresas (bloqueio manual pelo sistema).
- * Também verifica vencimento em tempo real (não depende apenas do cron).
- */
+// Estado de bloqueio é lido no banco a cada validação, inclusive em outros processos.
 async function isEmpresaBloqueada(empresaId) {
   if (!empresaId) return false;
-  try {
-    const { Empresa, EmpresaPainel, sequelize } = require("../models");
-
-    // Buscar empresa do sistema e seu CNPJ
-    const empresa = await Empresa.findByPk(empresaId, {
-      attributes: ["cnpj", "ativa", "ativo"],
+  const ERP = require("../models");
+  const empresa = await ERP.Empresa.findByPk(empresaId, {
+    attributes: ["id", "cnpj", "ativa", "ativo"],
+  });
+  if (!empresa)
+    throw Object.assign(Error("Empresa não encontrada."), {
+      status: 403,
+      semEmpresa: true,
     });
-    if (!empresa)
-      throw Object.assign(Error("Empresa não encontrada."), {
-        status: 403,
-        semEmpresa: true,
-      });
-
-    // Se a empresa tem os campos ativa/ativo como false, já bloqueia direto
-    if (empresa.ativa === false || empresa.ativo === false) {
-      console.log(
-        `[authUser] isEmpresaBloqueada: empresa ${empresaId} bloqueada via campos ativa/ativo`,
-      );
-      return true;
-    }
-
-    // Verificar na tabela empresas_painel pelo CNPJ
-    if (empresa.cnpj) {
-      const cnpjLimpo = empresa.cnpj.replace(/\D/g, "");
-      if (cnpjLimpo) {
-        const painel = await EmpresaPainel.findOne({
-          where: {
-            [require("sequelize").Op.or]: [
-              { cnpj: cnpjLimpo },
-              sequelize.where(
-                sequelize.fn(
-                  "REPLACE",
-                  sequelize.fn(
-                    "REPLACE",
-                    sequelize.fn(
-                      "REPLACE",
-                      sequelize.fn("REPLACE", sequelize.col("cnpj"), ".", ""),
-                      "/",
-                      "",
-                    ),
-                    "-",
-                    "",
-                  ),
-                  " ",
-                  "",
-                ),
-                cnpjLimpo,
-              ),
-            ],
-          },
-          attributes: ["id", "status", "data_vencimento"],
-        });
-
-        if (painel) {
-          // Verificação 1: Status explícito BLOQUEADO
-          if (painel.status === "BLOQUEADO") return true;
-
-          // Verificação 2: Vencimento em tempo real (independente do cron!)
-          // Se a data de vencimento já passou e o status não é ATIVO (está VENCIDO)
-          if (painel.data_vencimento) {
-            const hoje = new Date().toISOString().split("T")[0];
-            if (painel.data_vencimento < hoje && painel.status !== "ATIVO") {
-              // Marcar como bloqueado em tempo real no banco
-              await EmpresaPainel.update(
-                { status: "BLOQUEADO" },
-                {
-                  where: {
-                    id: painel.id,
-                    status: {
-                      [require("sequelize").Op.in]: ["VENCIDO", "ATIVO"],
-                    },
-                  },
-                },
-              );
-              console.log(
-                `[authUser] isEmpresaBloqueada: empresa ${empresaId} BLOQUEADA automaticamente por vencimento (${painel.data_vencimento})`,
-              );
-              return true;
-            }
-          }
-
-          // Status VENCIDO também bloqueia
-          if (painel.status === "VENCIDO") return true;
-
-          return false;
-        }
-      }
-    }
-
-    // Nome não identifica uma empresa: nunca herdar bloqueio de um homônimo.
-    // Fallback final: campos ativa/ativo da tabela empresas
-    if (empresa.ativa === false || empresa.ativo === false) return true;
-
-    return false;
-  } catch (e) {
-    console.warn("[authUser] Erro ao verificar bloqueio:", e && e.name);
-    throw e;
-  }
+  if (
+    [false, 0, "0", "false"].includes(empresa.ativa) ||
+    [false, 0, "0", "false"].includes(empresa.ativo)
+  )
+    return true;
+  const painel =
+    await require("../services/acessoEmpresa/vinculo").painelDaEmpresa(
+      ERP,
+      empresa,
+    );
+  if (!painel) return false;
+  if (painel.status !== "ATIVO") return true;
+  return !!(
+    painel.data_vencimento &&
+    painel.data_vencimento < require("../services/acessoEmpresa/datas").hoje()
+  );
 }
 
 /**
@@ -223,17 +136,10 @@ async function validarSessao(req) {
     if (USER_CACHE.size > 5000)
       USER_CACHE.delete(USER_CACHE.keys().next().value);
   }
-  const emp = user.user.empresaId,
-    blocked = EMPRESA_BLOCKED_CACHE.get(String(emp));
-  let bloqueada;
-  if (blocked && blocked.expiresAt > now) bloqueada = blocked.blocked;
-  else {
-    bloqueada = await umaVez("empresa:" + emp, () => isEmpresaBloqueada(emp));
-    EMPRESA_BLOCKED_CACHE.set(String(emp), {
-      blocked: bloqueada,
-      expiresAt: now + EMPRESA_CACHE_TTL,
-    });
-  }
+  const emp = user.user.empresaId;
+  const bloqueada = await umaVez("empresa:" + emp, () =>
+    isEmpresaBloqueada(emp),
+  );
   if (bloqueada)
     throw Object.assign(Error("Sistema bloqueado."), {
       status: 403,

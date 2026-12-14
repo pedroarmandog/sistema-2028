@@ -27,6 +27,7 @@ router.get("/faturamento", authAdmin, empresaPainelController.faturamento);
 // CRUD Empresas
 router.get("/empresas", authAdmin, empresaPainelController.listar);
 router.get("/empresas/:id", authAdmin, empresaPainelController.detalhes);
+router.get("/empresas/:id/vinculo", authAdmin, empresaPainelController.opcoesVinculo);
 router.post("/empresas", authAdmin, empresaPainelController.criar);
 router.post(
   "/empresas/completa",

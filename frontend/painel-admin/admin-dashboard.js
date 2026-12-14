@@ -200,7 +200,7 @@ async function carregarDashboard() {
         abrirModalEmpresa(emp.id);
       });
       tr.innerHTML = `
-                <td><strong>${emp.nome_fantasia}</strong></td>
+                <td><strong>${escaparAdmin(emp.nome_fantasia)}</strong></td>
                 <td>${formatarCnpj(emp.cnpj)}</td>
                 <td><span class="status-badge status-${emp.status}">${emp.status}</span></td>
                 <td>${formatarData(emp.data_vencimento)}</td>
@@ -260,7 +260,7 @@ async function carregarEmpresas() {
           : "";
 
       tr.innerHTML = `
-                <td><strong>${emp.nome_fantasia}</strong></td>
+                <td><strong>${escaparAdmin(emp.nome_fantasia)}</strong></td>
                 <td>${formatarCnpj(emp.cnpj)}</td>
                 <td>${formatarData(emp.data_adesao)}</td>
                 <td><span class="status-badge status-${emp.status}">${emp.status}</span></td>
@@ -268,7 +268,7 @@ async function carregarEmpresas() {
                 <td>${formatarDinheiro(emp.valor_mensalidade)}</td>
                 <td class="ia-admin-cell" data-ia-company-id="${emp.id}"><span>Módulo IA não carregado</span></td>
                 <td>
-                  <button class="btn-action impersonar" data-id="${emp.id}" data-nome="${emp.nome_fantasia}" title="Acessar como Admin"><i class="fas fa-user-shield"></i></button>
+                  <button class="btn-action impersonar" data-id="${emp.id}" data-nome="${escaparAdmin(emp.nome_fantasia)}" title="Acessar como Admin"><i class="fas fa-user-shield"></i></button>
                   ${emp.status !== "ATIVO" ? `<button class="btn-action reativar" data-id="${emp.id}" title="Reativar"><i class="fas fa-play"></i></button>` : ""}
                   ${emp.status !== "BLOQUEADO" ? `<button class="btn-action bloquear" data-id="${emp.id}" title="Bloquear"><i class="fas fa-ban"></i></button>` : ""}
                   <button class="btn-action excluir" data-id="${emp.id}" title="Excluir"><i class="fas fa-times"></i></button>
@@ -337,6 +337,9 @@ async function abrirModalEmpresa(id) {
       return;
     }
     const emp = await resp.json();
+    if (!resp.ok)
+      throw Error(emp.error || "Não foi possível carregar a empresa.");
+    document.getElementById("formEditarEmpresa").hidden = true;
     empresaSelecionada = emp;
 
     document.getElementById("modalNome").textContent = emp.nome_fantasia;
@@ -363,7 +366,7 @@ async function abrirModalEmpresa(id) {
     // Foto
     const fotoEl = document.getElementById("modalFoto");
     if (emp.foto) {
-      fotoEl.innerHTML = `<img src="${emp.foto}" alt="${emp.nome_fantasia}">`;
+      fotoEl.innerHTML = `<img src="${emp.foto}" alt="${escaparAdmin(emp.nome_fantasia)}">`;
     } else {
       fotoEl.innerHTML = '<i class="fas fa-building"></i>';
     }
@@ -376,7 +379,7 @@ async function abrirModalEmpresa(id) {
           (p) => `
                 <div class="pag-item">
                     <span class="pag-data">${formatarData(p.data_pagamento)}</span>
-                    <span>${p.observacao || "-"}</span>
+                    <span>${escaparAdmin(p.observacao || "-")}</span>
                     <span class="pag-valor">${formatarDinheiro(p.valor)}</span>
                 </div>
             `,
@@ -392,6 +395,146 @@ async function abrirModalEmpresa(id) {
     showNotification("Erro ao carregar detalhes", "error");
   }
 }
+
+function escaparAdmin(v) {
+  return String(v ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+}
+const camposEdicaoEmpresa = {
+  nome_fantasia: "editarNome",
+  razao_social: "editarRazao",
+  cnpj: "editarCnpj",
+  cep: "editarCep",
+  endereco: "editarEndereco",
+  email: "editarEmail",
+  telefone: "editarTelefone",
+  valor_mensalidade: "editarMensalidade",
+  data_vencimento: "editarVencimento",
+};
+let edicaoEmpresa = null;
+async function abrirEdicaoEmpresa() {
+  if (!empresaSelecionada) return;
+  const empresa = { ...empresaSelecionada },
+    form = document.getElementById("formEditarEmpresa"),
+    erro = document.getElementById("editarEmpresaErro");
+  erro.hidden = true;
+  form.hidden = false;
+  const snapshot = {};
+  for (const [key, id] of Object.entries(camposEdicaoEmpresa)) {
+    const e = document.getElementById(id);
+    e.value = empresa[key] ?? "";
+    snapshot[key] = e.value;
+  }
+  const select = document.getElementById("editarVinculoERP");
+  select.replaceChildren(new Option("Carregando…", ""));
+  select.disabled = true;
+  edicaoEmpresa = { id: empresa.id, snapshot, vinculo: null };
+  try {
+    const r = await fetch(`${API}/empresas/${empresa.id}/vinculo`, {
+      headers: authHeaders(),
+    });
+    if (r.status === 401) {
+      logout();
+      return;
+    }
+    const d = await r.json();
+    if (!r.ok)
+      throw Error(d.error || "Não foi possível carregar as empresas do ERP.");
+    if (edicaoEmpresa?.id !== empresa.id) return;
+    select.replaceChildren(
+      new Option("Sem vínculo — selecione para recuperar o acesso", ""),
+    );
+    for (const e of d.candidatos)
+      select.add(
+        new Option(
+          `#${e.id} · ${e.nome} · CNPJ ${formatarCnpj(e.cnpj)}${e.email ? " · " + e.email : ""}`,
+          String(e.id),
+        ),
+      );
+    select.value = d.empresa_sistema_id ? String(d.empresa_sistema_id) : "";
+    select.disabled = !!d.empresa_sistema_id;
+    edicaoEmpresa.vinculo = d.empresa_sistema_id || null;
+    document.getElementById("editarVinculoAjuda").textContent =
+      d.empresa_sistema_id
+        ? "Vínculo permanente com o ID #" +
+          d.empresa_sistema_id +
+          ". Alterar o CNPJ não trocará a empresa."
+        : "Se o CNPJ foi alterado e o acesso ficou bloqueado, selecione explicitamente o cadastro correto do ERP. Os dados e usuários dessa empresa serão preservados.";
+  } catch (e) {
+    erro.textContent = e.message;
+    erro.hidden = false;
+  }
+}
+document
+  .getElementById("btnEditarEmpresa")
+  .addEventListener("click", abrirEdicaoEmpresa);
+document
+  .getElementById("btnCancelarEdicaoEmpresa")
+  .addEventListener("click", () => {
+    document.getElementById("formEditarEmpresa").hidden = true;
+    edicaoEmpresa = null;
+  });
+document
+  .getElementById("formEditarEmpresa")
+  .addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!edicaoEmpresa) return;
+    const ctx = edicaoEmpresa,
+      erro = document.getElementById("editarEmpresaErro"),
+      btn = document.getElementById("btnSalvarEdicaoEmpresa");
+    if (btn.disabled) return;
+    const dados = {};
+    for (const [key, id] of Object.entries(camposEdicaoEmpresa)) {
+      const value = document.getElementById(id).value.trim();
+      if (value !== ctx.snapshot[key]) dados[key] = value;
+    }
+    const select = document.getElementById("editarVinculoERP");
+    if (!ctx.vinculo && select.value) {
+      const ok = await showConfirm(
+        `Vincular o cadastro administrativo de ${empresaSelecionada.nome_fantasia} à empresa ${select.selectedOptions[0].textContent}? Confirme somente se pertencem à mesma empresa.`,
+        "Confirmar empresa do ERP",
+      );
+      if (!ok) return;
+      dados.empresa_sistema_id = Number(select.value);
+    }
+    btn.disabled = true;
+    erro.hidden = true;
+    try {
+      const r = await fetch(`${API}/empresas/${ctx.id}`, {
+        method: "PUT",
+        headers: authHeaders(),
+        body: JSON.stringify(dados),
+      });
+      if (r.status === 401) {
+        logout();
+        return;
+      }
+      const d = await r.json();
+      if (!r.ok)
+        throw Error(d.error || "Não foi possível salvar as alterações.");
+      showNotification(
+        d.empresa_sistema_id
+          ? "Dados salvos e vínculo preservado. Para liberar um sistema bloqueado, use Reativar Sistema."
+          : "Dados administrativos salvos. Selecione o vínculo com o ERP antes de reativar.",
+        "success",
+      );
+      if (empresaSelecionada?.id === ctx.id) {
+        await abrirModalEmpresa(ctx.id);
+        edicaoEmpresa = null;
+      }
+      refreshAll();
+    } catch (err) {
+      erro.textContent = err.message;
+      erro.hidden = false;
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
 // Fechar modal
 document.getElementById("modalClose").addEventListener("click", () => {
@@ -616,7 +759,7 @@ document.getElementById("btnPagamento").addEventListener("click", async () => {
 // ═══════ AÇÕES ═══════
 async function reativarEmpresa(id) {
   const ok = await showConfirm(
-    "Reativar esta empresa? Uma nova data de vencimento será definida (30 dias).",
+    "Reativar o acesso desta empresa? Se o período já estiver vigente, o vencimento será mantido. Caso contrário, será renovado por 30 dias.",
   );
   if (!ok) return;
   try {
@@ -934,7 +1077,7 @@ async function carregarFaturamento() {
       data.empresas.forEach((emp) => {
         const tr = document.createElement("tr");
         tr.innerHTML = `
-                    <td><strong>${emp.nome_fantasia}</strong></td>
+                    <td><strong>${escaparAdmin(emp.nome_fantasia)}</strong></td>
                     <td>${formatarCnpj(emp.cnpj)}</td>
                     <td>${formatarDinheiro(emp.valor_mensalidade)}</td>
                     <td>${formatarData(emp.data_vencimento)}</td>
@@ -960,7 +1103,7 @@ async function carregarFaturamento() {
                     <td>${p.empresa ? p.empresa.nome_fantasia : "-"}</td>
                     <td>${formatarDinheiro(p.valor)}</td>
                     <td><span class="status-badge status-ATIVO">${p.status}</span></td>
-                    <td>${p.observacao || "-"}</td>
+                    <td>${escaparAdmin(p.observacao || "-")}</td>
                 `;
         histBody.appendChild(tr);
       });
@@ -1280,7 +1423,7 @@ async function carregarAcessos() {
       else if (percentual >= 70) barClass = "acessos-bar-warn";
 
       tr.innerHTML = `
-        <td><strong>${emp.nome_fantasia}</strong></td>
+        <td><strong>${escaparAdmin(emp.nome_fantasia)}</strong></td>
         <td>${formatarCnpj(emp.cnpj)}</td>
         <td><span class="status-badge status-${emp.status}">${emp.status}</span></td>
         <td><strong>${emp.limite_acessos}</strong></td>

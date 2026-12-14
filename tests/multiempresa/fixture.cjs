@@ -277,7 +277,7 @@ async function fixture(t, { sessoesReais = false, modulosAusentes = [], somenteM
   );
   app.use(
     "/api/entrada",
-    load("backend/entrada-mercadoria/dist/routes/entradaRouter.js"),
+    load("backend/entrada-mercadoria/runtime/routes/entradaRouter.js"),
   );
   app.use("/api", load("backend/routes/configuracoesDispositivoRoutes.js"));
   const adm = load("backend/middleware/authAdmin.js");

@@ -414,7 +414,19 @@
             </div>
           </div>
         </div>
+        <form id="formEditarEmpresa" hidden class="modal-form" style="margin:20px 0" autocomplete="off">
+          <h3>Editar dados da empresa</h3>
+          <div class="form-row"><div class="form-group"><label for="editarNome">Nome fantasia *</label><input id="editarNome" maxlength="255" required></div><div class="form-group"><label for="editarRazao">Razão social</label><input id="editarRazao" maxlength="255"></div></div>
+          <div class="form-row"><div class="form-group"><label for="editarCnpj">CNPJ *</label><input id="editarCnpj" maxlength="18" required></div><div class="form-group"><label for="editarCep">CEP</label><input id="editarCep" maxlength="9"></div></div>
+          <div class="form-group"><label for="editarEndereco">Endereço</label><input id="editarEndereco" maxlength="255"></div>
+          <div class="form-row"><div class="form-group"><label for="editarEmail">E-mail de contato</label><input id="editarEmail" type="email" maxlength="255"></div><div class="form-group"><label for="editarTelefone">Telefone</label><input id="editarTelefone" maxlength="255"></div></div>
+          <div class="form-row"><div class="form-group"><label for="editarMensalidade">Mensalidade (R$) *</label><input id="editarMensalidade" inputmode="decimal" required></div><div class="form-group"><label for="editarVencimento">Vencimento *</label><input id="editarVencimento" type="date" required></div></div>
+          <div class="form-group"><label for="editarVinculoERP">Empresa correspondente no ERP</label><select id="editarVinculoERP"><option value="">Carregando…</option></select><small id="editarVinculoAjuda">Selecione somente o cadastro que pertence a esta empresa. O vínculo será mantido mesmo se o CNPJ for alterado.</small></div>
+          <p id="editarEmpresaErro" role="alert" hidden style="color:#b91c1c"></p>
+          <div class="modal-actions"><button type="button" id="btnCancelarEdicaoEmpresa">Cancelar edição</button><button type="submit" class="btn-primary" id="btnSalvarEdicaoEmpresa">Salvar alterações</button></div>
+        </form>
         <div class="modal-actions">
+          <button type="button" class="btn-primary" id="btnEditarEmpresa"><i class="fas fa-pen"></i> Editar dados</button>
           <button class="btn-success" id="btnReativar">
             <i class="fas fa-play-circle"></i> Reativar Sistema
           </button>
@@ -889,7 +901,7 @@
     </div>
 
     <script src="/api-config.js"></script>
-    <script src="admin-dashboard.js?v=20261125-ia-coluna3"></script>
+    <script src="admin-dashboard.js?v=20261214-admin34"></script>
   <script defer src="/components/pethub-ia/loader.js?v=3" data-pethub-ia-admin="1"></script>
   <link rel="stylesheet" href="/components/planos-pacotes/estilos.css?v=20261205-cuidados20"><script defer src="/components/planos-pacotes/ui.js?v=20261129-agenda3"></script><script defer src="/components/planos-pacotes/admin.js?v=20261129-agenda3"></script></body>
 </html>
