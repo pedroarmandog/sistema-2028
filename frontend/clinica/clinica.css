@@ -252,6 +252,11 @@
   margin-top: 15px;
 }
 .cl-dialog {
+  /* Restaura a centralização mesmo nas páginas cujo reset aplica margin: 0. */
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
   border: 1px solid var(--cl-border);
   border-radius: 16px;
   width: min(1050px, calc(100% - 24px));

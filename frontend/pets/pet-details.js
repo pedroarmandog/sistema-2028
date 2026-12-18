@@ -310,7 +310,13 @@ function initTabsActions() {
   const btnMaisVacinas = document.getElementById("btnAdd_vacinas");
   if (btnMaisVacinas)
     btnMaisVacinas.addEventListener("click", () => {
-      window.location.href = "../item/novo-produto.html";
+      const params = new URLSearchParams(window.location.search);
+      const petId = params.get("pet_id") || params.get("id");
+      if (!/^[1-9]\d*$/.test(petId || "")) {
+        mostrarErro("Não foi possível identificar o pet para registrar a vacina.");
+        return;
+      }
+      _abrirModalVacina(petId);
     });
   const btnPeriodicos = document.getElementById("btnPeriodicos");
   if (btnPeriodicos)

@@ -155,11 +155,9 @@ async function page(t, { error = false, rich = false } = {}) {
 
   f.app.use(
     "/api/clinica",
-    f
-      .load("backend/clinica2/rotas.js")
-      .criar(f.clinica, {
-        authUser: f.load("backend/middleware/authUser.js").authUser,
-      }),
+    f.load("backend/clinica2/rotas.js").criar(f.clinica, {
+      authUser: f.load("backend/middleware/authUser.js").authUser,
+    }),
   );
   const d = new JSDOM(html, {
     url: f.origin + "/pets/pet-details.html?pet_id=1",
@@ -315,4 +313,61 @@ test("alertas, contratos e agenda exibem dados persistidos dos módulos existent
     ),
   );
   assert.doesNotMatch($("profileContracts").textContent, /Plano 2/);
+});
+
+test("Novo registro → Vacina abre o formulário do próprio pet e salva no endpoint de vacinas, sem sair para Novo Produto", async (t) => {
+  const { w } = await page(t);
+  const original = w.fetch;
+  let gravacao;
+  w.fetch = async (u, o = {}) => {
+    if (String(u) === "/api/pets/1/vacinas" && o.method === "POST") {
+      gravacao = JSON.parse(o.body);
+      return new Response(JSON.stringify({ id: 777 }), { status: 201 });
+    }
+    return original(u, o);
+  };
+  const originalURL = w.location.href;
+  w.document.getElementById("profileNewVaccine").click();
+  await until(() => w.document.getElementById("_modalVacinaPet"));
+  assert.equal(w.location.href, originalURL);
+  assert.ok(w.document.getElementById("vacinas").classList.contains("active"));
+  assert.equal(w.document.querySelector(".profile-new").open, false);
+  w.document.getElementById("mv_nome").value = "V10";
+  w.document.getElementById("mv_dose").value = "1 dose";
+  w.document.querySelector('#_modalVacinaPet button[id$="_salvar"]').click();
+  await until(() => gravacao);
+  assert.equal(gravacao.nome, "V10");
+  assert.equal(gravacao.dose, "1 dose");
+});
+test("atendimento clínico usa modal aberto e CSS centralizado apesar do reset; título duplicado é removido", async (t) => {
+  const { w } = await page(t);
+  const style = w.document.createElement("style");
+  style.textContent =
+    "*{margin:0;padding:0}" +
+    fs.readFileSync(
+      path.join(__dirname, "../../frontend/clinica/clinica.css"),
+      "utf8",
+    ) +
+    fs.readFileSync(
+      path.join(__dirname, "../../frontend/pets/pet-profile.css"),
+      "utf8",
+    );
+  w.document.head.append(style);
+  w.document.getElementById("profileNewVisit").click();
+  await until(() => w.document.querySelector("dialog.cl-dialog[open]"));
+  const dialog = w.document.querySelector("dialog.cl-dialog"),
+    css = w.getComputedStyle(dialog);
+  assert.equal(css.position, "fixed");
+  assert.equal(css.marginTop, "auto");
+  assert.equal(css.marginLeft, "auto");
+  assert.equal(css.getPropertyValue("inset"), "0");
+  assert.ok(dialog.textContent.includes("Novo atendimento"));
+  assert.equal(w.document.querySelector(".profile-toolbar h1"), null);
+  assert.ok(w.document.querySelector(".header h1"));
+  assert.ok(w.document.getElementById("profileNewVaccine"));
+  assert.equal(
+    w.getComputedStyle(w.document.querySelector(".pet-profile-content"))
+      .paddingTop,
+    "10px",
+  );
 });

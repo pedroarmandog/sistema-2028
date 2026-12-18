@@ -1,4 +1,7 @@
 /* Perfil do pet: estilos isolados do menu e dos modais existentes. */
+.dashboard-content.pet-profile-content {
+  padding-top: 10px;
+}
 .pet-profile-page {
   --profile-orange: #ed8b13;
   --profile-ink: #21313e;
@@ -6,7 +9,7 @@
   --profile-line: #e3e8ed;
   max-width: 1580px !important;
   margin: 0 auto !important;
-  padding: 20px 22px !important;
+  padding: 8px 22px 20px !important;
   background: transparent !important;
   box-shadow: none !important;
   color: var(--profile-ink);
@@ -18,9 +21,9 @@
 .pet-profile-page .profile-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 .pet-profile-page .profile-toolbar h1 {
   font-size: 23px;
