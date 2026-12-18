@@ -299,18 +299,18 @@ document.addEventListener("DOMContentLoaded", function () {
   // inicializar modal de filtros
   initHistoricoFilterModal();
   // inicializar handlers para ações na barra de abas (ex.: vacinas)
-  initTabsActions();
+  initTabsActions(petId);
   // inicializar controles do gráfico de peso (modal e renderização)
   initPesoControls();
 });
 
-function initTabsActions() {
+function initTabsActions(petId) {
   // ligar botões que estão na linha das abas (MAIS VACINAS / PERIÓDICOS)
   // vacinas
   const btnMaisVacinas = document.getElementById("btnAdd_vacinas");
   if (btnMaisVacinas)
     btnMaisVacinas.addEventListener("click", () => {
-      window.location.href = "../item/novo-produto.html";
+      _abrirModalVacina(petId);
     });
   const btnPeriodicos = document.getElementById("btnPeriodicos");
   if (btnPeriodicos)
@@ -1430,7 +1430,7 @@ async function loadResourceIntoTab(resourceId, petId, clienteId, columns) {
     columns[0].label === "Data aplicação" && resourceId === "vacinas"
       ? "Vacinas aplicadas"
       : columns[0].label;
-  let headerRightHtml = `<div><button id="btnAdd_${resourceId}" class="btn btn-primary">Adicionar</button></div>`;
+  let headerRightHtml = `<div><button id="btnAddCard_${resourceId}" class="btn btn-primary">Adicionar</button></div>`;
 
   container.innerHTML = `
         <div class="card">
@@ -1486,8 +1486,8 @@ async function loadResourceIntoTab(resourceId, petId, clienteId, columns) {
       }
     }
 
-    // Registrar clique no botão DENTRO do container (evita conflito com IDs duplicados no tabsActions)
-    const btnAddCard = container.querySelector(`[id="btnAdd_${resourceId}"]`);
+    // Registrar clique no botão do cartão, distinto das ações da barra de abas.
+    const btnAddCard = container.querySelector(`#btnAddCard_${resourceId}`);
     if (btnAddCard) {
       btnAddCard.onclick = () => {
         if (resourceId === "vacinas") {

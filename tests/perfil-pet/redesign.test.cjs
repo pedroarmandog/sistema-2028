@@ -316,3 +316,23 @@ test("alertas, contratos e agenda exibem dados persistidos dos módulos existent
   );
   assert.doesNotMatch($("profileContracts").textContent, /Plano 2/);
 });
+
+test("atalho de vacina abre o registro do pet sem sair do perfil", async (t) => {
+  const { w } = await page(t);
+  const $ = (id) => w.document.getElementById(id);
+  const address = w.location.href;
+  assert.equal(w.document.querySelector(".profile-toolbar h1"), null);
+  const menu = w.document.querySelector(".profile-new");
+  menu.open = true;
+  $("profileNewVaccine").click();
+  assert.equal(menu.open, false);
+  assert.ok($("vacinas").classList.contains("active"));
+  assert.ok($("_modalVacinaPet"));
+  assert.equal(w.location.href, address);
+  assert.equal(w.document.querySelectorAll("#btnAdd_vacinas").length, 1);
+  assert.ok($("btnAddCard_vacinas"));
+  $("_modalVacinaPet_cancelar").click();
+  $("btnAdd_vacinas").click();
+  assert.ok($("_modalVacinaPet"));
+  assert.equal(w.location.href, address);
+});

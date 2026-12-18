@@ -6,7 +6,7 @@
   --profile-line: #e3e8ed;
   max-width: 1580px !important;
   margin: 0 auto !important;
-  padding: 20px 22px !important;
+  padding: 8px 22px 20px !important;
   background: transparent !important;
   box-shadow: none !important;
   color: var(--profile-ink);
@@ -18,18 +18,17 @@
 .pet-profile-page .profile-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
-.pet-profile-page .profile-toolbar h1 {
-  font-size: 23px;
-  letter-spacing: -0.6px;
-  margin: 0;
-  font-weight: 750;
-}
-.pet-profile-page .profile-toolbar h1 span {
-  font-weight: 600;
+/* O reset global zera a margem nativa de dialog; restaura a centralização
+   apenas nos diálogos clínicos abertos dentro do perfil do pet. */
+body.pet-details-page dialog.cl-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
 }
 .pet-profile-page .profile-toolbar-actions {
   display: flex;
@@ -517,9 +516,6 @@
     padding: 12px 0 0;
     gap: 24px;
   }
-  .pet-profile-page .profile-toolbar h1 {
-    font-size: 20px;
-  }
 }
 @media (max-width: 1000px) {
   .pet-profile-page #detalhes.active {
@@ -538,7 +534,7 @@
 }
 @media (max-width: 650px) {
   .pet-profile-page {
-    padding: 14px 10px !important;
+    padding: 8px 10px 14px !important;
   }
   .pet-profile-page .pet-header {
     grid-template-columns: 86px 1fr;
@@ -578,14 +574,13 @@
   }
   .pet-profile-page .profile-toolbar-actions {
     width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
   }
   .pet-profile-page .profile-primary,
   .pet-profile-page .profile-new summary {
     padding: 9px 10px;
     font-size: 11px;
-  }
-  .pet-profile-page .profile-toolbar h1 {
-    font-size: 20px;
   }
 }
 
