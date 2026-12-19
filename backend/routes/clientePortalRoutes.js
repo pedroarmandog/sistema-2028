@@ -308,6 +308,12 @@ function criarRotas(p, { authERP, permissao } = {}) {
       );
     }),
   );
+  tutor.post("/horarios", wrap(async req => {
+    V.chaves(req.body, ["petId", "servicoIds", "data"]);
+    if (!Array.isArray(req.body.servicoIds)) throw V.falha("Seleção de serviços inválida.");
+    await c.pet(req.tutor, req.body.petId);
+    return p.agenda.horarios(req.tutor.config, V.inteiro(req.body.petId), require("../services/clientePortal/servicos").ids(req.body.servicoIds), V.data(req.body.data));
+  }));
   tutor.get(
     "/solicitacoes",
     wrap(async (req) =>

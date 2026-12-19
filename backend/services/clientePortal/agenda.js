@@ -125,10 +125,32 @@ function criarAgenda({
   aposConfirmar = async () => {},
 }) {
   async function servico(cfg, id, o = {}) {
+    if (Array.isArray(id)) {
+      const lista = require("./servicos").ids(id);
+      const publicados = V.json(cfg.regras).servicos || [];
+      if (lista.length > publicados.length) throw V.falha("Serviços indisponíveis.", 409);
+      if (lista.some(id => !publicados.some(s => s.id === id))) throw V.falha("Serviço não disponível no aplicativo.", 409);
+      const produtos = await ERP.Produto.findAll({ ...o, where: { id: { [Op.in]: lista }, empresa_id: cfg.empresa_id }, attributes: ["id", "nome", "tipo", "preco"], logging: false });
+      const profIds = [...new Set(publicados.filter(s => lista.includes(s.id)).map(s => s.profissional).filter(Boolean))];
+      const profissionais = profIds.length ? await ERP.Profissional.findAll({ ...o, where: { id: { [Op.in]: profIds }, empresa_id: cfg.empresa_id, status: "ativo" }, logging: false }) : [];
+      const cache = { ...o, portalProdutos: new Map(produtos.map(p => [String(p.id), p])), portalProfissionais: new Map(profissionais.map(p => [String(p.id), p])) };
+      const itens = [];
+      for (const item of lista) itens.push(await servico(cfg, item, cache));
+      return {
+        ...itens[0], itens,
+        nome: require("./servicos").resumo(itens),
+        duracao: itens.reduce((n, s) => n + s.duracao, 0),
+        valor: itens.reduce((n, s) => n + s.valor, 0),
+        preco: itens.every(s => s.preco !== null) ? itens.reduce((n, s) => n + s.preco, 0) : null,
+        profissionais: [...new Set(itens.map(s => s.profissionalNome).filter(Boolean))],
+        profissionalIds: itens.map(s => s.profissional).filter(Boolean),
+        profissionalNome: [...new Set(itens.map(s => s.profissionalNome).filter(Boolean))].join(" / "),
+      };
+    }
     const r = V.json(cfg.regras),
       s = r.servicos?.find((s) => s.id === String(id));
     if (!s) throw V.falha("Serviço não disponível no aplicativo.", 409);
-    const p = await ERP.Produto.findOne({
+    const p = o.portalProdutos ? o.portalProdutos.get(String(id)) : await ERP.Produto.findOne({
       ...o,
       where: { id: String(id), empresa_id: cfg.empresa_id },
       attributes: ["id", "nome", "tipo", "preco"],
@@ -138,7 +160,7 @@ function criarAgenda({
       throw V.falha("Serviço indisponível.", 409);
     let profissional = "";
     if (s.profissional) {
-      const pr = await ERP.Profissional.findOne({
+      const pr = o.portalProfissionais ? o.portalProfissionais.get(String(s.profissional)) : await ERP.Profissional.findOne({
         where: {
           id: s.profissional,
           empresa_id: cfg.empresa_id,
@@ -196,6 +218,7 @@ function criarAgenda({
       min = V.minHora(hora),
       fim = min + s.duracao,
       dia = new Date(data + "T12:00:00Z").getUTCDay();
+    if (fim > 1440) throw V.falha("A duração dos serviços ultrapassa este dia. Escolha outro horário com a equipe.", 409);
     if (dt <= agora()) throw V.falha("Escolha uma data e um horário futuros para a proposta.", 409);
     if (!propostaGestor && (
       dt < new Date(+agora() + r.antecedencia * 60000) ||
@@ -213,7 +236,7 @@ function criarAgenda({
       (r.bloqueios || []).some(
         (b) =>
           b.data === data &&
-          (!b.profissional || b.profissional === profId) &&
+          (!b.profissional || b.profissional === profId || (!profissionalId && s.profissionalIds?.includes(b.profissional))) &&
           min < V.minHora(b.fim) &&
           fim > V.minHora(b.inicio),
       )
@@ -249,7 +272,8 @@ function criarAgenda({
       if (min < end && fim > ini) {
         if (
           Number(a.petId) === Number(petId) ||
-          (profissional && a.profissional === profissional)
+          (profissional && [a.profissional, ...itens.map(i => i.meta?.portalProfissional)].some(nome =>
+            (profissionalId ? [profissional] : s.profissionais || [profissional]).includes(nome)))
         )
           throw V.falha(
             "Pet ou profissional já possui atendimento neste intervalo.",
@@ -344,7 +368,7 @@ function criarAgenda({
       throw V.falha("Cadastro ou acesso não está ativo.", 409);
     const s = await validar(
       cfg,
-      { petId: p.pet_id, servicoId: p.servico_id, ...slot },
+      { petId: p.pet_id, servicoId: require("./servicos").doPedido(p), ...slot },
       { ...o, propostaGestor: slot.origem === "gestor" },
     );
     const ag = await ERP.Agendamento.create(
@@ -354,15 +378,14 @@ function criarAgenda({
         data: slot.data,
         hora: slot.hora,
         servico: s.nome,
-        servicos: [
-          {
-            id: s.id,
-            nome: s.nome,
-            valor: s.valor,
+        servicos: (s.itens || [s]).map(item => ({
+            id: item.id,
+            nome: item.nome,
+            valor: item.valor,
+            total: item.valor,
             quantidade: 1,
-            meta: { portalDuracao: s.duracao, portalSolicitacao: p.id },
-          },
-        ],
+            meta: { portalDuracao: item.duracao, portalSolicitacao: p.id, portalProfissional: slot.profissionalId ? s.profissionalNome : item.profissionalNome },
+          })),
         observacoes: p.observacao,
         profissional: s.profissionalNome,
         valor: s.valor,
@@ -440,7 +463,8 @@ async function protegerReserva(ERP, values, ignorarId, transaction) {
     reservas.some(
       (a) =>
         Number(a.petId) === Number(values.petId) ||
-        (values.profissional && a.profissional === values.profissional),
+        [a.profissional, ...V.json(a.servicos, []).map(i => i.meta?.portalProfissional)].filter(Boolean).some(nome =>
+          [values.profissional, ...V.json(values.servicos, []).map(i => i.meta?.portalProfissional)].includes(nome)),
     )
   )
     throw V.falha(

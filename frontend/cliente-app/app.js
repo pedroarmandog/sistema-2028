@@ -811,7 +811,7 @@
     return (
       hero("agendamento") +
       '<ol class="booking-progress" aria-label="Etapas do agendamento">' +
-      ["Seu pet", "Serviço", "Data", "Horário", "Revisão"]
+      ["Seu pet", "Serviços", "Data", "Horário", "Revisão"]
         .map(
           (x, i) =>
             '<li data-progress="' +
@@ -833,13 +833,13 @@
           .filter((p) => p.ativo)
           .map((p) => ({ value: p.id, label: p.nome })),
       ) +
-      '</fieldset><fieldset data-book-step="2" hidden><legend>Qual cuidado?</legend>' +
+      '</fieldset><fieldset data-book-step="2" hidden><legend>Quais cuidados?</legend><div id="booking-services"><div data-book-service>' +
       select(
         "Serviço",
-        "servicoId",
+        "servicoIds",
         services.map((s) => ({ value: s.id, label: s.nome })),
       ) +
-      '<div id="service-info" class="note"></div></fieldset><fieldset data-book-step="3" hidden><legend>Escolha a data</legend>' +
+      '<button type="button" class="link-btn" data-remove-service disabled>Remover serviço</button></div></div><button type="button" class="btn secondary" data-add-service>+ Adicionar serviço</button><div id="service-info" class="note" aria-live="polite"></div></fieldset><fieldset data-book-step="3" hidden><legend>Escolha a data</legend>' +
       field(
         "Data desejada",
         "data",
@@ -857,6 +857,24 @@
       icon("arrow") +
       "</button></div></form>"
     );
+  }
+  function bookingData(form) {
+    const data = new FormData(form), body = Object.fromEntries(data);
+    body.servicoIds = data.getAll("servicoIds");
+    return body;
+  }
+  function bookingSelection(body) {
+    const itens = body.servicoIds.map(id => services.find(s => String(s.id) === String(id)));
+    if (!itens.length || itens.some(s => !s) || new Set(body.servicoIds).size !== itens.length)
+      throw Error("Selecione serviços disponíveis, sem repetir o mesmo serviço.");
+    return { nome: itens.map(s => s.nome).join(" + "), duracao: itens.reduce((n,s) => n + s.duracao, 0), preco: itens.every(s => s.preco !== null) ? itens.reduce((n,s) => n + s.preco, 0) : null };
+  }
+  function serviceOptions() {
+    const form = $("#booking-form"); if (!form) return;
+    const selects = [...form.querySelectorAll('[name="servicoIds"]')], ids = selects.map(s => s.value);
+    for (const select of selects) for (const option of select.options) option.disabled = ids.includes(option.value) && option.value !== select.value;
+    form.querySelector('[data-add-service]').disabled = ids.length >= services.length;
+    for (const button of form.querySelectorAll('[data-remove-service]')) button.disabled = selects.length === 1;
   }
   function stepBooking(n) {
     const f = $("#booking-form");
@@ -883,8 +901,8 @@
     f.querySelector("#book-review").hidden = bookingStep !== 5;
     if (bookingStep === 4) void loadSlots();
     if (bookingStep === 5) {
-      const b = Object.fromEntries(new FormData(f)),
-        s = services.find((s) => s.id === b.servicoId);
+      const b = bookingData(f),
+        s = bookingSelection(b);
       $("#booking-review").innerHTML =
         "<h3>" +
         esc(petName(b.petId)) +
@@ -1542,19 +1560,14 @@
   async function loadSlots() {
     const form = $("#booking-form");
     if (!form) return;
-    const b = Object.fromEntries(new FormData(form)),
+    const b = bookingData(form),
       target = $("#slots"),
       my = ++slotsVersion;
     if (!b.data) return;
     target.textContent = "Consultando horários…";
     try {
       const r = await api(
-        "/horarios?" +
-          new URLSearchParams({
-            petId: b.petId,
-            servicoId: b.servicoId,
-            data: b.data,
-          }),
+        "/horarios", { method: "POST", body: { petId: b.petId, servicoIds: b.servicoIds, data: b.data } },
       );
       if (my !== slotsVersion || !target.isConnected) return;
       target.innerHTML =
@@ -1583,7 +1596,8 @@
   function serviceInfo() {
     const f = $("#booking-form");
     if (!f) return;
-    const s = services.find((s) => s.id === f.elements.servicoId.value);
+    serviceOptions();
+    const s = bookingSelection(bookingData(f));
     $("#service-info").textContent = s
       ? s.duracao +
         " min estimados" +
@@ -1661,6 +1675,20 @@
           "<p>" + esc(n.texto) + "</p><small>" + time(n.criadoEm) + "</small>",
         );
         return;
+      }
+      if (b.hasAttribute("data-add-service") || b.hasAttribute("data-remove-service")) {
+        const form = $("#booking-form");
+        const selected = bookingData(form).servicoIds;
+        if (b.hasAttribute("data-remove-service")) {
+          if (selected.length > 1) b.closest('[data-book-service]').remove();
+        } else {
+          const next = services.find(s => !selected.includes(String(s.id)));
+          if (!next) return;
+          const row = document.createElement("div"); row.setAttribute("data-book-service", "");
+          row.innerHTML = select("Serviço", "servicoIds", services.map(s => ({value:s.id,label:s.nome})), String(next.id)) + '<button type="button" class="link-btn" data-remove-service>Remover serviço</button>';
+          $("#booking-services").append(row);
+        }
+        form.elements.hora.value = ""; serviceInfo(); void loadSlots(); return;
       }
       if (b.hasAttribute("data-book-next")) {
         stepBooking(bookingStep + 1);
@@ -1766,6 +1794,7 @@
       if (err.status === 401) loggedOut();
     } finally {
       if (b.isConnected) b.disabled = false;
+      if (b.isConnected && b.matches('[data-add-service],[data-remove-service]')) serviceOptions();
     }
   });
   document.addEventListener(
@@ -1815,8 +1844,9 @@
   document.addEventListener("change", (e) => {
     if (
       e.target.closest("#booking-form") &&
-      ["petId", "servicoId", "data"].includes(e.target.name)
+      ["petId", "servicoIds", "data"].includes(e.target.name)
     ) {
+      $("#booking-form").elements.hora.value = "";
       serviceInfo();
       void loadSlots();
     }
@@ -1936,8 +1966,8 @@
           stepBooking(bookingStep + 1);
           return;
         }
-        const s = services.find((s) => s.id === b.servicoId);
-        if (!s) throw new Error("Selecione novamente um serviço disponível.");
+        b.servicoIds = bookingData(f).servicoIds;
+        const s = bookingSelection(b);
         bookingKey = crypto.randomUUID();
         open(
           "Confira seu pedido",

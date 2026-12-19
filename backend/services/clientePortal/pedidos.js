@@ -1,11 +1,15 @@
 'use strict';
 const crypto = require('node:crypto'), V = require('./validacao'), { serializar } = require('./agenda');
-const AF=require('./alertasModelos');
+const AF=require('./alertasModelos'), S=require('./servicos');
 function criarPedidos({ ERP, m, agenda, eventos, agora = () => new Date() }) {
-    const dto = p => ({ id: p.id, petId: p.pet_id, servico: p.servico_nome, data: p.data, hora: p.hora, observacao: p.observacao, estado: p.estado, versao: p.versao, proposta: V.json(p.proposta, null), motivo: p.motivo, agendamentoId: p.agendamento_id, criadoEm: p.createdAt, expiraEm: p.expira_em });
+    const dto = p => ({ id: p.id, petId: p.pet_id, servico: V.json(p.servicos, []).length ? V.json(p.servicos, []).map(s => s.nome).join(" + ") : p.servico_nome, servicos: V.json(p.servicos, []).map(s => ({id:s.id,nome:s.nome,duracao:s.duracao,preco:s.preco})), data: p.data, hora: p.hora, observacao: p.observacao, estado: p.estado, versao: p.versao, proposta: V.json(p.proposta, null), motivo: p.motivo, agendamentoId: p.agendamento_id, criadoEm: p.createdAt, expiraEm: p.expira_em });
     async function criar(t, b) {
-        V.chaves(b, ['petId', 'servicoId', 'data', 'hora', 'observacao', 'idempotencia']);
-        const values = { petId: V.inteiro(b.petId), servicoId: V.texto(String(b.servicoId), 64, true), data: V.data(b.data), hora: V.hora(b.hora), observacao: V.texto(b.observacao, 1000), idempotencia: V.uuid(b.idempotencia) };
+        V.chaves(b, ['petId', 'servicoId', 'servicoIds', 'data', 'hora', 'observacao', 'idempotencia']);
+        if (b.servicoIds !== undefined && b.servicoId !== undefined) throw V.falha('Informe uma única seleção de serviços.');
+        if (b.servicoIds !== undefined && !Array.isArray(b.servicoIds)) throw V.falha('Seleção de serviços inválida.');
+        const selecionados = S.ids(b.servicoIds ?? b.servicoId);
+        const values = { petId: V.inteiro(b.petId), servicoId: selecionados[0], data: V.data(b.data), hora: V.hora(b.hora), observacao: V.texto(b.observacao, 1000), idempotencia: V.uuid(b.idempotencia) };
+        if (selecionados.length > 1) values.servicoIds = selecionados;
         if (V.instante(values.data, values.hora) <= agora() || V.instante(values.data, values.hora) > new Date(+agora() + 365 * 86400000))
             throw V.falha('Selecione uma data futura.');
         return serializar(ERP, t.empresaId, async (transaction) => { const o = { transaction, logging: false }, cfg = await m.Config.findByPk(t.empresaId, o); if (!cfg?.ativo || !cfg.receber_pedidos)
@@ -14,7 +18,7 @@ function criarPedidos({ ERP, m, agenda, eventos, agora = () => new Date() }) {
                 throw V.falha('Esta solicitação já foi utilizada com outros dados.', 409);
             return dto(anterior);
         } const pet = await ERP.Pet.findOne({ where: { id: values.petId, cliente_id: t.clienteId }, ...o }); if (!pet || pet.ativo === false || pet.empresa_id && Number(pet.empresa_id) !== Number(t.empresaId))
-            throw V.falha('Pet não encontrado.', 404); const s = await agenda.servico(cfg, values.servicoId, o); const p = await m.Solic.create({ id: crypto.randomUUID(), empresa_id: t.empresaId, cliente_id: t.clienteId, conta_id: t.contaId, pet_id: pet.id, servico_id: s.id, servico_nome: s.nome, data: values.data, hora: values.hora, observacao: values.observacao, estado: 'PENDENTE', expira_em: V.instante(values.data, values.hora), idempotencia: values.idempotencia, pedido_hash: digest }, o); await AF.abrir(ERP.sequelize,p,transaction); await eventos.gestor(t.empresaId, t.clienteId, 'pedido', 'Nova solicitação de agendamento recebida.', { solicitacaoId: p.id }, 'pedido:' + p.id, transaction); await eventos.auditar(t.empresaId, { tipo: 'tutor', id: t.contaId }, 'pedido_criado', p.id, [], transaction); return dto(p); });
+            throw V.falha('Pet não encontrado.', 404); const s = await agenda.servico(cfg, values.servicoIds || values.servicoId, o); const p = await m.Solic.create({ id: crypto.randomUUID(), empresa_id: t.empresaId, cliente_id: t.clienteId, conta_id: t.contaId, pet_id: pet.id, servico_id: s.id, servico_nome: s.nome, servicos: (s.itens || [s]).map(item => ({id:item.id,nome:item.nome,duracao:item.duracao,preco:item.preco})), data: values.data, hora: values.hora, observacao: values.observacao, estado: 'PENDENTE', expira_em: V.instante(values.data, values.hora), idempotencia: values.idempotencia, pedido_hash: digest }, o); await AF.abrir(ERP.sequelize,p,transaction); await eventos.gestor(t.empresaId, t.clienteId, 'pedido', 'Nova solicitação de agendamento recebida.', { solicitacaoId: p.id }, 'pedido:' + p.id, transaction); await eventos.auditar(t.empresaId, { tipo: 'tutor', id: t.contaId }, 'pedido_criado', p.id, [], transaction); return dto(p); });
     }
     async function agir({ empresaId, contaId, autorId, tutor = false }, id, b) {
         V.chaves(b, ['acao', 'versao', 'data', 'hora', 'profissionalId', 'motivo', 'propostaId']);
@@ -67,7 +71,7 @@ function criarPedidos({ ERP, m, agenda, eventos, agora = () => new Date() }) {
             }
             if (acao === 'propor') {
                 const slot = { data: V.data(b.data), hora: V.hora(b.hora), profissionalId: b.profissionalId ? V.inteiro(b.profissionalId) : null };
-                await agenda.validar(cfg, { petId: p.pet_id, servicoId: p.servico_id, ...slot }, { ...o, propostaGestor: true });
+                await agenda.validar(cfg, { petId: p.pet_id, servicoId: S.doPedido(p), ...slot }, { ...o, propostaGestor: true });
                 const expiraEm = new Date(Math.min(+agora() + 24 * 3600000, +V.instante(slot.data, slot.hora))).toISOString();
                 values = { ...values, estado: 'PROPOSTA', proposta: { ...slot, origem: 'gestor', id: crypto.randomUUID(), expiraEm, observacao: V.texto(b.motivo, 500) } };
                 titulo = 'Novo horário sugerido';
