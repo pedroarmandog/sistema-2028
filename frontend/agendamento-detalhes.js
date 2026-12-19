@@ -4230,8 +4230,45 @@ function updateServiceIcons(status) {
   }
 }
 
+let checkoutPlanoPendente = false;
+
+async function finalizarPlanoSemCobranca(totalVenda) {
+  if (totalVenda !== 0) return false;
+  const id = agendamentoAtual.id;
+  const url = "/api/planos-pacotes/agendamentos/" + encodeURIComponent(id);
+  const resposta = await fetch(url, { credentials: "include", cache: "no-store" });
+  if ([403, 404, 503].includes(resposta.status)) return false;
+  const dados = await resposta.json();
+  if (!resposta.ok) throw Error(dados.erro || "Não foi possível conferir o plano.");
+  if (!dados.liberado || !dados.contrato || !dados.vinculo) return false;
+  const servicos = Array.isArray(dados.agendamento?.servicos)
+    ? dados.agendamento.servicos
+    : JSON.parse(dados.agendamento?.servicos || "[]");
+  const executados = servicos.map((s) => ({
+    servicoId: String(s.id || s.produtoId || s.produto?.id || s.nome || s.produto?.nome || ""),
+    quantidade: Number(s.quantidade || 1),
+  }));
+  const fechamento = await fetch(url + "/checkout", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ semCobranca: true, executados }),
+  });
+  if (!fechamento.ok) {
+    const erro = await fechamento.json().catch(() => ({}));
+    throw Error(erro.erro || erro.message || "Não foi possível concluir o atendimento do plano.");
+  }
+  await carregarAgendamento();
+  atualizarLinhaListaStatus(id, "concluido");
+  updateServiceIcons("concluido");
+  if (typeof updateCheckoutVisibility === "function") updateCheckoutVisibility();
+  window.dispatchEvent(new Event("pethub:atendimento-atualizado"));
+  return true;
+}
+
 // Função para finalizar cobrança e fazer checkout
 async function finalizarCobranca() {
+  if (checkoutPlanoPendente) return;
   console.log(
     ">> finalizarCobranca invoked",
     agendamentoAtual && agendamentoAtual.id,
@@ -4269,6 +4306,18 @@ async function finalizarCobranca() {
     }
 
     const totalVenda = baseTotal + addedTotal;
+
+    if (totalVenda === 0) {
+      checkoutPlanoPendente = true;
+      try {
+        if (await finalizarPlanoSemCobranca(totalVenda)) return;
+      } catch (erro) {
+        alert(erro.message);
+        return;
+      } finally {
+        checkoutPlanoPendente = false;
+      }
+    }
 
     // Abrir o modal de pagamento (reutiliza o modal de nova-venda)
     try {

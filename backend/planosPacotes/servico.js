@@ -999,6 +999,22 @@ function criar({
   async function checkout(emp, id, b, ator) {
     return trans(emp, async (t) => {
       const ag = await proprio(ERP.Agendamento, emp, id, t);
+      // O botão de cobrança pode concluir um atendimento integralmente coberto
+      // sem criar outra venda. Conferir os valores atuais dentro da transação.
+      if (b.semCobranca === true) {
+        const link = await m.Vinculo.findOne({
+          where: { empresa_id: emp, agendamento_id: ag.id },
+          ...opts(t),
+        });
+        const servicos = V.json(ag.servicos, []);
+        if (!link || !servicos.some((x) => x.meta?.pacoteContrato === link.contrato_id))
+          throw V.falha("Este atendimento não está vinculado a um plano.", 409);
+        if (
+          V.moeda(ag.valor ?? 0) !== 0 ||
+          servicos.some((x) => V.moeda(x.total ?? Number(x.valor || 0) * Number(x.quantidade || 1)) !== 0)
+        )
+          throw V.falha("Há adicionais a cobrar. Atualize o atendimento e realize o pagamento antes do checkout.", 409);
+      }
       return fechar(emp, ag, b, ator, t);
     });
   }
