@@ -148,6 +148,18 @@
         }
       } catch {}
     }
+    // O mascote configurado na página inicial identifica todo o aplicativo.
+    // Títulos e textos continuam específicos de cada área.
+    const origem = r.inicio.personalizada ? "inicio" : CAMPOS.find(k => r[k].personalizada);
+    if (origem) {
+      for (const k of CAMPOS) if (k !== origem) {
+        r[k].imagem = r[origem].imagem;
+        r[k].personalizada = true;
+        r[k].modo = "ilustracao";
+        r[k].x = r[origem].x;
+        r[k].y = r[origem].y;
+      }
+    }
     return r;
   }
   return { ASSET, AREAS, CAMPOS, padrao, validarItem, interpolar, normalizar };

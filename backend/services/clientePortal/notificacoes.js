@@ -104,20 +104,33 @@ function criarNotificacoes({ ERP, m, eventos, agora = () => new Date(), push = (
             continue;
         const cfg = await m.Config.findByPk(n.empresa_id, { logging: false }), conta = await m.Conta.findByPk(n.conta_id, { logging: false });
         let falhou = false;
-        if (cfg?.ativo && cfg.push_tutor && conta?.ativo) {
-            const subs = await m.Push.findAll({ where: { conta_id: n.conta_id, ativo: true }, logging: false });
+        if (cfg?.ativo && cfg.push_tutor && conta?.ativo && Number(conta.empresa_id) === Number(n.empresa_id)) {
+            const subs = await m.Push.findAll({ where: { empresa_id: n.empresa_id, conta_id: n.conta_id, ativo: true }, logging: false });
             for (const s of subs) {
                 const ses = await m.Sessao.findByPk(s.sessao_id, { logging: false });
-                if (!ses || ses.revogada_em || ses.versao !== conta.versao || new Date(ses.expira_em) <= agora())
+                if (!ses || ses.conta_id !== n.conta_id || ses.revogada_em || ses.versao !== conta.versao || new Date(ses.expira_em) <= agora()) {
+                    await s.update({ ativo: false }, { logging: false });
                     continue;
+                }
+                const [entrega] = await m.PushEntrega.findOrCreate({ where: { id: V.hash(n.id + ':' + s.id) }, defaults: { empresa_id: n.empresa_id, notificacao_id: n.id, push_id: s.id }, logging: false });
+                if (entrega.estado !== 'PENDENTE') continue;
+                const [obteve] = await m.PushEntrega.update({ lease: new Date(+agora() + 120000), tentativas: entrega.tentativas + 1 }, { where: { id: entrega.id, estado: 'PENDENTE', tentativas: entrega.tentativas, [Op.or]: [{ lease: null }, { lease: { [Op.lt]: agora() } }] }, logging: false });
+                if (!obteve) { falhou = true; continue; }
                 try {
-                    await enviar(V.json(s.subscription), JSON.stringify({ title: 'PetHub Cliente', body: 'Você tem uma atualização do seu estabelecimento.', tag: 'cliente-' + n.id, url: '/cliente-app/app.html' }));
+                    const empresa = await ERP.Empresa.findByPk(n.empresa_id, { logging: false }), alvo = V.json(n.alvo), query = new URLSearchParams({ loja: cfg.slug });
+                    if (alvo.solicitacaoId) query.set('solicitacao', alvo.solicitacaoId);
+                    else if (alvo.agendamentoId) query.set('agendamento', alvo.agendamentoId);
+                    await enviar(V.json(s.subscription), JSON.stringify({ title: (empresa?.nomeFantasia || empresa?.nome || 'PetHub Tutor') + ' · ' + n.titulo, body: n.tipo === 'solicitacao' || (n.tipo === 'atendimento' && n.titulo === 'Agendamento cancelado') ? n.texto : 'Você tem uma atualização do seu estabelecimento.', tag: 'cliente-' + n.empresa_id + '-' + n.id, url: '/cliente-app/app.html?' + query, loja: cfg.slug, icon: empresa?.logo ? '/api/cliente-app/loja/' + cfg.slug + '/logo' : '/cliente-app/assets/icon-192.png' }));
+                    await entrega.update({ estado: 'ENVIADO', lease: null }, { logging: false });
                 }
                 catch (e) {
-                    if ([404, 410].includes(e.statusCode))
+                    if ([404, 410].includes(e.statusCode)) {
                         await s.update({ ativo: false }, { logging: false });
-                    else
+                        await entrega.update({ estado: 'EXPIRADO', lease: null }, { logging: false });
+                    } else {
                         falhou = true;
+                        await entrega.update({ lease: null }, { logging: false });
+                    }
                 }
             }
         }
@@ -142,7 +155,8 @@ function criarNotificacoes({ ERP, m, eventos, agora = () => new Date(), push = (
     } }
     function iniciar() { if (timer)
         return; timer = setInterval(ciclo, 60000); timer.unref(); ciclo(); }
+    function acordar() { if (timer) void entregar().catch(() => {}); }
     function parar() { clearInterval(timer); timer = null; }
-    return { subscribe, resumoGestor, resumoTutor, stream, expirar, lembretes, lembretesERP, entregar, iniciar, parar };
+    return { subscribe, resumoGestor, resumoTutor, stream, expirar, lembretes, lembretesERP, entregar, iniciar, acordar, parar };
 }
 module.exports = { criarNotificacoes, validarSubscription };

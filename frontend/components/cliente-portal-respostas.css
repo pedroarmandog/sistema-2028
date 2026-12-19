@@ -1,0 +1,14 @@
+#pc-respostas{position:fixed;left:var(--pc-resposta-left,126px);top:var(--pc-resposta-top,84px);width:min(360px,calc(100vw - 24px));max-height:calc(100dvh - var(--pc-resposta-top,84px) - 16px);overflow:auto;z-index:10049;font-family:system-ui,sans-serif;pointer-events:auto}
+#pc-respostas[hidden]{display:none!important}
+#pc-respostas .pc-resposta{margin:0;border-color:#b9d5fa;--resposta:#2563eb;--resposta-fundo:#eff6ff}
+#pc-respostas .pc-resposta-recusada{border-color:#f2c6cc;--resposta:#dc2626;--resposta-fundo:#fff1f2}
+#pc-respostas .pc-pop-icon{color:var(--resposta);background:var(--resposta-fundo)}
+#pc-respostas header>span:last-child svg{width:16px;height:16px}
+#pc-respostas .pc-resposta-mensagem{font-size:12px;line-height:1.5;background:var(--resposta-fundo);color:var(--resposta);padding:12px;border-radius:12px;margin:14px 0 10px}
+#pc-respostas .pc-resposta-ok{width:100%;min-height:42px;border:0;border-radius:12px;background:var(--resposta);color:#fff;font:600 13px system-ui;cursor:pointer}
+#pc-respostas .pc-resposta-ok:disabled{opacity:.6;cursor:wait}
+#pc-respostas .pc-pop-body{padding-top:14px;color:#173145;display:flex;gap:12px}
+#pc-respostas .pc-pop-service{white-space:normal;overflow-wrap:anywhere}
+#pc-respostas .pc-resposta-fila{font:600 12px system-ui;color:#385773;padding:9px;background:white;border-radius:10px;margin:8px 0}
+#pc-respostas :focus-visible{outline:3px solid #2563eb;outline-offset:3px}
+@media(max-width:1100px){#pc-respostas{left:12px;top:calc(50dvh + 8px);bottom:12px;max-height:calc(50dvh - 20px)}body.pc-tem-respostas #pc-popups{max-height:calc(50dvh - 88px);overflow:auto}}

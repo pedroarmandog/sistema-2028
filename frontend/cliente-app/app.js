@@ -554,7 +554,7 @@
       ? requests
           .map(
             (p) =>
-              '<article class="card"><div class="row between"><div class="row">' +
+              '<article class="card" tabindex="-1" id="pedido-' + esc(p.id) + '"><div class="row between"><div class="row">' +
               avatar(pets.find((pet) => String(pet.id) === String(p.petId)) || { nome: petName(p.petId) }) +
               '<h3>' +
               esc(petName(p.petId)) +
@@ -1058,15 +1058,28 @@
       if (!document.hidden) void refresh();
     }, 30000);
   }
+  const destinoNotificacao = new URLSearchParams(location.search);
+  const pedidoNotificacao = /^[a-f0-9-]{36}$/.test(destinoNotificacao.get('solicitacao') || '') ? destinoNotificacao.get('solicitacao') : null;
+  const agendaNotificacao = /^\d+$/.test(destinoNotificacao.get('agendamento') || '') ? destinoNotificacao.get('agendamento') : null;
   async function startSession() {
     try {
       session = await api("/sessao");
+      if ((pedidoNotificacao || agendaNotificacao) && destinoNotificacao.get('loja') && destinoNotificacao.get('loja') !== session.loja.slug) { session = null; return showAuth(); }
       atualizarLoja(session.loja.slug);
       marcaEmpresa(session.loja);
       window.PortalTema?.aplicar(document, session.loja.aparencia);
       await refresh({ redraw: false });
       if (!session) return;
+      if (pedidoNotificacao) {
+        tab = "requests";
+        if (!requests.some(p => String(p.id) === pedidoNotificacao)) {
+          try { requests.unshift(await api('/solicitacoes/' + encodeURIComponent(pedidoNotificacao))); }
+          catch { toast('Esta solicitação não está disponível para este acesso.'); }
+        }
+      }
+      else if (agendaNotificacao) tab = "history";
       render();
+      if (pedidoNotificacao) { const alvo = document.getElementById('pedido-' + pedidoNotificacao); alvo?.scrollIntoView?.({block:'center'}); alvo?.focus?.(); }
       live();
     } catch {
       showAuth();

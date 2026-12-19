@@ -334,6 +334,11 @@ function criarRotas(p, { authERP, permissao } = {}) {
     "/solicitacoes",
     wrap((req) => pedidos.criar(req.tutor, req.body)),
   );
+  tutor.get("/solicitacoes/:id", wrap(async req => {
+    const row = await m.Solic.findOne({ where: { id: V.uuid(req.params.id), empresa_id: req.tutor.empresaId, conta_id: req.tutor.contaId }, logging: false });
+    if (!row) throw V.falha("Solicitação não encontrada.", 404);
+    return pedidos.dto(row);
+  }));
   tutor.post(
     "/solicitacoes/:id/acao",
     wrap((req) =>
@@ -795,6 +800,7 @@ function criarRotas(p, { authERP, permissao } = {}) {
       return pedidoGestor(s, req.user.empresaId);
     }),
   );
+  gestor.put("/alertas/respostas/:id/ciencia", agenda, wrap(req => p.alertas.ciente(req.user.empresaId, req.user.id, req.params.id)));
   gestor.get(
     "/solicitacoes",
     agenda,

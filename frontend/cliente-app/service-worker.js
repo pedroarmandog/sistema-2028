@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'pethub-cliente-static-v10-servicos39';
+const CACHE = 'pethub-cliente-static-v11-notificacoes40';
 const STATIC = ['/cliente-app/app.html', '/cliente-app/app.css', '/cliente-app/premium.css', '/cliente-app/visual.js', '/cliente-app/api.js', '/cliente-app/tema.js', '/cliente-app/app.js', '/cliente-app/assets/icon-192.png', '/cliente-app/assets/icon-512.png', '/cliente-app/assets/boas-vindas.webp'];
 self.addEventListener('install', event => { event.waitUntil(caches.open(CACHE).then(c => c.addAll(STATIC))); });
 self.addEventListener('activate', event => { event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('pethub-cliente-static-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -18,11 +18,28 @@ self.addEventListener('fetch', event => {
         void caches.open(CACHE).then(cache => cache.put(key, c));
     } return r; }).catch(() => caches.match(key)));
 });
-self.addEventListener('push', event => { let p = {}; try {
-    p = event.data.json();
+function destinoPush(payload) {
+    try {
+        const url = new URL(payload.url || '/cliente-app/app.html', self.location.origin);
+        if (url.origin === self.location.origin && url.pathname === '/cliente-app/app.html') return url.href;
+    } catch {}
+    return new URL('/cliente-app/app.html', self.location.origin).href;
 }
-catch { } event.waitUntil(self.registration.showNotification('PetHub Cliente', { body: p.body || 'Há uma atualização no aplicativo.', icon: '/cliente-app/assets/icon-192.png', badge: '/cliente-app/assets/icon-192.png', tag: p.tag || 'cliente-aviso', data: { url: '/cliente-app/app.html' } })); });
-self.addEventListener('notificationclick', event => { event.notification.close(); event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(w => { const c = w.find(c => new URL(c.url).pathname.startsWith('/cliente-app/')); if (c) {
-    c.postMessage('ATUALIZAR_DADOS');
-    return c.focus();
-} return self.clients.openWindow('/cliente-app/app.html'); })); });
+self.addEventListener('push', event => {
+    let p = {}; try { p = event.data.json(); } catch {}
+    const icon = typeof p.icon === 'string' && /^\/api\/cliente-app\/loja\/[a-f0-9-]{36}\/logo$/.test(p.icon) ? p.icon : '/cliente-app/assets/icon-192.png';
+    event.waitUntil(self.registration.showNotification(p.title || 'PetHub Tutor', {
+        body: p.body || 'Há uma atualização no aplicativo.', icon, badge: '/cliente-app/assets/icon-512.png',
+        tag: p.tag || 'cliente-aviso', renotify: false,
+        data: { url: destinoPush(p) },
+    }));
+});
+self.addEventListener('notificationclick', event => {
+    event.notification.close();
+    const url = destinoPush(event.notification.data || {}), loja = new URL(url).searchParams.get('loja');
+    event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async windows => {
+        const c = windows.find(c => { const u = new URL(c.url); return u.origin === self.location.origin && u.pathname === '/cliente-app/app.html' && u.searchParams.get('loja') === loja; });
+        if (c) { await c.navigate(url); return c.focus(); }
+        return self.clients.openWindow(url);
+    }));
+});

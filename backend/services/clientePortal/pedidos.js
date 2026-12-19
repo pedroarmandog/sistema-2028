@@ -3,6 +3,7 @@ const crypto = require('node:crypto'), V = require('./validacao'), { serializar 
 const AF=require('./alertasModelos'), S=require('./servicos');
 function criarPedidos({ ERP, m, agenda, eventos, agora = () => new Date() }) {
     const dto = p => ({ id: p.id, petId: p.pet_id, servico: V.json(p.servicos, []).length ? V.json(p.servicos, []).map(s => s.nome).join(" + ") : p.servico_nome, servicos: V.json(p.servicos, []).map(s => ({id:s.id,nome:s.nome,duracao:s.duracao,preco:s.preco})), data: p.data, hora: p.hora, observacao: p.observacao, estado: p.estado, versao: p.versao, proposta: V.json(p.proposta, null), motivo: p.motivo, agendamentoId: p.agendamento_id, criadoEm: p.createdAt, expiraEm: p.expira_em });
+    const respostas = require("./respostas").criarRespostas({ ERP, m, eventos });
     async function criar(t, b) {
         V.chaves(b, ['petId', 'servicoId', 'servicoIds', 'data', 'hora', 'observacao', 'idempotencia']);
         if (b.servicoIds !== undefined && b.servicoId !== undefined) throw V.falha('Informe uma única seleção de serviços.');
@@ -93,8 +94,11 @@ function criarPedidos({ ERP, m, agenda, eventos, agora = () => new Date() }) {
                 values = { ...values, estado: 'CANCELADA' };
             await p.update(values, o);
             if(!tutor)await AF.decidir(ERP.sequelize,p,acao,autorId,V.texto(b.motivo,500),transaction);
-            else if(acao==='recusar_proposta')await AF.abrir(ERP.sequelize,p,transaction);
+            else if(['aceitar_proposta','recusar_proposta'].includes(acao))await respostas.registrar(p,acao,transaction);
             const chave = p.id + ':' + p.versao;
+            const petAviso = await ERP.Pet.findOne({ where: { id: p.pet_id, cliente_id: p.cliente_id }, ...o });
+            const mensagem = require("./mensagensTutor").resposta(p, petAviso?.nome || "seu pet", acao);
+            if (mensagem) { titulo = mensagem.titulo; texto = mensagem.texto; }
             await eventos.tutor(await m.Conta.findByPk(p.conta_id, o), 'solicitacao', titulo, texto, { solicitacaoId: p.id }, chave, transaction);
             await eventos.gestor(empresaId, p.cliente_id, 'solicitacao', 'Uma solicitação de agendamento foi atualizada.', { solicitacaoId: p.id }, chave, transaction);
             await eventos.auditar(empresaId, { tipo: tutor ? 'tutor' : 'gestor', id: tutor ? contaId : autorId }, acao, p.id, ['estado', 'versao'], transaction);

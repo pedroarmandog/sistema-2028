@@ -29,6 +29,7 @@ function criarPortal({
   const m = modelos(db),
     eventos = criarEventos({
       m,
+      aposTutor: async () => notificacoes.acordar(),
       aposGestor: async (ev) => {
         if (!["pedido", "recuperacao"].includes(ev.tipo)) return;
         const cfg = await m.Config.findByPk(ev.empresa_id, { logging: false });
@@ -141,8 +142,8 @@ function criarPortal({
       await eventos.tutor(
         conta,
         "atendimento",
-        "Atualização do atendimento",
-        textos[a.status] || "Há uma atualização no atendimento.",
+        a.status === "cancelado" ? "Agendamento cancelado" : "Atualização do atendimento",
+        a.status === "cancelado" ? "O agendamento de " + pet.nome + " foi cancelado pelo estabelecimento. Acesse o aplicativo para mais informações." : textos[a.status] || "Há uma atualização no atendimento.",
         { agendamentoId: a.id },
         "agenda:" +
           a.id +
@@ -183,7 +184,11 @@ function criarPortal({
         });
       else void work();
     };
-    ERP.Agendamento.addHook("afterCreate", "portalCliente", registrar);
+    ERP.Agendamento.addHook("afterCreate", "portalCliente", (a,o) => {
+      // A confirmação do pedido já gera o aviso contextual na mesma transação.
+      if (V.json(a.servicos, []).some(s => s.meta?.portalSolicitacao)) return;
+      registrar(a,o);
+    });
     ERP.Agendamento.addHook("afterUpdate", "portalCliente", (a, o) => {
       if (
         ["status", "horario", "dataAgendamento", "servico"].some((k) =>
