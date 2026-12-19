@@ -823,7 +823,7 @@ router.delete("/:petId/documentos/:agendamentoId", async (req, res) => {
   }
 });
 
-// POST /api/pets/:id/foto — salva base64 da foto no campo foto_url do pet
+// POST /api/pets/:id/foto — confirma a imagem no armazenamento permanente.
 router.post("/:id/foto", async (req, res) => {
   try {
     const { id } = req.params;
@@ -836,11 +836,17 @@ router.post("/:id/foto", async (req, res) => {
       where: { id: id, empresa_id: req.user.empresaId },
     });
     if (!pet) return res.status(404).json({ error: "Pet não encontrado" });
-    await pet.update({ foto_url });
-    return res.json({ success: true });
+    const referencia = await require("../services/midias").instancia().referencia(
+      req.user.empresaId,
+      foto_url,
+      "pets",
+      { anterior: pet.foto_url, publico: false },
+    );
+    await pet.update({ foto_url: referencia });
+    return res.json({ success: true, foto_url: referencia });
   } catch (e) {
     console.error("Erro POST /pets/:id/foto:", e);
-    return res.status(500).json({ error: "Erro ao salvar foto" });
+    return res.status(e.status || 500).json({ error: e.publica ? e.message : "Erro ao salvar foto" });
   }
 });
 

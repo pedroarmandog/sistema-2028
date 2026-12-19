@@ -88,7 +88,7 @@ function criarCadastros({ ERP, m, eventos, midias, agora = () => new Date() }) {
             throw V.falha('Foto não encontrada.', 404);
         ref = f.referencia;
     } if (!ref)
-        throw V.falha('Foto não encontrada.', 404); return midias().ler(t.empresaId, ref); }
+        throw V.falha('Foto não encontrada.', 404); return require('./fotoPet').lerFoto(midias, t.empresaId, ref); }
     async function alterarFoto(t, id, fid, acao) { return serializar(ERP, t.empresaId, async (transaction) => { const o = { transaction, logging: false }, p = await pet(t, id, o), f = await m.Foto.findOne({ where: { id: V.uuid(fid), empresa_id: t.empresaId, pet_id: id, visivel: true, removida_em: null }, ...o, lock: transaction.LOCK.UPDATE }); if (!f)
         throw V.falha('Foto não encontrada.', 404); if (acao === 'remover') {
         if (f.conta_id !== t.contaId)

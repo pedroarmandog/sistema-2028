@@ -320,7 +320,7 @@
     );
   }
   function petName(id) {
-    return pets.find((p) => p.id === Number(id))?.nome || "Pet";
+    return pets.find((p) => String(p.id) === String(id))?.nome || "Pet";
   }
   const Visual = window.PortalVisual;
   let visualPublic = null,
@@ -414,7 +414,7 @@
         (petFilter !== "scheduled" ||
           appointments.some(
             (a) =>
-              a.petId === p.id &&
+              String(a.petId) === String(p.id) &&
               a.data >= today() &&
               ["agendado", "checkin", "em_andamento", "pronto"].includes(
                 a.status,
@@ -523,7 +523,7 @@
         );
   }
   function appointmentCard(a) {
-    const p = pets.find((p) => p.id === a.petId) || { nome: petName(a.petId) };
+    const p = pets.find((p) => String(p.id) === String(a.petId)) || { nome: petName(a.petId) };
     return (
       '<article class="card appointment-card ' +
       (a.status === "concluido" ? "completed" : "") +
@@ -554,9 +554,11 @@
       ? requests
           .map(
             (p) =>
-              '<article class="card"><div class="row between"><h3>' +
+              '<article class="card"><div class="row between"><div class="row">' +
+              avatar(pets.find((pet) => String(pet.id) === String(p.petId)) || { nome: petName(p.petId) }) +
+              '<h3>' +
               esc(petName(p.petId)) +
-              "</h3>" +
+              "</h3></div>" +
               pill(p.estado) +
               "</div><p>" +
               esc(p.servico) +
@@ -1245,7 +1247,7 @@
     );
   }
   async function petDetail(id, area = "profile") {
-    const p = pets.find((p) => p.id === Number(id));
+    const p = pets.find((p) => String(p.id) === String(id));
     if (!p) return;
     open(
       p.nome,
@@ -1458,7 +1460,7 @@
               ]
             : []),
           ...pastAppointments()
-            .filter((a) => a.petId === Number(id))
+            .filter((a) => String(a.petId) === String(id))
             .map((a) => ({
               date: a.data,
               label: a.servico,
@@ -1684,7 +1686,7 @@
       else if (b.dataset.petArea)
         await petDetail(b.dataset.id, b.dataset.petArea);
       else if (b.dataset.editpet) {
-        const p = pets.find((p) => p.id === Number(b.dataset.editpet));
+        const p = pets.find((p) => String(p.id) === String(b.dataset.editpet));
         open("Editar " + p.nome, petForm(p));
       } else if (b.dataset.newvacina)
         open("Informar vacina", vaccineForm(b.dataset.newvacina));
@@ -1800,7 +1802,7 @@
           (petFilter !== "scheduled" ||
             appointments.some(
               (a) =>
-                a.petId === p.id &&
+                String(a.petId) === String(p.id) &&
                 a.data >= today() &&
                 ["agendado", "checkin", "em_andamento", "pronto"].includes(
                   a.status,
@@ -1820,7 +1822,7 @@
     }
     if (e.target.name === "history-pet") {
       const rows = pastAppointments().filter(
-        (a) => !e.target.value || a.petId === Number(e.target.value),
+        (a) => !e.target.value || String(a.petId) === String(e.target.value),
       );
       $("#history-list").innerHTML = rows.length
         ? rows.map(appointmentCard).join("")
@@ -1880,7 +1882,7 @@
       }
       if (f.id === "pet-form") {
         const id = f.dataset.id,
-          p = pets.find((p) => p.id === Number(id));
+          p = pets.find((p) => String(p.id) === String(id));
         b.castrado =
           b.castrado === "sim" ? true : b.castrado === "nao" ? false : null;
         if (p) b.etag = f.dataset.etag;
