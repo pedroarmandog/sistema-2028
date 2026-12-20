@@ -7,7 +7,7 @@
      - Páginas HTML: Network First com fallback offline
    ============================================================ */
 
-const CACHE_VERSION = "pethub-mobile-v17-push-inscricao";
+const CACHE_VERSION = "pethub-mobile-v18-push-isolado44";
 const CACHE_STATIC = `${CACHE_VERSION}-static`;
 const CACHE_API = `${CACHE_VERSION}-api`;
 
@@ -245,18 +245,14 @@ self.addEventListener("notificationclick", (event) => {
 
 // ─── PUSH SUBSCRIPTION CHANGE ─────────────────────────────
 self.addEventListener("pushsubscriptionchange", (event) => {
-  event.waitUntil(
-    self.registration.pushManager
-      .subscribe(event.oldSubscription.options)
-      .then((newSub) => {
-        return fetch("/api/push/subscribe", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify(newSub.toJSON()),
-        });
-      }),
-  );
+  // Sem token da sessão Mobile, cookies globais poderiam pertencer a outro acesso.
+  // A renovação é concluída pelo próprio app, com a autenticação atual.
+  event.waitUntil(self.clients.matchAll({type:"window",includeUncontrolled:true}).then(windows => {
+    for (const client of windows) {
+      const u = new URL(client.url);
+      if (u.origin === self.location.origin && u.pathname.startsWith("/mobile/")) client.postMessage({type:"PUSH_RENEW_REQUIRED"});
+    }
+  }));
 });
 
 // ─── HELPERS ──────────────────────────────────────────────

@@ -1617,35 +1617,50 @@
         (s.preco !== null ? " · " + money(s.preco) : "")
       : "";
   }
-  async function push() {
-    if (
-      !("serviceWorker" in navigator) ||
-      !("PushManager" in window) ||
-      !("Notification" in window)
-    )
-      throw new Error(
-        "Este navegador não oferece push. Use a central de avisos do app. No iPhone, instale o app na tela inicial.",
-      );
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted")
-      throw new Error(
-        "Notificações não autorizadas. Seus avisos continuam disponíveis no aplicativo.",
-      );
-    const { publicKey } = await api("/push/chave"),
-      reg = await navigator.serviceWorker.ready;
+  async function tutorRegistration() {
+    const certo = r => { try { return new URL(r.scope).href === new URL("/cliente-app/", location.origin).href; } catch { return false; } };
+    let reg = registration;
+    if (!certo(reg)) reg = await navigator.serviceWorker.getRegistration("/cliente-app/");
+    if (!certo(reg)) reg = await navigator.serviceWorker.register("/cliente-app/service-worker.js", {scope:"/cliente-app/"});
+    if (!certo(reg)) throw Error("Não foi possível identificar as notificações do app do tutor.");
+    const fim = Date.now() + 10000;
+    while (!reg.active && Date.now() < fim) await new Promise(resolve=>setTimeout(resolve,100));
+    if (!reg.active) throw Error("O app está atualizando. Feche e reabra para ativar notificações.");
+    registration = reg;
+    return reg;
+  }
+  let pushAtivacao = null;
+  function push() {
+    if (!pushAtivacao) pushAtivacao = ativarPushTutor().finally(()=>{pushAtivacao=null;});
+    return pushAtivacao;
+  }
+  async function ativarPushTutor() {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
+      throw Error("Este navegador não oferece push. Use a central de avisos do app.");
+    if (Notification.permission !== "granted" && await Notification.requestPermission() !== "granted")
+      throw Error("Notificações não autorizadas. Seus avisos continuam disponíveis no aplicativo.");
+    const { publicKey } = await api("/push/chave"), reg = await tutorRegistration();
+    const base = String(publicKey||"").trim().replace(/-/g,"+").replace(/_/g,"/");
+    const bytes = Uint8Array.from(atob(base+"=".repeat((4-base.length%4)%4)), c=>c.charCodeAt(0));
+    if (bytes.length !== 65 || bytes[0] !== 4) throw Error("A chave de notificações precisa ser conferida no servidor.");
     let sub = await reg.pushManager.getSubscription();
-    if (!sub) {
-      const base = publicKey.replace(/-/g, "+").replace(/_/g, "/"),
-        bytes = Uint8Array.from(
-          atob(base + "=".repeat((4 - (base.length % 4)) % 4)),
-          (c) => c.charCodeAt(0),
-        );
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: bytes,
-      });
+    if (sub?.options?.applicationServerKey) {
+      const k = sub.options.applicationServerKey;
+      const atual = ArrayBuffer.isView(k)?new Uint8Array(k.buffer,k.byteOffset,k.byteLength):new Uint8Array(k);
+      if (atual.length!==bytes.length || !atual.every((v,i)=>v===bytes[i])) {
+        if (!(await sub.unsubscribe())) throw Error("Não foi possível renovar a inscrição deste aplicativo.");
+        sub=null;
+      }
     }
-    await api("/push", { method: "POST", body: sub.toJSON() });
+    if (!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
+    const salvar = atual => api("/push",{method:"POST",body:atual.toJSON()});
+    try { await salvar(sub); }
+    catch(err) {
+      if (err.status!==409 || err.code!=="PUSH_SUBSCRIPTION_CONFLICT") throw err;
+      if (!(await sub.unsubscribe())) throw Error("Não foi possível renovar a inscrição deste aplicativo.");
+      sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
+      await salvar(sub);
+    }
     toast("Notificações ativadas neste aparelho.");
   }
   function installing() {
@@ -1792,11 +1807,11 @@
         b.disabled = true;
         await push();
       } else if (b.hasAttribute("data-unpush")) {
-        await api("/push", { method: "DELETE" });
-        const sub = await (
-          await navigator.serviceWorker.ready
-        ).pushManager.getSubscription();
-        if (sub) await sub.unsubscribe();
+        const reg = await tutorRegistration(), sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          await api("/push", { method:"DELETE", body:{endpoint:sub.endpoint} });
+          if (!(await sub.unsubscribe())) throw Error("A inscrição foi desativada no servidor. Reabra o app para atualizar o navegador.");
+        }
         toast("Notificações desativadas neste aparelho.");
       } else if (b.hasAttribute("data-logout")) {
         await api("/logout", { method: "POST", body: {} });

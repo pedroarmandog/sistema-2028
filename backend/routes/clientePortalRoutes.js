@@ -16,6 +16,7 @@ function criarRotas(p, { authERP, permissao } = {}) {
       const status =
         e.status || e.statusCode || (e.code === "LIMIT_FILE_SIZE" ? 413 : 503);
       res.status(status >= 400 && status <= 599 ? status : 503).json({
+        ...(e.code === "PUSH_SUBSCRIPTION_CONFLICT" ? { code: e.code } : {}),
         erro: e.status
           ? e.message
           : e.code === "LIMIT_FILE_SIZE"
@@ -503,12 +504,16 @@ function criarRotas(p, { authERP, permissao } = {}) {
   tutor.delete(
     "/push",
     wrap(async (req) => {
+      const endpoint = req.body?.endpoint;
+      if (endpoint != null && (typeof endpoint !== "string" || !endpoint || endpoint.length > 4096)) throw V.falha("Inscrição inválida.");
       await m.Push.update(
         { ativo: false },
         {
           where: {
+            empresa_id: req.tutor.empresaId,
             sessao_id: req.tutor.sessao.id,
             conta_id: req.tutor.contaId,
+            ...(endpoint ? { endpoint_hash: V.hash(endpoint) } : {}),
           },
           logging: false,
         },

@@ -10,11 +10,11 @@ catch {
     throw V.falha('Assinatura push não permitida.'); return { endpoint: u.href, keys: { p256dh: b.keys.p256dh, auth: b.keys.auth } }; }
 function criarNotificacoes({ ERP, m, eventos, agora = () => new Date(), push = () => require('../pushNotificationService'), enviar = (sub, payload) => require('web-push').sendNotification(sub, payload, { TTL: 3600, timeout: 10000 }) }) {
     async function subscribe(t, b) { const sub = validarSubscription(b); if (!t.config.push_tutor || !push().getVapidPublicKey())
-        throw V.falha('Notificações push indisponíveis; os avisos continuam no aplicativo.', 503); const hash = V.hash(sub.endpoint), r = await m.Push.findOne({ where: { endpoint_hash: hash }, logging: false }); if (r && r.conta_id !== t.contaId)
-        throw V.falha('Este dispositivo está associado a outro acesso. Saia da outra conta antes.', 409); if (r)
+        throw V.falha('Notificações push indisponíveis; os avisos continuam no aplicativo.', 503); const hash = V.hash(sub.endpoint), r = await m.Push.findOne({ where: { endpoint_hash: hash }, logging: false }); if (r && (String(r.conta_id) !== String(t.contaId) || Number(r.empresa_id) !== Number(t.empresaId)))
+        throw Object.assign(V.falha('Esta inscrição pertence a outro acesso. Renove somente as notificações deste aplicativo.', 409), {code:'PUSH_SUBSCRIPTION_CONFLICT'}); if (r)
         await r.update({ ativo: true, subscription: sub, sessao_id: t.sessao.id }, { logging: false });
     else {
-        if (await m.Push.count({ where: { conta_id: t.contaId, ativo: true }, logging: false }) >= 10)
+        if (await m.Push.count({ where: { empresa_id: t.empresaId, conta_id: t.contaId, ativo: true }, logging: false }) >= 10)
             throw V.falha('Limite de dispositivos atingido.');
         await m.Push.create({ id: crypto.randomUUID(), empresa_id: t.empresaId, conta_id: t.contaId, sessao_id: t.sessao.id, endpoint_hash: hash, subscription: sub }, { logging: false });
     } return { ok: true }; }

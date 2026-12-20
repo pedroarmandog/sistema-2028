@@ -12,7 +12,7 @@
         const r = await fetch('/api/cliente-app' + path, { method, credentials: 'same-origin', cache: 'no-store', headers, signal: controller.signal, ...(body ? { body: multipart ? body : JSON.stringify(body) } : {}) });
         const data = await r.json().catch(() => ({ erro: 'Resposta indisponível.' }));
         if (!r.ok)
-            throw Object.assign(new Error(data.erro || 'Não foi possível concluir.'), { status: r.status });
+            throw Object.assign(new Error(data.erro || 'Não foi possível concluir.'), { status: r.status, ...(data.code === "PUSH_SUBSCRIPTION_CONFLICT" ? { code: data.code } : {}) });
         if (data.csrf)
             csrf = data.csrf;
         return data;

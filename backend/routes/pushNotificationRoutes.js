@@ -131,14 +131,14 @@ router.post("/subscribe", async (req, res) => {
 
     if (
       !created &&
-      subscription.ativo &&
       (Number(subscription.usuario_id) !== Number(usuarioId) ||
         Number(subscription.empresa_id) !== Number(empresaId))
     )
       return res
         .status(409)
         .json({
-          erro: "Subscription pertence a outra sessão. Renove a inscrição de notificações.",
+          erro: "Inscrição vinculada a outro acesso. Renove somente as notificações deste aparelho.",
+          code: "PUSH_SUBSCRIPTION_CONFLICT",
         });
     if (!created) {
       // Atualizar dados da subscription existente
@@ -176,10 +176,15 @@ router.delete("/unsubscribe", async (req, res) => {
     const usuarioId = req.user.id;
     const empresaId = req.user.empresaId;
 
-    // Marcar todas as subscriptions do usuário como inativas
+    // A ação deste aparelho não pode desativar os demais dispositivos.
+    const endpoint = req.body?.endpoint;
+    if (typeof endpoint !== "string" || !endpoint || endpoint.length > 4096)
+      return res.status(400).json({ erro: "Informe a inscrição deste aparelho.", code: "PUSH_ENDPOINT_REQUIRED" });
+
+    // A propriedade continua sendo validada por usuário e empresa.
     const count = await PushSubscription.update(
       { ativo: false },
-      { where: { usuario_id: usuarioId, empresa_id: empresaId } },
+      { where: { usuario_id: usuarioId, empresa_id: empresaId, endpoint } },
     );
 
     console.log(

@@ -48,6 +48,17 @@ window.MobilePush = (function () {
     });
     return _ativacao;
   }
+  function scopeCorreto(reg) {
+    try { return new URL(reg.scope).href === new URL("/mobile/", window.location.origin).href; } catch { return false; }
+  }
+  async function registroDoGestor() {
+    if (!scopeCorreto(_swRegistration)) {
+      const reg = await navigator.serviceWorker.getRegistration?.("/mobile/");
+      _swRegistration = scopeCorreto(reg) ? reg : await navigator.serviceWorker.register("/mobile/service-worker.js", { scope: "/mobile/" });
+    }
+    if (!scopeCorreto(_swRegistration)) throw Object.assign(Error("Não foi possível identificar as notificações do app do gestor."), { code: "PUSH_SCOPE_INVALID" });
+    return ativa(_swRegistration);
+  }
   async function ativa(reg) {
     if (reg?.active && reg.active.state !== "redundant") return reg;
     const worker = reg?.installing || reg?.waiting;
@@ -120,7 +131,7 @@ window.MobilePush = (function () {
             "Permita notificações nas configurações deste navegador para o PetHub.",
         };
       etapa = "service-worker";
-      const reg = await ativa(_swRegistration);
+      const reg = await registroDoGestor();
       etapa = "vapid";
       const { vapidPublicKey } = await MobileApi.get(
         "/api/push/vapid-public-key",
@@ -164,10 +175,16 @@ window.MobilePush = (function () {
         }
       }
       etapa = "salvar";
-      await MobileApi.post("/api/push/subscribe", {
-        ...sub.toJSON(),
-        plataforma: detectarPlataforma(),
-      });
+      const salvar = atual => MobileApi.post("/api/push/subscribe", { ...atual.toJSON(), plataforma: detectarPlataforma() });
+      try { await salvar(sub); }
+      catch (err) {
+        if (err.status !== 409 || err.body?.code !== "PUSH_SUBSCRIPTION_CONFLICT") throw err;
+        // O registro antigo no servidor não é transferido a outro usuário/empresa.
+        // Renova somente a inscrição do Service Worker próprio deste app.
+        if (!(await sub.unsubscribe())) throw Error("Não foi possível renovar a inscrição deste aparelho.");
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+        await salvar(sub); // uma tentativa, sem loop em caso de conflito persistente
+      }
       return { ok: true, message: "Notificações ativadas com sucesso" };
     } catch (e) {
       console.warn("[Push] Ativação não concluída:", etapa, e.code || e.name);
@@ -192,14 +209,14 @@ window.MobilePush = (function () {
    * Remove a subscription e desregistra no backend.
    */
   async function desativarNotificacoes() {
-    if (!_swRegistration)
-      return { ok: false, message: "Service Worker não inicializado" };
+    if (!scopeCorreto(_swRegistration))
+      return { ok: false, message: "Abra o app do gestor para alterar suas notificações." };
 
     try {
       const subscription = await _swRegistration.pushManager.getSubscription();
       if (subscription) {
-        await subscription.unsubscribe();
-        await MobileApi.del("/api/push/unsubscribe");
+        await MobileApi.request("/api/push/unsubscribe", { method: "DELETE", body: { endpoint: subscription.endpoint } });
+        if (!(await subscription.unsubscribe())) throw Error("A inscrição foi desativada no servidor, mas o navegador ainda precisa ser atualizado.");
       }
       return { ok: true, message: "Notificações desativadas" };
     } catch (err) {
@@ -212,7 +229,7 @@ window.MobilePush = (function () {
    * Verifica se há uma subscription ativa.
    */
   async function isSubscribed() {
-    if (!_swRegistration) return false;
+    if (!scopeCorreto(_swRegistration)) return false;
     try {
       const sub = await _swRegistration.pushManager.getSubscription();
       if (!sub || Notification.permission !== "granted") return false;
@@ -278,6 +295,15 @@ window.MobilePush = (function () {
     }
     return outputArray;
   }
+
+  navigator.serviceWorker?.addEventListener?.("message", event => {
+    if (event.data?.type !== "PUSH_RENEW_REQUIRED") return;
+    try {
+      const from = new URL(event.source?.scriptURL);
+      if (from.origin !== window.location.origin || from.pathname !== "/mobile/service-worker.js") return;
+    } catch { return; }
+    window.MobileToast?.info?.("O navegador alterou a inscrição de notificações. Abra Mais e ative as notificações para renová-la com seu acesso atual.");
+  });
 
   return {
     setRegistration,
