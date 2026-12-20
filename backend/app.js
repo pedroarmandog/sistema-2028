@@ -170,6 +170,9 @@ app.get("/favicon.ico", (req, res) => {
   );
 });
 
+// Documentos públicos: servir antes da injeção de scripts da área autenticada.
+app.use(require("./routes/institucionaisRoutes")());
+
 // Middleware para injetar system-modal.js em todas as páginas HTML
 // (garante que o override de alert/confirm/prompt carregue antes de qualquer JS)
 // ⚠️ NÃO injetar scripts que possam quebrar o Mobile PWA (fetch-ratelimiter).
