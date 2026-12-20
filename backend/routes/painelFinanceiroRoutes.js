@@ -1,15 +1,10 @@
 /**
  * painelFinanceiroRoutes.js
- * Endpoints do Painel Financeiro – dados 100% do banco de dados.
+ * Endpoints do Painel Financeiro – projeção somente leitura dos registros de origem.
  *
- * Fontes de dados:
- *   ENTRADAS:  vendas (status pago/parcial) + agendamentos (concluido) + movimentos_caixa (entrada)
- *   SAÍDAS:    entradas_mercadoria (situacao=pago, via dataPagamento) + movimentos_caixa (saida)
- *   A RECEBER: vendas status pendente/parcial
- *   A PAGAR:   entradas_mercadoria situacao=concluido (nota recebida mas não paga)
- *
- * Todos os parâmetros recebidos via query string são validados e usados
- * somente como valores em queries parametrizadas (Sequelize Op) – sem risco de SQL injection.
+ * Cálculos compartilhados por painelFinanceiroDados, sem alterar registros.
+ * Pendências são classificadas por vencimento; caixa usa as baixas disponíveis.
+ * Datas e parâmetros são validados e o escopo vem do usuário autenticado.
  */
 
 const express = require("express");
@@ -19,6 +14,16 @@ const { authUser } = require("../middleware/authUser");
 
 // Proteger todas as rotas do painel financeiro com autenticação de usuário
 router.use(authUser);
+router.use((req,res,next)=>{
+ try {
+  for(const [key,min,max] of [['mes',1,12],['ano',2000,2100]])if(req.query[key]!=null&&(!/^\d+$/.test(req.query[key])||Number(req.query[key])<min||Number(req.query[key])>max))return res.status(400).json({error:'Período inválido.'});
+  if(req.query.periodo&&!['mensal','semanal','diario'].includes(req.query.periodo))return res.status(400).json({error:'Período inválido.'});
+  for(const key of ['dataRef','data'])if(req.query[key]){const d=String(req.query[key]);contasPagar.data(d.length===7?d+'-01':d);}
+  if(req.query.centro&&!['todos','todas'].includes(req.query.centro))return res.status(400).json({error:'As origens financeiras não têm centro de resultado uniforme. Esse recorte não pode ser consolidado com segurança.'});
+  next();
+ }catch(e){res.status(400).json({error:e.message});}
+});
+
 
 // ── Modelos ──────────────────────────────────────────────────────────────────
 const { Venda, sequelize: seqVenda } = require("../models/Venda");
@@ -26,6 +31,8 @@ const { Agendamento } = require("../models/Agendamento");
 const { MovimentoCaixa } = require("../models/MovimentoCaixa");
 const contasPagar = require("../services/contasPagar");
 const ContaReceber = require("../models/ContaReceber");
+const leitura = require("../services/painelFinanceiroDados");
+const lerPainel = emp => leitura.carregar(emp, { ERP: require("../models"), pagar: contasPagar.instancia() });
 
 // Instância do sequelize compartilhada
 const { sequelize } = require("../models/Cliente");
@@ -101,75 +108,6 @@ function fmtData(date) {
   return `${dia}/${mes}/${d.getFullYear()}`;
 }
 
-// ── Helpers de consulta ───────────────────────────────────────────────────────
-
-/**
- * Soma total de entradas (vendas + agendamentos + movimentos caixa entrada)
- * para um array de datas [Date start, Date end].
- */
-async function somaEntradas(inicio, fim, empresaId) {
-  const eW = empresaId ? { empresa_id: empresaId } : {};
-  const movW = { empresa_id: empresaId };
-  const [vendas, agendamentos, movimentos] = await Promise.all([
-    // Vendas pagas total ou parcial dentro do período
-    Venda.sum("totalPago", {
-      where: {
-        ...eW,
-        data: { [Op.between]: [inicio, fim] },
-        status: { [Op.in]: ["pago", "parcial"] },
-      },
-    }),
-    // Agendamentos concluídos
-    Agendamento.sum("totalPago", {
-      where: {
-        ...eW,
-        dataAgendamento: { [Op.between]: [inicio, fim] },
-        status: "concluido",
-      },
-    }),
-    // Movimentos de caixa – entradas
-    MovimentoCaixa.sum("valor", {
-      where: {
-        ...movW,
-        data: { [Op.between]: [inicio, fim] },
-        tipo: "entrada",
-      },
-    }),
-  ]);
-  return toNum(vendas) + toNum(agendamentos) + toNum(movimentos) + await require('../planosPacotes/financeiro').ajustarEntradas(empresaId,inicio,fim);
-}
-
-/**
- * Soma total de saídas (entradas_mercadoria pagas + movimentos caixa saida)
- * para um intervalo de datas.
- * @param {Date} inicio
- * @param {Date} fim
- */
-async function somaSaidas(inicio, fim, empresaId) {
-  const eW = empresaId ? { empresa_id: empresaId } : {};
-  const movW = { empresa_id: empresaId };
-  const [comprasPagas, movimentos] = await Promise.all([
-    // Entradas_mercadoria onde a data de pagamento cai no período e estão pagas
-    contasPagar
-      .instancia()
-      .agrupar(empresaId, {
-        inicio: diaCalendario(inicio),
-        fim: diaCalendario(fim),
-        tipo: "pagos",
-      })
-      .then((rows) => rows.reduce((n, r) => n + r.total, 0)),
-    // Movimentos de caixa – saídas
-    MovimentoCaixa.sum("valor", {
-      where: {
-        ...movW,
-        data: { [Op.between]: [inicio, fim] },
-        tipo: "saida",
-      },
-    }),
-  ]);
-  return toNum(comprasPagas) + toNum(movimentos);
-}
-
 // ── ENDPOINT 1: Resumo (Contas a Receber / a Pagar) ──────────────────────────
 /**
  * GET /api/painel-financeiro/resumo
@@ -189,290 +127,13 @@ router.get("/resumo", async (req, res) => {
       });
     }
 
-    const empresaId = parseInt(req.user.empresaId, 10);
-    const eW = { empresa_id: empresaId };
-    const dataBrasil = getHojeBrasilStr();
-
-    // Range do dia de hoje (offset -03:00) para evitar problemas de timezone
-    const hojeStart = new Date(`${dataBrasil}T00:00:00-03:00`);
-    const hojeNext = new Date(hojeStart);
-    hojeNext.setDate(hojeStart.getDate() + 1);
-    const hojeStartStr = hojeStart.toISOString().slice(0, 19).replace("T", " ");
-    const hojeNextStr = hojeNext.toISOString().slice(0, 19).replace("T", " ");
-
-    // Semana atual (dom–sáb) - usar dataBrasil para calcular
-    const hojeParts = dataBrasil.split("-").map(Number);
-    const hojeDate = new Date(hojeParts[0], hojeParts[1] - 1, hojeParts[2]);
-    const semana = semanaContendo(hojeDate);
-    // Próxima semana
-    const proxSemIni = new Date(semana.fim);
-    proxSemIni.setDate(proxSemIni.getDate() + 1);
-    proxSemIni.setHours(0, 0, 0, 0);
-    const proxSemFim = new Date(proxSemIni);
-    proxSemFim.setDate(proxSemIni.getDate() + 6);
-    proxSemFim.setHours(23, 59, 59, 999);
-
-    // Mês atual
-    const mesMesIni = new Date(hojeParts[0], hojeParts[1] - 1, 1, 0, 0, 0, 0);
-    const mesMesFim = new Date(hojeParts[0], hojeParts[1], 0, 23, 59, 59, 999);
-
-    // Próximo mês
-    const proxMesIni = new Date(hojeParts[0], hojeParts[1], 1, 0, 0, 0, 0);
-    const proxMesFim = new Date(
-      hojeParts[0],
-      hojeParts[1] + 1,
-      0,
-      23,
-      59,
-      59,
-      999,
-    );
-
-    // ── CONTAS A RECEBER ──────────────────────────────────────────────────────
-    // Vendas pendentes/parciais: saldo ainda a receber = (totais.totalFinal ou valor dos itens) - totalPago
-    // Como totais é JSON, calculamos de forma mais simples:
-    // usamos o campo 'data' da venda para agrupar temporalmente.
-    // Valor a receber por venda = totalPago é o que JÁ foi recebido.
-    // Para vendas pendentes, o total a receber é armazenado em totais.totalComDesconto ou similar.
-    // Simplificação prática: somar totalPago das vendas (i.e., "quanto entrou por venda") como proxy
-    // e usar dados de vendas status='pendente' ou 'parcial' para "a receber futuro".
-    // NOTA: Aqui interpretamos "contas a receber" como valor total das vendas status=pendente|parcial.
-
-    const [recHoje, recSemana, recProxSem, recMes, recProxMes, recAtrasado] =
-      await Promise.all([
-        // Hoje - usa range com offset -03:00
-        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
-          where: {
-            ...eW,
-            data: { [Op.gte]: hojeStartStr, [Op.lt]: hojeNextStr },
-            status: { [Op.in]: ["pendente", "parcial"] },
-          },
-          attributes: ["totais", "totalPago"],
-        }),
-        // Esta semana
-        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
-          where: {
-            ...eW,
-            data: { [Op.between]: [semana.inicio, semana.fim] },
-            status: { [Op.in]: ["pendente", "parcial"] },
-          },
-          attributes: ["totais", "totalPago"],
-        }),
-        // Próxima semana
-        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
-          where: {
-            ...eW,
-            data: { [Op.between]: [proxSemIni, proxSemFim] },
-            status: { [Op.in]: ["pendente", "parcial"] },
-          },
-          attributes: ["totais", "totalPago"],
-        }),
-        // Este mês
-        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
-          where: {
-            ...eW,
-            data: { [Op.between]: [mesMesIni, mesMesFim] },
-            status: { [Op.in]: ["pendente", "parcial"] },
-          },
-          attributes: ["totais", "totalPago"],
-        }),
-        // Próximo mês
-        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
-          where: {
-            ...eW,
-            data: { [Op.between]: [proxMesIni, proxMesFim] },
-            status: { [Op.in]: ["pendente", "parcial"] },
-          },
-          attributes: ["totais", "totalPago"],
-        }),
-        // Atrasadas (anteriores a hoje)
-        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
-          where: {
-            ...eW,
-            data: { [Op.lt]: hojeStartStr },
-            status: { [Op.in]: ["pendente", "parcial"] },
-          },
-          attributes: ["totais", "totalPago"],
-        }),
-      ]);
-
-    // Calcula saldo pendente de uma lista de vendas
-    const calcReceber = (vendas) =>
-      vendas.reduce((acc, v) => {
-        const total = toNum(
-          v.totais?.totalComDesconto ||
-            v.totais?.totalFinal ||
-            v.totais?.subtotal ||
-            0,
-        );
-        const pago = toNum(v.totalPago);
-        return acc + Math.max(0, total - pago);
-      }, 0);
-
-    const receber = {
-      hoje: calcReceber(recHoje),
-      essaSemana: calcReceber(recSemana),
-      proximaSemana: calcReceber(recProxSem),
-      esseMes: calcReceber(recMes),
-      proximoMes: calcReceber(recProxMes),
-      atrasado: calcReceber(recAtrasado),
-    };
-
-    // DEBUG: Log do resultado final
-    console.log(
-      "[painel-financeiro/resumo DEBUG] receber:",
-      JSON.stringify(receber),
-    );
-    console.log(
-      "[painel-financeiro/resumo DEBUG] recHoje count:",
-      recHoje.length,
-      "recMes count:",
-      recMes.length,
-    );
-    console.log(
-      "[painel-financeiro/resumo DEBUG] empresaId:",
-      empresaId,
-      "eW:",
-      JSON.stringify(eW),
-    );
-    console.log(
-      "[painel-financeiro/resumo DEBUG] hojeStartStr:",
-      hojeStartStr,
-      "hojeNextStr:",
-      hojeNextStr,
-    );
-
-    // ── ACRESCENTAR DocumentosAReceber (ContaReceber) ─────────────────────────
-    try {
-      const calcCR = (rows) =>
-        rows.reduce(
-          (acc, r) => acc + Math.max(0, toNum(r.valor) - toNum(r.valorPago)),
-          0,
-        );
-      const statusPend = { [Op.in]: ["pendente", "parcial"] };
-      // Isolamento estrito por empresa_id
-      const empresaWhere = eW;
-
-      // dataVencimento é DATEONLY, então usamos apenas datas puras YYYY-MM-DD
-      const hojeDateStr = dataBrasil; // "2026-07-12"
-      const amanhaDateStr = new Date(hojeStart).toISOString().slice(0, 10); // "2026-07-13"
-
-      const [crHoje, crSem, crProxSem, crMes, crProxMes, crAtr] =
-        await Promise.all([
-          // Hoje - usa data pura (DATEONLY)
-          require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
-            where: {
-              ...empresaWhere,
-              status: statusPend,
-              dataVencimento: { [Op.gte]: hojeDateStr, [Op.lt]: amanhaDateStr },
-            },
-            attributes: ["valor", "valorPago"],
-          }),
-          // Esta semana
-          require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
-            where: {
-              ...empresaWhere,
-              status: statusPend,
-              dataVencimento: {
-                [Op.between]: [
-                  semana.inicio.toISOString().slice(0, 10),
-                  semana.fim.toISOString().slice(0, 10),
-                ],
-              },
-            },
-            attributes: ["valor", "valorPago"],
-          }),
-          // Próxima semana
-          require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
-            where: {
-              ...empresaWhere,
-              status: statusPend,
-              dataVencimento: {
-                [Op.between]: [
-                  proxSemIni.toISOString().slice(0, 10),
-                  proxSemFim.toISOString().slice(0, 10),
-                ],
-              },
-            },
-            attributes: ["valor", "valorPago"],
-          }),
-          // Este mês
-          require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
-            where: {
-              ...empresaWhere,
-              status: statusPend,
-              dataVencimento: {
-                [Op.between]: [
-                  mesMesIni.toISOString().slice(0, 10),
-                  mesMesFim.toISOString().slice(0, 10),
-                ],
-              },
-            },
-            attributes: ["valor", "valorPago"],
-          }),
-          // Próximo mês
-          require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
-            where: {
-              ...empresaWhere,
-              status: statusPend,
-              dataVencimento: {
-                [Op.between]: [
-                  proxMesIni.toISOString().slice(0, 10),
-                  proxMesFim.toISOString().slice(0, 10),
-                ],
-              },
-            },
-            attributes: ["valor", "valorPago"],
-          }),
-          // Atrasadas
-          require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
-            where: {
-              ...empresaWhere,
-              status: statusPend,
-              dataVencimento: { [Op.lt]: hojeDateStr },
-            },
-            attributes: ["valor", "valorPago"],
-          }),
-        ]);
-      receber.hoje += calcCR(crHoje);
-      receber.essaSemana += calcCR(crSem);
-      receber.proximaSemana += calcCR(crProxSem);
-      receber.esseMes += calcCR(crMes);
-      receber.proximoMes += calcCR(crProxMes);
-      receber.atrasado += calcCR(crAtr);
-      // Novo debug: registrar quantos registros de ContaReceber foram encontrados por período
-      console.log("[painel-financeiro/resumo DEBUG] ContaReceber counts:", {
-        hoje: crHoje.length,
-        semana: crSem.length,
-        proxSem: crProxSem.length,
-        mes: crMes.length,
-        proxMes: crProxMes.length,
-        atrasado: crAtr.length,
-      });
-    } catch (crErr) {
-      console.error(
-        "[painel-financeiro/resumo] ERRO ao somar ContaReceber:",
-        crErr.message,
-        "\nStack:",
-        crErr.stack,
-      );
-    }
-
-    receber.geral =
-      receber.hoje +
-      receber.essaSemana +
-      receber.proximaSemana +
-      receber.esseMes +
-      receber.proximoMes +
-      receber.atrasado;
-
-    // Saldos financeiros por vencimento DATEONLY, no calendário de Brasília.
-    const pagar = await contasPagar.instancia().resumo(empresaId, dataBrasil);
-
-    return res.json({ receber, pagar });
+    const empresaId = Number(req.user.empresaId);
+    if (!Number.isSafeInteger(empresaId) || empresaId <= 0) return res.status(403).json({ error: "Empresa inválida." });
+    const dados = await lerPainel(empresaId);
+    return res.json({ ...dados.resumo(getHojeBrasilStr()), avisos: dados.avisos });
   } catch (err) {
     console.error("[painel-financeiro/resumo] Erro:", err.message);
-    return res.status(500).json({ error: "Erro ao buscar resumo financeiro" });
+    return res.status(err.status || 500).json({ error: "Erro ao buscar resumo financeiro" });
   }
 });
 
@@ -495,7 +156,8 @@ router.get("/calendario", async (req, res) => {
       });
     }
 
-    const empresaId = parseInt(req.user.empresaId, 10);
+    const empresaId = Number(req.user.empresaId);
+    if (!Number.isSafeInteger(empresaId) || empresaId <= 0) return res.status(403).json({ error: "Empresa inválida." });
     const eW = { empresa_id: empresaId };
     const movW = { empresa_id: empresaId };
     // Validar e sanitizar parâmetros
@@ -510,74 +172,8 @@ router.get("/calendario", async (req, res) => {
     const { inicio: mesIni, fim: mesFim } = limitesMes(ano, mes);
     const totalDias = new Date(ano, mes, 0).getDate();
 
-    // Buscar dados agregados de vendas por dia
-    const [vendasDia, agendDia, movEntDia, comprasDia, movSaiDia] =
-      await Promise.all([
-        // Vendas pagas por dia
-        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
-          attributes: [
-            [fn("DATE", col("data")), "dia"],
-            [fn("SUM", col("totalPago")), "total"],
-          ],
-          where: {
-            ...eW,
-            data: { [Op.between]: [mesIni, mesFim] },
-            status: { [Op.in]: ["pago", "parcial"] },
-          },
-          group: [fn("DATE", col("data"))],
-          raw: true,
-        }),
-        // Agendamentos concluídos por dia
-        Agendamento.findAll({
-          attributes: [
-            [fn("DATE", col("dataAgendamento")), "dia"],
-            [fn("SUM", col("totalPago")), "total"],
-          ],
-          where: {
-            ...eW,
-            dataAgendamento: { [Op.between]: [mesIni, mesFim] },
-            status: "concluido",
-          },
-          group: [fn("DATE", col("dataAgendamento"))],
-          raw: true,
-        }),
-        // Movimentos de caixa – entradas por dia
-        MovimentoCaixa.findAll({
-          attributes: [
-            [fn("DATE", col("data")), "dia"],
-            [fn("SUM", col("valor")), "total"],
-          ],
-          where: {
-            ...movW,
-            data: { [Op.between]: [mesIni, mesFim] },
-            tipo: "entrada",
-          },
-          group: [fn("DATE", col("data"))],
-          raw: true,
-        }),
-        // Compras pagas por dia (via dataPagamento)
-        contasPagar
-          .instancia()
-          .agrupar(empresaId, {
-            inicio: diaCalendario(mesIni),
-            fim: diaCalendario(mesFim),
-            tipo: "pagos",
-          }),
-        // Movimentos de caixa – saídas por dia
-        MovimentoCaixa.findAll({
-          attributes: [
-            [fn("DATE", col("data")), "dia"],
-            [fn("SUM", col("valor")), "total"],
-          ],
-          where: {
-            ...movW,
-            data: { [Op.between]: [mesIni, mesFim] },
-            tipo: "saida",
-          },
-          group: [fn("DATE", col("data"))],
-          raw: true,
-        }),
-      ]);
+    const dados = await lerPainel(empresaId);
+    const { vendasDia, agendDia, movEntDia, comprasDia, movSaiDia } = dados.serie(diaCalendario(mesIni), diaCalendario(mesFim));
 
     // Indexar resultados por string de data YYYY-MM-DD
     const idx = (arr) =>
@@ -587,14 +183,14 @@ router.get("/calendario", async (req, res) => {
         return m;
       }, {});
 
-    const idxVendas = idx(await require('../planosPacotes/financeiro').ajustarSerie(empresaId,vendasDia));
+    const idxVendas = idx(vendasDia);
     const idxAgend = idx(agendDia);
     const idxMovEnt = idx(movEntDia);
     const idxCompras = idx(comprasDia);
     const idxMovSai = idx(movSaiDia);
 
     // Montar array de dias com saldo acumulado
-    let saldoAcumulado = 0;
+    let saldoAcumulado = dados.saldoAntes(diaCalendario(mesIni));
     const dias = [];
     for (let d = 1; d <= totalDias; d++) {
       const dataStr = `${ano}-${String(mes).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
@@ -616,11 +212,11 @@ router.get("/calendario", async (req, res) => {
       });
     }
 
-    return res.json({ mes, ano, dias });
+    return res.json({ mes, ano, dias, avisos: dados.avisos });
   } catch (err) {
     console.error("[painel-financeiro/calendario] Erro:", err.message);
     return res
-      .status(500)
+      .status(err.status || 500)
       .json({ error: "Erro ao buscar dados do calendário" });
   }
 });
@@ -645,7 +241,8 @@ router.get("/grafico", async (req, res) => {
       });
     }
 
-    const empresaId = parseInt(req.user.empresaId, 10);
+    const empresaId = Number(req.user.empresaId);
+    if (!Number.isSafeInteger(empresaId) || empresaId <= 0) return res.status(403).json({ error: "Empresa inválida." });
     const eW = { empresa_id: empresaId };
     const movW = { empresa_id: empresaId };
     const hoje = new Date(getHojeBrasilStr() + "T12:00:00");
@@ -659,128 +256,8 @@ router.get("/grafico", async (req, res) => {
     const { inicio: mesIni, fim: mesFim } = limitesMes(ano, mes);
     const totalDias = new Date(ano, mes, 0).getDate();
 
-    // Buscar entradas e saídas por dia (reutiliza a mesma lógica do calendário)
-    const [
-      vendasDia,
-      agendDia,
-      movEntDia,
-      comprasDia,
-      movSaiDia,
-      recDia,
-      pagDia,
-      crPagoDia,
-      crPendVenc,
-    ] = await Promise.all([
-      require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
-        attributes: [
-          [fn("DATE", col("data")), "dia"],
-          [fn("SUM", col("totalPago")), "total"],
-        ],
-        where: {
-          ...eW,
-          data: { [Op.between]: [mesIni, mesFim] },
-          status: { [Op.in]: ["pago", "parcial"] },
-        },
-        group: [fn("DATE", col("data"))],
-        raw: true,
-      }),
-      Agendamento.findAll({
-        attributes: [
-          [fn("DATE", col("dataAgendamento")), "dia"],
-          [fn("SUM", col("totalPago")), "total"],
-        ],
-        where: {
-          ...eW,
-          dataAgendamento: { [Op.between]: [mesIni, mesFim] },
-          status: "concluido",
-        },
-        group: [fn("DATE", col("dataAgendamento"))],
-        raw: true,
-      }),
-      MovimentoCaixa.findAll({
-        attributes: [
-          [fn("DATE", col("data")), "dia"],
-          [fn("SUM", col("valor")), "total"],
-        ],
-        where: {
-          ...movW,
-          data: { [Op.between]: [mesIni, mesFim] },
-          tipo: "entrada",
-        },
-        group: [fn("DATE", col("data"))],
-        raw: true,
-      }),
-      contasPagar
-        .instancia()
-        .agrupar(empresaId, {
-          inicio: diaCalendario(mesIni),
-          fim: diaCalendario(mesFim),
-          tipo: "pagos",
-        }),
-      MovimentoCaixa.findAll({
-        attributes: [
-          [fn("DATE", col("data")), "dia"],
-          [fn("SUM", col("valor")), "total"],
-        ],
-        where: {
-          ...movW,
-          data: { [Op.between]: [mesIni, mesFim] },
-          tipo: "saida",
-        },
-        group: [fn("DATE", col("data"))],
-        raw: true,
-      }),
-      // A receber (vendas pendentes/parciais) por dia
-      require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
-        attributes: [
-          [fn("DATE", col("data")), "dia"],
-          [fn("SUM", col("totalPago")), "total"],
-        ],
-        where: {
-          ...eW,
-          data: { [Op.between]: [mesIni, mesFim] },
-          status: { [Op.in]: ["pendente", "parcial"] },
-        },
-        group: [fn("DATE", col("data"))],
-        raw: true,
-      }),
-      // A pagar (entradas concluídas não pagas) por vencimento
-      contasPagar
-        .instancia()
-        .agrupar(empresaId, {
-          inicio: diaCalendario(mesIni),
-          fim: diaCalendario(mesFim),
-          tipo: "pendentes",
-        }),
-      // ContaReceber pagas por dataPagamento (saldo real)
-      require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
-        attributes: [
-          [fn("DATE", col("dataPagamento")), "dia"],
-          [fn("SUM", col("valorPago")), "total"],
-        ],
-        where: {
-          ...eW,
-          dataPagamento: { [Op.between]: [mesIni, mesFim] },
-          status: "pago",
-        },
-        group: [fn("DATE", col("dataPagamento"))],
-        raw: true,
-      }),
-      // ContaReceber pendentes/parciais por dataVencimento (a receber)
-      require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
-        attributes: [
-          [fn("DATE", col("dataVencimento")), "dia"],
-          [fn("SUM", col("valor")), "total"],
-        ],
-        where: {
-          ...eW,
-          dataVencimento: { [Op.between]: [mesIni, mesFim] },
-          status: { [Op.in]: ["pendente", "parcial"] },
-        },
-        group: [fn("DATE", col("dataVencimento"))],
-        raw: true,
-      }),
-    ]);
+    const dados = await lerPainel(empresaId);
+    const { vendasDia, agendDia, movEntDia, comprasDia, movSaiDia, recDia, pagDia, crPagoDia, crPendVenc } = dados.serie(diaCalendario(mesIni), diaCalendario(mesFim));
 
     const idx = (arr) =>
       arr.reduce((m, r) => {
@@ -789,7 +266,7 @@ router.get("/grafico", async (req, res) => {
         return m;
       }, {});
 
-    const iV = idx(await require('../planosPacotes/financeiro').ajustarSerie(empresaId,vendasDia)),
+    const iV = idx(vendasDia),
       iA = idx(agendDia),
       iME = idx(movEntDia);
     const iC = idx(comprasDia),
@@ -804,8 +281,8 @@ router.get("/grafico", async (req, res) => {
       saldoPrevisto = [],
       aReceber = [],
       aPagar = [];
-    let acum = 0,
-      acumPrev = 0;
+    let acum = dados.saldoAntes(diaCalendario(mesIni)),
+      acumPrev = acum + dados.docsReceber.filter(x => x.vencimento && x.vencimento < diaCalendario(mesIni)).reduce((n,x) => n + x.saldo / 100, 0) - dados.docsPagar.filter(x => x.vencimento && x.vencimento < diaCalendario(mesIni)).reduce((n,x) => n + x.saldo / 100, 0);
 
     for (let d = 1; d <= totalDias; d++) {
       const dataStr = `${ano}-${String(mes).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
@@ -831,16 +308,16 @@ router.get("/grafico", async (req, res) => {
       // A Receber: vendas pendentes + ContaReceber pendentes + entradas reais do dia
       aReceber.push(
         parseFloat(
-          ((iR[dataStr] || 0) + (iCRp[dataStr] || 0) + entradas).toFixed(2),
+          ((iR[dataStr] || 0) + (iCRp[dataStr] || 0)).toFixed(2),
         ),
       );
-      aPagar.push(parseFloat(((iP[dataStr] || 0) + saidas).toFixed(2)));
+      aPagar.push(parseFloat((iP[dataStr] || 0).toFixed(2)));
     }
 
-    return res.json({ labels, saldoContas, saldoPrevisto, aReceber, aPagar });
+    return res.json({ labels, saldoContas, saldoPrevisto, aReceber, aPagar, avisos: dados.avisos });
   } catch (err) {
     console.error("[painel-financeiro/grafico] Erro:", err.message);
-    return res.status(500).json({ error: "Erro ao buscar dados dos gráficos" });
+    return res.status(err.status || 500).json({ error: "Erro ao buscar dados dos gráficos" });
   }
 });
 
@@ -871,10 +348,13 @@ router.get("/fluxo-caixa", async (req, res) => {
       });
     }
 
-    const empresaId = parseInt(req.user.empresaId, 10);
+    const empresaId = Number(req.user.empresaId);
+    if (!Number.isSafeInteger(empresaId) || empresaId <= 0) return res.status(403).json({ error: "Empresa inválida." });
     const eW = { empresa_id: empresaId };
     const movW = { empresa_id: empresaId };
     const hoje = new Date(getHojeBrasilStr() + "T12:00:00");
+    if (req.query.dataRef) contasPagar.data(req.query.dataRef);
+    if (req.query.data && req.query.data.length !== 7) contasPagar.data(req.query.data);
     const periodo = ["mensal", "semanal", "diario"].includes(req.query.periodo)
       ? req.query.periodo
       : "mensal";
@@ -902,28 +382,28 @@ router.get("/fluxo-caixa", async (req, res) => {
     } else if (periodo === "semanal") {
       // Semana contendo o primeiro dia do mês selecionado (ou data atual)
       const dataRef = req.query.dataRef
-        ? new Date(req.query.dataRef)
+        ? new Date(contasPagar.data(req.query.dataRef) + "T12:00:00")
         : new Date(ano, mes - 1, 1);
       const { inicio } = semanaContendo(dataRef);
       for (let i = 0; i < 7; i++) {
         const dt = new Date(inicio);
         dt.setDate(inicio.getDate() + i);
         colunas.push({
-          dataStr: dt.toISOString().slice(0, 10),
+          dataStr: diaCalendario(dt),
           label: fmtData(dt),
           diaSemana: nomeDiaSemana(dt),
         });
       }
     } else {
       // Diário: uma única coluna
-      const dataRef = req.query.dataRef ? new Date(req.query.dataRef) : hoje;
+      const dataRef = req.query.dataRef ? new Date(contasPagar.data(req.query.dataRef) + "T12:00:00") : hoje;
       const dt = new Date(
         dataRef.getFullYear(),
         dataRef.getMonth(),
         dataRef.getDate(),
       );
       colunas.push({
-        dataStr: dt.toISOString().slice(0, 10),
+        dataStr: diaCalendario(dt),
         label: fmtData(dt),
         diaSemana: nomeDiaSemana(dt),
       });
@@ -936,89 +416,9 @@ router.get("/fluxo-caixa", async (req, res) => {
     const dataIni = new Date(`${colunas[0].dataStr}T00:00:00`);
     const dataFim = new Date(`${colunas[colunas.length - 1].dataStr}T23:59:59`);
 
-    // ── Buscar dados por dia ──────────────────────────────────────────────────
-    const [vendasDia, agendDia, movEntDia, comprasDia, movSaiDia] =
-      await Promise.all([
-        // Receitas Operacionais: vendas pagas
-        require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
-          attributes: [
-            [fn("DATE", col("data")), "dia"],
-            [fn("SUM", col("totalPago")), "total"],
-          ],
-          where: {
-            ...eW,
-            data: { [Op.between]: [dataIni, dataFim] },
-            status: { [Op.in]: ["pago", "parcial"] },
-          },
-          group: [fn("DATE", col("data"))],
-          raw: true,
-        }),
-        // Receitas Operacionais: agendamentos concluídos
-        Agendamento.findAll({
-          attributes: [
-            [fn("DATE", col("dataAgendamento")), "dia"],
-            [fn("SUM", col("totalPago")), "total"],
-          ],
-          where: {
-            ...eW,
-            dataAgendamento: { [Op.between]: [dataIni, dataFim] },
-            status: "concluido",
-          },
-          group: [fn("DATE", col("dataAgendamento"))],
-          raw: true,
-        }),
-        // Outras entradas: movimentos de caixa (entrada)
-        MovimentoCaixa.findAll({
-          attributes: [
-            [fn("DATE", col("data")), "dia"],
-            [fn("SUM", col("valor")), "total"],
-          ],
-          where: {
-            ...movW,
-            data: { [Op.between]: [dataIni, dataFim] },
-            tipo: "entrada",
-          },
-          group: [fn("DATE", col("data"))],
-          raw: true,
-        }),
-        // Saídas (custos): compras pagas por dia
-        contasPagar
-          .instancia()
-          .agrupar(empresaId, {
-            inicio: diaCalendario(dataIni),
-            fim: diaCalendario(dataFim),
-            tipo: "pagos",
-          }),
-        // Despesas: movimentos de caixa (saída)
-        MovimentoCaixa.findAll({
-          attributes: [
-            [fn("DATE", col("data")), "dia"],
-            [fn("SUM", col("valor")), "total"],
-          ],
-          where: {
-            ...movW,
-            data: { [Op.between]: [dataIni, dataFim] },
-            tipo: "saida",
-          },
-          group: [fn("DATE", col("data"))],
-          raw: true,
-        }),
-      ]);
-
-    // Calcular saldo inicial (acumulado ANTES do primeiro dia do período)
-    const dataAntesDoPeriodo = new Date(dataIni);
-    dataAntesDoPeriodo.setDate(dataAntesDoPeriodo.getDate() - 1);
-    const entAntes = await somaEntradas(
-      new Date(0),
-      dataAntesDoPeriodo,
-      empresaId,
-    );
-    const saiAntes = await somaSaidas(
-      new Date(0),
-      dataAntesDoPeriodo,
-      empresaId,
-    );
-    const saldoBase = entAntes - saiAntes;
+    const dados = await lerPainel(empresaId);
+    const { vendasDia, agendDia, movEntDia, comprasDia, movSaiDia } = dados.serie(diaCalendario(dataIni), diaCalendario(dataFim));
+    const saldoBase = dados.saldoAntes(diaCalendario(dataIni));
 
     const idx = (arr) =>
       arr.reduce((m, r) => {
@@ -1027,7 +427,7 @@ router.get("/fluxo-caixa", async (req, res) => {
         return m;
       }, {});
 
-    const iV = idx(await require('../planosPacotes/financeiro').ajustarSerie(empresaId,vendasDia)),
+    const iV = idx(vendasDia),
       iA = idx(agendDia),
       iME = idx(movEntDia);
     const iC = idx(comprasDia),
@@ -1070,13 +470,13 @@ router.get("/fluxo-caixa", async (req, res) => {
 
       linhas.saldoInicial.push(parseFloat(saldoAcum.toFixed(2)));
       linhas.receitasOperacionais.push(parseFloat(recOper.toFixed(2)));
-      linhas.receitasFinanceiras.push(0);
+      linhas.receitasFinanceiras.push(null);
       linhas.outrasEntradas.push(parseFloat(outrasEnt.toFixed(2)));
       linhas.entradas.push(parseFloat(totalEnt.toFixed(2)));
       linhas.custosOperacionais.push(parseFloat(custos.toFixed(2)));
       linhas.despesasOperacionais.push(parseFloat(despesas.toFixed(2)));
-      linhas.investimentos.push(0);
-      linhas.outrasSaidas.push(0);
+      linhas.investimentos.push(null);
+      linhas.outrasSaidas.push(null);
       linhas.saidas.push(parseFloat(totalSai.toFixed(2)));
       linhas.saldoPeriodo.push(parseFloat(saldoPeriodo.toFixed(2)));
       linhas.saldoFinal.push(parseFloat(saldoFinal.toFixed(2)));
@@ -1084,10 +484,10 @@ router.get("/fluxo-caixa", async (req, res) => {
       saldoAcum = saldoFinal;
     }
 
-    return res.json({ colunas, linhas });
+    return res.json({ colunas, linhas, avisos: dados.avisos });
   } catch (err) {
     console.error("[painel-financeiro/fluxo-caixa] Erro:", err.message);
-    return res.status(500).json({ error: "Erro ao buscar fluxo de caixa" });
+    return res.status(err.status || 500).json({ error: "Erro ao buscar fluxo de caixa" });
   }
 });
 
@@ -1120,16 +520,19 @@ router.get("/pagamentos-recebimentos", async (req, res) => {
       });
     }
 
-    const empresaId = parseInt(req.user.empresaId, 10);
+    const empresaId = Number(req.user.empresaId);
+    if (!Number.isSafeInteger(empresaId) || empresaId <= 0) return res.status(403).json({ error: "Empresa inválida." });
     const eW = { empresa_id: empresaId };
     const movW = { empresa_id: empresaId };
     const hoje = new Date(getHojeBrasilStr() + "T12:00:00");
+    if (req.query.dataRef) contasPagar.data(req.query.dataRef);
+    if (req.query.data && req.query.data.length !== 7) contasPagar.data(req.query.data);
     const periodo = ["mensal", "semanal", "diario"].includes(req.query.periodo)
       ? req.query.periodo
       : "mensal";
 
     let ano, mes;
-    if (req.query.data && /^\d{4}-\d{2}$/.test(req.query.data)) {
+    if (req.query.data && /^\d{4}-\d{2}(?:-\d{2})?$/.test(req.query.data)) {
       [ano, mes] = req.query.data.split("-").map(Number);
     } else {
       ano = hoje.getFullYear();
@@ -1153,21 +556,21 @@ router.get("/pagamentos-recebimentos", async (req, res) => {
         });
       }
     } else if (periodo === "semanal") {
-      const dataRef = new Date(ano, mes - 1, 1);
+      const dataRef = req.query.data && req.query.data.length === 10 ? new Date(contasPagar.data(req.query.data) + "T12:00:00") : new Date(ano, mes - 1, 1);
       const { inicio } = semanaContendo(dataRef);
       for (let i = 0; i < 7; i++) {
         const dt = new Date(inicio);
         dt.setDate(inicio.getDate() + i);
         colunas.push({
-          dataStr: dt.toISOString().slice(0, 10),
+          dataStr: diaCalendario(dt),
           label: fmtData(dt),
           diaSemana: nomeDiaSemana(dt),
         });
       }
     } else {
-      const dt = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+      const dt = req.query.data && req.query.data.length === 10 ? new Date(contasPagar.data(req.query.data) + "T12:00:00") : new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
       colunas.push({
-        dataStr: dt.toISOString().slice(0, 10),
+        dataStr: diaCalendario(dt),
         label: fmtData(dt),
         diaSemana: nomeDiaSemana(dt),
       });
@@ -1179,121 +582,10 @@ router.get("/pagamentos-recebimentos", async (req, res) => {
     const dataIni = new Date(`${colunas[0].dataStr}T00:00:00`);
     const dataFim = new Date(`${colunas[colunas.length - 1].dataStr}T23:59:59`);
 
-    const [
-      vendasDia,
-      agendDia,
-      movEntDia,
-      // ContaReceber pendentes/parciais por vencimento
-      crPendVenc,
-      // ContaReceber pagas por dataPagamento
-      crPagoDia,
-      // Entradas pendentes (concluido/pendente) por dataEntrada (vencimento)
-      entPendDia,
-      // Entradas pagas por dataPagamento
-      entPagoDia,
-      movSaiDia,
-    ] = await Promise.all([
-      // Recebimentos – vendas pagas/parciais
-      require('../planosPacotes/financeiro').consultarVendas(Venda,empresaId,{
-        attributes: [
-          [fn("DATE", col("data")), "dia"],
-          [fn("SUM", col("totalPago")), "total"],
-        ],
-        where: {
-          ...eW,
-          data: { [Op.between]: [dataIni, dataFim] },
-          status: { [Op.in]: ["pago", "parcial"] },
-        },
-        group: [fn("DATE", col("data"))],
-        raw: true,
-      }),
-      // Recebimentos – agendamentos concluídos
-      Agendamento.findAll({
-        attributes: [
-          [fn("DATE", col("dataAgendamento")), "dia"],
-          [fn("SUM", col("totalPago")), "total"],
-        ],
-        where: {
-          ...eW,
-          dataAgendamento: { [Op.between]: [dataIni, dataFim] },
-          status: "concluido",
-        },
-        group: [fn("DATE", col("dataAgendamento"))],
-        raw: true,
-      }),
-      // Recebimentos – movimentos de caixa entrada
-      MovimentoCaixa.findAll({
-        attributes: [
-          [fn("DATE", col("data")), "dia"],
-          [fn("SUM", col("valor")), "total"],
-        ],
-        where: {
-          ...movW,
-          data: { [Op.between]: [dataIni, dataFim] },
-          tipo: "entrada",
-        },
-        group: [fn("DATE", col("data"))],
-        raw: true,
-      }),
-      // Recebimentos – contas_receber PENDENTES/PARCIAIS por dataVencimento
-      require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
-        attributes: [
-          [fn("DATE", col("dataVencimento")), "dia"],
-          [fn("SUM", col("valor")), "total"],
-        ],
-        where: {
-          ...eW,
-          dataVencimento: { [Op.between]: [dataIni, dataFim] },
-          status: { [Op.in]: ["pendente", "parcial"] },
-        },
-        group: [fn("DATE", col("dataVencimento"))],
-        raw: true,
-      }),
-      // Recebimentos – contas_receber PAGAS por dataPagamento
-      require('../planosPacotes/financeiro').consultarReceber(ContaReceber,empresaId,{
-        attributes: [
-          [fn("DATE", col("dataPagamento")), "dia"],
-          [fn("SUM", col("valorPago")), "total"],
-        ],
-        where: {
-          ...eW,
-          dataPagamento: { [Op.between]: [dataIni, dataFim] },
-          status: "pago",
-        },
-        group: [fn("DATE", col("dataPagamento"))],
-        raw: true,
-      }),
-      // Pagamentos – entradas_mercadoria PENDENTES (concluido/pendente) por dataEntrada (vencimento)
-      contasPagar
-        .instancia()
-        .agrupar(empresaId, {
-          inicio: diaCalendario(dataIni),
-          fim: diaCalendario(dataFim),
-          tipo: "pendentes",
-        }),
-      // Pagamentos – entradas_mercadoria PAGAS por dataPagamento
-      contasPagar
-        .instancia()
-        .agrupar(empresaId, {
-          inicio: diaCalendario(dataIni),
-          fim: diaCalendario(dataFim),
-          tipo: "pagos",
-        }),
-      // Pagamentos – movimentos de caixa saída
-      MovimentoCaixa.findAll({
-        attributes: [
-          [fn("DATE", col("data")), "dia"],
-          [fn("SUM", col("valor")), "total"],
-        ],
-        where: {
-          ...movW,
-          data: { [Op.between]: [dataIni, dataFim] },
-          tipo: "saida",
-        },
-        group: [fn("DATE", col("data"))],
-        raw: true,
-      }),
-    ]);
+    const dados = await lerPainel(empresaId);
+    const serie = dados.serie(diaCalendario(dataIni), diaCalendario(dataFim));
+    const { vendasDia, agendDia, movEntDia, crPendVenc, crPagoDia } = serie;
+    const entPendDia = serie.pagDia, entPagoDia = serie.comprasDia, movSaiDia = serie.movSaiDia;
 
     const idx = (arr) =>
       arr.reduce((m, r) => {
@@ -1302,7 +594,7 @@ router.get("/pagamentos-recebimentos", async (req, res) => {
         return m;
       }, {});
 
-    const iV = idx(await require('../planosPacotes/financeiro').ajustarSerie(empresaId,vendasDia));
+    const iV = idx(vendasDia);
     const iA = idx(agendDia);
     const iME = idx(movEntDia);
     const iCRp = idx(crPendVenc);
@@ -1316,30 +608,29 @@ router.get("/pagamentos-recebimentos", async (req, res) => {
 
     for (const c of colunas) {
       const d = c.dataStr;
-      // Recebimentos: pendentes por vencimento + pagos por dataPagamento + vendas + agend + caixa
+      // Somente recebimentos efetivos; pendências ficam na carteira.
       recebimentos[d] = parseFloat(
         (
           (iV[d] || 0) +
           (iA[d] || 0) +
           (iME[d] || 0) +
-          (iCRp[d] || 0) +
           (iCRg[d] || 0)
         ).toFixed(2),
       );
-      // Pagamentos: pendentes por vencimento + pagos por dataPagamento + caixa saída
+      // Somente pagamentos efetivos; vencimento não é baixa financeira.
       pagamentos[d] = parseFloat(
-        ((iEP[d] || 0) + (iEG[d] || 0) + (iMS[d] || 0)).toFixed(2),
+        ((iEG[d] || 0) + (iMS[d] || 0)).toFixed(2),
       );
     }
 
-    return res.json({ colunas, recebimentos, pagamentos });
+    return res.json({ colunas, recebimentos, pagamentos, ...dados.carteiras(colunas), avisos: dados.avisos });
   } catch (err) {
     console.error(
       "[painel-financeiro/pagamentos-recebimentos] Erro:",
       err.message,
     );
     return res
-      .status(500)
+      .status(err.status || 500)
       .json({ error: "Erro ao buscar pagamentos e recebimentos" });
   }
 });

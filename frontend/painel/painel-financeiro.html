@@ -20,7 +20,7 @@
     <!-- Chart.js para gráficos -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <!-- Estilos do menu (copiar para sua página) -->
-    <link rel="stylesheet" href="./painel-financeiro.css" />
+    <link rel="stylesheet" href="./painel-financeiro.css?v=20261220-auditoria43" />
     <link rel="stylesheet" href="../colors.css" />
     <link rel="stylesheet" href="../dashboard.css" />
   </head>
@@ -1203,9 +1203,7 @@
                 </button>
                 <div class="mes-atual-info">
                   <span class="mes-label">Mês atual</span>
-                  <h2 class="mes-ano" id="mesAnoCalendario">
-                    novembro de 2025
-                  </h2>
+                  <h2 class="mes-ano" id="mesAnoCalendario">Carregando período…</h2>
                 </div>
                 <button class="btn-nav-mes" id="btnProximoMes">
                   <i class="fas fa-chevron-right"></i>
@@ -1289,43 +1287,43 @@
                   <div class="painel-item">
                     <span class="painel-item-label">Hoje</span>
                     <span class="painel-item-valor" id="receberHoje"
-                      >R$ 0,00</span
+                      >—</span
                     >
                   </div>
                   <div class="painel-item">
                     <span class="painel-item-label">Essa Semana</span>
                     <span class="painel-item-valor" id="receberSemana"
-                      >R$ 0,00</span
+                      >—</span
                     >
                   </div>
                   <div class="painel-item">
                     <span class="painel-item-label">Próxima Semana</span>
                     <span class="painel-item-valor" id="receberProximaSemana"
-                      >R$ 0,00</span
+                      >—</span
                     >
                   </div>
                   <div class="painel-item">
                     <span class="painel-item-label">Esse mês</span>
                     <span class="painel-item-valor" id="receberMes"
-                      >R$ 0,00</span
+                      >—</span
                     >
                   </div>
                   <div class="painel-item">
                     <span class="painel-item-label">Próximo mês</span>
                     <span class="painel-item-valor" id="receberProximoMes"
-                      >R$ 0,00</span
+                      >—</span
                     >
                   </div>
                   <div class="painel-item">
                     <span class="painel-item-label">Atrasado</span>
                     <span class="painel-item-valor" id="receberAtrasado"
-                      >R$ 0,00</span
+                      >—</span
                     >
                   </div>
                   <div class="painel-item total">
                     <span class="painel-item-label">Geral</span>
                     <span class="painel-item-valor" id="receberGeral"
-                      >R$ 0,00</span
+                      >—</span
                     >
                   </div>
                 </div>
@@ -1341,41 +1339,41 @@
                   <div class="painel-item">
                     <span class="painel-item-label">Hoje</span>
                     <span class="painel-item-valor" id="pagarHoje"
-                      >R$ 0,00</span
+                      >—</span
                     >
                   </div>
                   <div class="painel-item">
                     <span class="painel-item-label">Essa Semana</span>
                     <span class="painel-item-valor" id="pagarSemana"
-                      >R$ 0,00</span
+                      >—</span
                     >
                   </div>
                   <div class="painel-item">
                     <span class="painel-item-label">Próxima Semana</span>
                     <span class="painel-item-valor" id="pagarProximaSemana"
-                      >R$ 0,00</span
+                      >—</span
                     >
                   </div>
                   <div class="painel-item">
                     <span class="painel-item-label">Esse mês</span>
-                    <span class="painel-item-valor" id="pagarMes">R$ 0,00</span>
+                    <span class="painel-item-valor" id="pagarMes">—</span>
                   </div>
                   <div class="painel-item">
                     <span class="painel-item-label">Próximo mês</span>
                     <span class="painel-item-valor" id="pagarProximoMes"
-                      >R$ 0,00</span
+                      >—</span
                     >
                   </div>
                   <div class="painel-item">
                     <span class="painel-item-label">Atrasado</span>
                     <span class="painel-item-valor" id="pagarAtrasado"
-                      >R$ 0,00</span
+                      >—</span
                     >
                   </div>
                   <div class="painel-item total">
                     <span class="painel-item-label">Geral</span>
                     <span class="painel-item-valor" id="pagarGeral"
-                      >R$ 0,00</span
+                      >—</span
                     >
                   </div>
                 </div>
@@ -1562,132 +1560,101 @@
 
               <div class="pagamentos-tabela-container">
                 <table class="pagamentos-tabela" id="pagamentosTabela">
-                  <thead>
-                    <tr>
-                      <th class="col-descricao"></th>
-                      <th class="col-data">
-                        01/11/2025<br /><span class="dia-semana">Sábado</span>
-                      </th>
-                      <th class="col-data">
-                        02/11/2025<br /><span class="dia-semana">Domingo</span>
-                      </th>
-                      <th class="col-data">
-                        03/11/2025<br /><span class="dia-semana">Segunda</span>
-                      </th>
-                      <th class="col-data">
-                        04/11/2025<br /><span class="dia-semana">Terça</span>
-                      </th>
-                      <th class="col-data">
-                        05/11/2025<br /><span class="dia-semana">Quarta</span>
-                      </th>
-                      <th class="col-data">
-                        06/11/2025<br /><span class="dia-semana">Quinta</span>
-                      </th>
-                      <th class="col-data">
-                        07/11/2025<br /><span class="dia-semana">Sexta</span>
-                      </th>
-                      <th class="col-data">
-                        08/11/2025<br /><span class="dia-semana">Sábado</span>
-                      </th>
-                      <th class="col-data">
-                        09/11/2025<br /><span class="dia-semana">Domingo</span>
-                      </th>
-                    </tr>
-                  </thead>
+                  <thead><tr><th>Carregando dados…</th></tr></thead>
                   <tbody>
                     <tr class="row-header pagamentos-header">
                       <td class="col-descricao">
                         <strong>SALDO INICIAL</strong>
                       </td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
                     </tr>
 
                     <tr>
                       <td class="col-descricao">(+) Novos Lançamentos</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
                     </tr>
 
                     <tr>
                       <td class="col-descricao">(-) Multa/Juros Pagos</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
                     </tr>
 
                     <tr>
                       <td class="col-descricao">(-) Descontos</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
                     </tr>
 
                     <tr>
                       <td class="col-descricao">(-) Cancelamentos</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
                     </tr>
 
                     <tr>
                       <td class="col-descricao">(-) Pagamentos</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
                     </tr>
 
                     <tr class="row-footer pagamentos-footer">
                       <td class="col-descricao">
                         <strong>(=) SALDO FINAL</strong>
                       </td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
                     </tr>
                   </tbody>
                 </table>
@@ -1708,132 +1675,101 @@
 
               <div class="recebimentos-tabela-container">
                 <table class="recebimentos-tabela" id="recebimentosTabela">
-                  <thead>
-                    <tr>
-                      <th class="col-descricao"></th>
-                      <th class="col-data">
-                        01/11/2025<br /><span class="dia-semana">Sábado</span>
-                      </th>
-                      <th class="col-data">
-                        02/11/2025<br /><span class="dia-semana">Domingo</span>
-                      </th>
-                      <th class="col-data">
-                        03/11/2025<br /><span class="dia-semana">Segunda</span>
-                      </th>
-                      <th class="col-data">
-                        04/11/2025<br /><span class="dia-semana">Terça</span>
-                      </th>
-                      <th class="col-data">
-                        05/11/2025<br /><span class="dia-semana">Quarta</span>
-                      </th>
-                      <th class="col-data">
-                        06/11/2025<br /><span class="dia-semana">Quinta</span>
-                      </th>
-                      <th class="col-data">
-                        07/11/2025<br /><span class="dia-semana">Sexta</span>
-                      </th>
-                      <th class="col-data">
-                        08/11/2025<br /><span class="dia-semana">Sábado</span>
-                      </th>
-                      <th class="col-data">
-                        09/11/2025<br /><span class="dia-semana">Domingo</span>
-                      </th>
-                    </tr>
-                  </thead>
+                  <thead><tr><th>Carregando dados…</th></tr></thead>
                   <tbody>
                     <tr class="row-header recebimentos-header">
                       <td class="col-descricao">
                         <strong>SALDO INICIAL</strong>
                       </td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
                     </tr>
 
                     <tr>
                       <td class="col-descricao">(+) Novos Lançamentos</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
                     </tr>
 
                     <tr>
                       <td class="col-descricao">(+) Multa/Juros Acumulados</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
                     </tr>
 
                     <tr>
                       <td class="col-descricao">(-) Descontos</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
                     </tr>
 
                     <tr>
                       <td class="col-descricao">(-) Cancelamentos</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
                     </tr>
 
                     <tr>
                       <td class="col-descricao">(-) Recebimentos</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
                     </tr>
 
                     <tr class="row-footer recebimentos-footer">
                       <td class="col-descricao">
                         <strong>(=) SALDO FINAL</strong>
                       </td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
-                      <td class="col-valor">0,00</td>
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
+                      
                     </tr>
                   </tbody>
                 </table>
@@ -1847,7 +1783,7 @@
     </div>
 
     <!-- Script do menu (copiar para sua página) -->
-    <script src="./painel-financeiro.js"></script>
+    <script src="./painel-financeiro.js?v=20261220-auditoria43"></script>
     <!-- Script global do calendário (copia do dashboard) -->
     <script src="../novo-atendimento-global.js?v=20261127-codigos1"></script>
   </body>

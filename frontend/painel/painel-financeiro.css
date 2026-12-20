@@ -1480,3 +1480,13 @@ body {
 .cal-day.selecionado.hoje {
   border-color: transparent;
 }
+
+/* Estados de leitura: não apresentar placeholders como saldos reais. */
+.pf-status { margin: 12px 0; padding: 10px 14px; color: var(--text-primary, #34495e); background: var(--bg-card, #fff); border-left: 3px solid var(--primary-color, #3a7ca5); border-radius: 4px; }
+.pf-status[hidden] { display: none; }
+#posicao-atual.pf-dados-pendentes #calendarioDays,
+#posicao-atual.pf-dados-pendentes .graficos-section,
+#posicao-atual.pf-dados-pendentes .paineis-laterais,
+#fluxo-caixa.pf-dados-pendentes #fluxoTabela tbody,
+#pagamentos-recebimentos.pf-dados-pendentes .pagamentos-tabela,
+#pagamentos-recebimentos.pf-dados-pendentes .recebimentos-tabela { visibility: hidden; }

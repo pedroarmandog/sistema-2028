@@ -440,14 +440,27 @@ document.addEventListener("DOMContentLoaded", function () {
    ========================================= */
 
 // ── Estado ──────────────────────────────
-let _pfMes = new Date().getMonth() + 1;
-let _pfAno = new Date().getFullYear();
+function _pfHoje() { const p = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()); const n=k=>Number(p.find(x=>x.type===k).value); return new Date(n("year"),n("month")-1,n("day"),12); }
+let _pfMes = _pfHoje().getMonth() + 1;
+let _pfAno = _pfHoje().getFullYear();
+let _pfSeq = 0, _fluxoSeq = 0, _pagRecSeq = 0, _fluxoPronto = false;
+async function _pfJson(url) { const r=await fetch(url,{credentials:"include",cache:"no-store"}); if(!r.ok) throw Error("Falha na leitura financeira ("+r.status+").");const d=await r.json();if(d.error||d.erro)throw Error(d.error||d.erro);return d; }
+function _pfEstado(id,estado,avisos=[],vazio=false) {
+ const tab=document.getElementById(id);if(!tab)return;
+ tab.setAttribute("aria-busy",String(estado==="carregando"));tab.classList.toggle("pf-dados-pendentes",estado!=="pronto");
+ let box=tab.querySelector(".pf-status");if(!box){box=document.createElement("p");box.className="pf-status";box.setAttribute("role","status");tab.prepend(box);}
+ box.textContent=estado==="carregando"?"Carregando dados financeiros…":estado==="erro"?"Não foi possível carregar os dados. Atualize para tentar novamente.":avisos.length?"Algumas origens financeiras têm histórico ou vencimentos incompletos. Confira as datas e movimentações de origem.":vazio?"Sem movimentações realizadas no período. Os saldos pendentes permanecem nas previsões.":"";
+ box.hidden=!box.textContent;
+ if(id==="fluxo-caixa"){_fluxoPronto=estado==="pronto";const b=document.getElementById("btnDownloadCSV");if(b)b.disabled=!_fluxoPronto;}
+}
+
 let _pfDadosCalendario = [];
 let graficoSaldos = null;
 let graficoReceberPagar = null;
 
 // ── Bootstrap ───────────────────────────
 document.addEventListener("DOMContentLoaded", function () {
+  atualizarHeaderCalendario();
   configurarAbas();
   configurarNavegacao();
   inicializarDatePicker();
@@ -525,7 +538,7 @@ var _NOMES_MESES_CAL = [
 ];
 
 function inicializarDatePicker() {
-  var hoje = new Date();
+  var hoje = _pfHoje();
   _calVisualizandoAno = hoje.getFullYear();
   _calVisualizandoMes = hoje.getMonth(); // 0-11
   _calDataSelecionada = new Date(
@@ -603,7 +616,7 @@ function _calRenderizarMes() {
   if (!container) return;
   container.innerHTML = "";
 
-  var hoje = new Date();
+  var hoje = _pfHoje();
   var primeiroDia = new Date(_calVisualizandoAno, _calVisualizandoMes, 1);
   var ultimoDia = new Date(_calVisualizandoAno, _calVisualizandoMes + 1, 0);
   var iniciaDom = primeiroDia.getDay(); // 0 = domingo
@@ -673,7 +686,7 @@ function preencherSelectMeses() {}
 var _pagCalVisualizandoAno, _pagCalVisualizandoMes, _pagCalDataSelecionada;
 
 function inicializarDatePickerPagRec() {
-  var hoje = new Date();
+  var hoje = _pfHoje();
   _pagCalVisualizandoAno = hoje.getFullYear();
   _pagCalVisualizandoMes = hoje.getMonth();
   _pagCalDataSelecionada = new Date(
@@ -745,7 +758,7 @@ function _pagCalRenderizarMes() {
   if (!container) return;
   container.innerHTML = "";
 
-  var hoje = new Date();
+  var hoje = _pfHoje();
   var primeiroDia = new Date(_pagCalVisualizandoAno, _pagCalVisualizandoMes, 1);
   var ultimoDia = new Date(
     _pagCalVisualizandoAno,
@@ -804,7 +817,7 @@ function _pagCalAtualizarDisplay() {
   var mm = String(d.getMonth() + 1).padStart(2, "0");
   var dd = String(d.getDate()).padStart(2, "0");
   var inputHidden = document.getElementById("pagRecData");
-  if (inputHidden) inputHidden.value = yyyy + "-" + mm;
+  if (inputHidden) inputHidden.value = yyyy + "-" + mm + "-" + dd;
   var display = document.getElementById("pagRecDataDisplay");
   if (display) display.textContent = dd + "/" + mm + "/" + yyyy;
 }
@@ -814,29 +827,19 @@ function preencherSelectPagRec() {}
 
 // ── Carregamento principal ───────────────
 async function carregarTudo() {
-  try {
-    const [resumo, calendario, grafico] = await Promise.all([
-      fetch("/api/painel-financeiro/resumo").then((r) => r.json()),
-      fetch(
-        "/api/painel-financeiro/calendario?mes=" + _pfMes + "&ano=" + _pfAno,
-      ).then((r) => r.json()),
-      fetch(
-        "/api/painel-financeiro/grafico?mes=" + _pfMes + "&ano=" + _pfAno,
-      ).then((r) => r.json()),
-    ]);
-    _pfDadosCalendario = calendario.dias || [];
-    atualizarHeaderCalendario();
-    renderizarCalendario(_pfDadosCalendario);
-    atualizarCards(resumo);
-    if (!graficoSaldos || !graficoReceberPagar) {
-      setTimeout(() => inicializarGraficos(grafico), 400);
-    } else {
-      atualizarGraficos(grafico);
-    }
-  } catch (err) {
-    console.error("Erro ao carregar painel financeiro:", err);
-    mostrarNotificacao("Erro ao carregar dados do servidor", "error");
-  }
+ const seq=++_pfSeq,mes=_pfMes,ano=_pfAno;
+ atualizarHeaderCalendario();_pfEstado("posicao-atual","carregando");
+ try {
+  const [resumo,calendario,grafico]=await Promise.all([
+   _pfJson("/api/painel-financeiro/resumo"),
+   _pfJson("/api/painel-financeiro/calendario?mes="+mes+"&ano="+ano),
+   _pfJson("/api/painel-financeiro/grafico?mes="+mes+"&ano="+ano)]);
+  if(seq!==_pfSeq)return;
+  if(!resumo.receber||!resumo.pagar||!Array.isArray(calendario.dias)||!Array.isArray(grafico.labels))throw Error("Resposta financeira incompleta.");
+  _pfDadosCalendario=calendario.dias;renderizarCalendario(_pfDadosCalendario);atualizarCards(resumo);
+  if(!graficoSaldos||!graficoReceberPagar)inicializarGraficos(grafico);else atualizarGraficos(grafico);
+  _pfEstado("posicao-atual","pronto",resumo.avisos||[],calendario.dias.every(d=>!d.entradas&&!d.saidas));
+ } catch(err){if(seq!==_pfSeq)return;_pfEstado("posicao-atual","erro");console.error("Erro ao carregar painel financeiro:",err);}
 }
 
 // ── Header do calendário ─────────────────
@@ -1106,6 +1109,7 @@ function atualizarGraficos(dados) {
 
 // ── Fluxo de Caixa ───────────────────────
 async function carregarFluxoCaixa() {
+  const seq=++_fluxoSeq;_pfEstado("fluxo-caixa","carregando");
   var periodo =
     (document.getElementById("fluxoPeriodo") || {}).value || "mensal";
   var dataVal =
@@ -1135,14 +1139,14 @@ async function carregarFluxoCaixa() {
       "&empresa=" +
       encodeURIComponent(empresa) +
       "&centro=" +
-      encodeURIComponent(centro);
-    var data = await fetch("/api/painel-financeiro/fluxo-caixa?" + qs).then(
-      function (r) {
-        return r.json();
-      },
-    );
+      encodeURIComponent(centro) + "&dataRef=" + encodeURIComponent(dataVal);
+    var data = await _pfJson("/api/painel-financeiro/fluxo-caixa?" + qs);
+    if(seq!==_fluxoSeq)return;
+    if(!Array.isArray(data.colunas)||!data.linhas)throw Error("Resposta financeira incompleta.");
     renderizarFluxoTabela(data);
+    _pfEstado("fluxo-caixa","pronto",data.avisos||[],data.linhas.entradas.every(v=>!v)&&data.linhas.saidas.every(v=>!v));
   } catch (err) {
+    if(seq!==_fluxoSeq)return;_pfEstado("fluxo-caixa","erro");
     console.error("Erro fluxo de caixa:", err);
     mostrarNotificacao("Erro ao carregar fluxo de caixa", "error");
   }
@@ -1241,6 +1245,7 @@ function formatarValor(valor) {
 }
 
 function fmtTabela(valor) {
+  if(valor == null)return "—";
   var n = parseFloat(valor) || 0;
   return n.toLocaleString("pt-BR", {
     minimumFractionDigits: 2,
@@ -1283,16 +1288,17 @@ function mostrarNotificacao(mensagem, tipo) {
 
 // ── Export CSV do Fluxo ──────────────────
 function exportarFluxoCaixaCSV() {
+  if(!_fluxoPronto)return;
   var tabela = document.getElementById("fluxoTabela");
   if (!tabela) return;
   var rows = [];
   tabela.querySelectorAll("thead tr, tbody tr").forEach(function (tr) {
     var cells = Array.from(tr.querySelectorAll("th, td")).map(function (c) {
-      return '"' + c.textContent.replace(/\n/g, " ").trim() + '"';
+      return '"' + c.textContent.replace(/\n/g, " ").trim().replace(/"/g, '""') + '"';
     });
     rows.push(cells.join(";"));
   });
-  var blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+  var blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
   var link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
   link.download = "fluxo_caixa_" + Date.now() + ".csv";
@@ -1300,6 +1306,7 @@ function exportarFluxoCaixaCSV() {
   document.body.appendChild(link);
   link.click();
   link.remove();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   mostrarNotificacao("CSV exportado com sucesso!", "success");
 }
 
@@ -1337,23 +1344,6 @@ const _MESES_PR = [
   "Dezembro",
 ];
 
-function preencherSelectPagRec() {
-  const sel = document.getElementById("pagRecData");
-  if (!sel) return;
-  sel.innerHTML = "";
-  const hoje = new Date();
-  for (let i = -6; i <= 3; i++) {
-    const d = new Date(hoje.getFullYear(), hoje.getMonth() + i, 1);
-    const val =
-      d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
-    const opt = document.createElement("option");
-    opt.value = val;
-    opt.textContent = _MESES_PR[d.getMonth()] + " / " + d.getFullYear();
-    if (i === 0) opt.selected = true;
-    sel.appendChild(opt);
-  }
-}
-
 function _obterColunasPagRec() {
   const periodo = document.getElementById("pagRecPeriodo")?.value || "mensal";
   const dataVal = document.getElementById("pagRecData")?.value || "";
@@ -1361,7 +1351,7 @@ function _obterColunasPagRec() {
   if (dataVal && dataVal.includes("-")) {
     [ano, mes] = dataVal.split("-").map(Number);
   } else {
-    const hoje = new Date();
+    const hoje = _pfHoje();
     ano = hoje.getFullYear();
     mes = hoje.getMonth() + 1;
   }
@@ -1370,7 +1360,7 @@ function _obterColunasPagRec() {
     const totalDias = new Date(ano, mes, 0).getDate();
     for (let d = 1; d <= totalDias; d++) datas.push(new Date(ano, mes - 1, d));
   } else if (periodo === "semanal") {
-    const hoje = new Date();
+    const hoje = _pfHoje();
     const dow = hoje.getDay();
     const seg = new Date(hoje);
     seg.setDate(hoje.getDate() - (dow === 0 ? 6 : dow - 1));
@@ -1381,7 +1371,7 @@ function _obterColunasPagRec() {
     }
   } else {
     // diário
-    const hoje = new Date();
+    const hoje = _pfHoje();
     for (let i = 0; i < 9; i++) {
       const d = new Date(hoje);
       d.setDate(hoje.getDate() + i);
@@ -1392,116 +1382,20 @@ function _obterColunasPagRec() {
 }
 
 async function renderizarTabelasPagRec() {
-  const periodo = document.getElementById("pagRecPeriodo")?.value || "mensal";
-  const dataVal =
-    document.getElementById("pagRecData")?.value ||
-    new Date().toISOString().slice(0, 7);
-
-  const datas = _obterColunasPagRec();
-  const _f2 = (n) => String(n).padStart(2, "0");
-  const fmtVal = (v) =>
-    (v || 0).toLocaleString("pt-BR", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
-
-  // 1. Rebuild column headers e zerar células em ambas as tabelas
-  ["pagamentosTabela", "recebimentosTabela"].forEach((tabelaId) => {
-    const tabela = document.getElementById(tabelaId);
-    if (!tabela) return;
-
-    const thead = tabela.querySelector("thead");
-    if (thead) {
-      const tr = document.createElement("tr");
-      tr.innerHTML = '<th class="col-descricao"></th>';
-      datas.forEach((d) => {
-        const th = document.createElement("th");
-        th.className = "col-data";
-        th.innerHTML =
-          _f2(d.getDate()) +
-          "/" +
-          _f2(d.getMonth() + 1) +
-          "/" +
-          d.getFullYear() +
-          '<br><span class="dia-semana">' +
-          _DIAS_PT[d.getDay()] +
-          "</span>";
-        tr.appendChild(th);
-      });
-      thead.innerHTML = "";
-      thead.appendChild(tr);
-    }
-
-    const tbody = tabela.querySelector("tbody");
-    if (tbody) {
-      tbody.querySelectorAll("tr").forEach((row) => {
-        row.querySelectorAll(".col-valor").forEach((td) => td.remove());
-        datas.forEach(() => {
-          const td = document.createElement("td");
-          td.className = "col-valor";
-          td.textContent = "0,00";
-          row.appendChild(td);
-        });
-      });
-    }
-  });
-
-  // 2. Buscar dados reais da API
-  try {
-    const params = new URLSearchParams({ periodo, data: dataVal });
-    const resp = await fetch(
-      `/api/painel-financeiro/pagamentos-recebimentos?${params}`,
-    );
-    if (!resp.ok) return;
-    const apiData = await resp.json();
-
-    const { colunas = [], recebimentos = {}, pagamentos = {} } = apiData;
-    if (!colunas.length) return;
-
-    // Encontra linha pelo texto da primeira célula
-    const findRow = (tabelaId, texto) => {
-      const tabela = document.getElementById(tabelaId);
-      if (!tabela) return null;
-      for (const row of tabela.querySelectorAll("tbody tr")) {
-        const td = row.querySelector("td");
-        if (td && td.textContent.trim().includes(texto)) return row;
-      }
-      return null;
-    };
-
-    // Preenche células de uma linha com valores por data
-    const preencherRow = (row, valoresPorDia) => {
-      if (!row) return;
-      const tds = row.querySelectorAll(".col-valor");
-      colunas.forEach((col, i) => {
-        if (tds[i])
-          tds[i].textContent = fmtVal(valoresPorDia[col.dataStr] || 0);
-      });
-    };
-
-    // Preenche SALDO FINAL com total acumulado
-    const preencherSaldoFinal = (tabelaId, valoresPorDia) => {
-      const saldoRow = document.querySelector(`#${tabelaId} .row-footer`);
-      if (!saldoRow) return;
-      const tds = saldoRow.querySelectorAll(".col-valor");
-      let acum = 0;
-      colunas.forEach((col, i) => {
-        acum += valoresPorDia[col.dataStr] || 0;
-        if (tds[i]) tds[i].textContent = fmtVal(acum);
-      });
-    };
-
-    // Recebimentos
-    preencherRow(
-      findRow("recebimentosTabela", "(-) Recebimentos"),
-      recebimentos,
-    );
-    preencherSaldoFinal("recebimentosTabela", recebimentos);
-
-    // Pagamentos
-    preencherRow(findRow("pagamentosTabela", "(-) Pagamentos"), pagamentos);
-    preencherSaldoFinal("pagamentosTabela", pagamentos);
-  } catch (err) {
-    console.error("Erro ao carregar pagamentos e recebimentos:", err);
+ const seq=++_pagRecSeq,periodo=document.getElementById("pagRecPeriodo")?.value||"mensal",data=document.getElementById("pagRecData")?.value;
+ _pfEstado("pagamentos-recebimentos","carregando");
+ try {
+  const r=await _pfJson("/api/painel-financeiro/pagamentos-recebimentos?"+new URLSearchParams({periodo,data}));
+  if(seq!==_pagRecSeq)return;
+  if(!Array.isArray(r.colunas)||!r.linhasPagamentos||!r.linhasRecebimentos)throw Error("Resposta financeira incompleta.");
+  for(const [id,linhas] of [["pagamentosTabela",r.linhasPagamentos],["recebimentosTabela",r.linhasRecebimentos]]){
+   const tabela=document.getElementById(id);if(!tabela)continue;
+   const tr=document.createElement("tr");tr.appendChild(document.createElement("th"));
+   for(const c of r.colunas){const th=document.createElement("th");th.className="col-data";th.append(document.createTextNode(c.label));th.appendChild(document.createElement("br"));const small=document.createElement("span");small.className="dia-semana";small.textContent=c.diaSemana;th.appendChild(small);tr.appendChild(th);}
+   tabela.querySelector("thead").replaceChildren(tr);
+   const keys=["saldoInicial","novos","juros","descontos","cancelamentos","pagos","saldoFinal"];
+   tabela.querySelectorAll("tbody tr").forEach((row,index)=>{row.querySelectorAll(".col-valor").forEach(x=>x.remove());for(const v of linhas[keys[index]]||[]){const td=document.createElement("td");td.className="col-valor";td.textContent=v==null?"—":fmtTabela(v);if(v==null)td.title="Sem histórico estruturado para este indicador.";row.appendChild(td);}});
   }
+  _pfEstado("pagamentos-recebimentos","pronto",r.avisos||[]);
+ }catch(err){if(seq!==_pagRecSeq)return;_pfEstado("pagamentos-recebimentos","erro");console.error("Erro ao carregar pagamentos e recebimentos:",err);}
 }
