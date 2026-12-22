@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PetHub Sales AI · Super Admin</title>
+    <link rel="stylesheet" href="/painel-admin/sales-ai/estilos.css?v=47" />
+    <script defer src="/api-config.js"></script>
+    <script defer src="/painel-admin/sales-ai/app.js?v=47"></script>
+  </head>
+  <body>
+    <header class="sa-header">
+      <a href="/painel-admin/admin-dashboard.html"
+        ><img src="/logos/Logo PetHub (2).svg" alt="PetHub"
+      /></a>
+      <div>
+        <strong>Sales AI</strong><small>Operação comercial · Super Admin</small>
+      </div>
+      <a href="/painel-admin/admin-dashboard.html">Voltar ao painel</a>
+    </header>
+    <div class="sa-shell">
+      <nav id="sa-nav" aria-label="Módulo comercial"></nav>
+      <main id="sa-main" tabindex="-1">
+        <p>Carregando operação comercial…</p>
+      </main>
+    </div>
+    <div id="sa-status" role="status" aria-live="polite"></div>
+  </body>
+</html>

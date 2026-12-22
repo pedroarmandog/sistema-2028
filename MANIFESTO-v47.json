@@ -1,0 +1,146 @@
+{
+  "versao": 47,
+  "repositorio": "pedroarmandog/sistema-2028",
+  "data": "2026-12-22",
+  "arquivos": [
+    {
+      "caminho": "backend/app.js",
+      "sha256": "4640803b69c19ba9c2a93a0bd3d2d0ac69b274a080dd5c70b24fc4b42611e71d",
+      "base_sha256": "31953c29c11330ff701cc14b58d19bc3f80954ef1e44a1310264b8854e33ff0f"
+    },
+    {
+      "caminho": "frontend/painel-admin/admin-dashboard.html",
+      "sha256": "c3811fbf6a3bbf3992018afb4498021997f2a15ac690f3bff58ae0bf257e7bcd",
+      "base_sha256": "aa4f5fcb0cb665fc5d4065f7dd0446c137ebae97031eefc21bf1fdb407e95953"
+    },
+    {
+      "caminho": "backend/salesAI/armazenamento.js",
+      "sha256": "e268eb91f887e0ca2198688265afc4c3997bb7ba85f23f6a86ff3b0b4e8be52d",
+      "base_sha256": null
+    },
+    {
+      "caminho": "backend/salesAI/groq.js",
+      "sha256": "e9b30af4111c582b28168a7bba9940dd38126fa866d6299c3988a93da097d5cb",
+      "base_sha256": null
+    },
+    {
+      "caminho": "backend/salesAI/importacao.js",
+      "sha256": "3051f356aaa178ef4aac882b631b2b81bb0923da03a723d11de0524b5a3d0572",
+      "base_sha256": null
+    },
+    {
+      "caminho": "backend/salesAI/index.js",
+      "sha256": "8c9315ee8b568fd0d8ff1bed096c6417d9cbce6b3ea8beaeeb3d5606cff2081e",
+      "base_sha256": null
+    },
+    {
+      "caminho": "backend/salesAI/midias.js",
+      "sha256": "e5aa67808b688762ac715482f43f02e43125e97d5d48450dfbcbd4b57fb602a9",
+      "base_sha256": null
+    },
+    {
+      "caminho": "backend/salesAI/migracao.js",
+      "sha256": "2c9424042c11a78a550bbedc6a8d714c1e3da651cd359e97ad275ce7bdf1629b",
+      "base_sha256": null
+    },
+    {
+      "caminho": "backend/salesAI/modelos.js",
+      "sha256": "81b0d89feb89192c8ee2c1814104473f5fa34c3624bd960660586fca4ef26f49",
+      "base_sha256": null
+    },
+    {
+      "caminho": "backend/salesAI/regras.js",
+      "sha256": "923e2c91799c42da0b5955ded6980d057d3bac136d40389b1c184f1938435a13",
+      "base_sha256": null
+    },
+    {
+      "caminho": "backend/salesAI/rotas.js",
+      "sha256": "c7d73f103f6cf1db10763f0ae921713d5b951a222ce9105004236a4dae42f989",
+      "base_sha256": null
+    },
+    {
+      "caminho": "backend/salesAI/segredos.js",
+      "sha256": "c8bfec1021a1fefdb75f0e9aedf8f6edf264b780c53a2429316de5a4e9dd4fe1",
+      "base_sha256": null
+    },
+    {
+      "caminho": "backend/salesAI/servico.js",
+      "sha256": "96e273e8e14d36a33dd8c85047fe48085b27ae51c22db785638ee1411c230305",
+      "base_sha256": null
+    },
+    {
+      "caminho": "backend/salesAI/simulador.js",
+      "sha256": "7030abfb50b00a9e58c1e4e45e0f636047c94e8a891274f011468bb6a80e4656",
+      "base_sha256": null
+    },
+    {
+      "caminho": "backend/salesAI/whatsapp.js",
+      "sha256": "c47db663abd6ae05412ccbb6589cd32216792e36de1e693839ff5ef687697ecb",
+      "base_sha256": null
+    },
+    {
+      "caminho": "frontend/painel-admin/sales-ai/app.js",
+      "sha256": "c83b8b6ed803da6f16ca0215e1583d367de744239cbffad732b602f167961b35",
+      "base_sha256": null
+    },
+    {
+      "caminho": "frontend/painel-admin/sales-ai/estilos.css",
+      "sha256": "8503dc73ef983085aa94734b82aa630db8332b986489e2c13d9902e1018bac93",
+      "base_sha256": null
+    },
+    {
+      "caminho": "frontend/painel-admin/sales-ai/index.html",
+      "sha256": "8e10f42f647655c1006ed12ad34a846ab097df8f0b63185aeba1dc4dd5c8084d",
+      "base_sha256": null
+    },
+    {
+      "caminho": "tests/sales-ai/core.test.cjs",
+      "sha256": "9a8a899153b530a374b26e6f02bab344d5fc89c4ff1227ad1f43bc9fe552332e",
+      "base_sha256": null
+    },
+    {
+      "caminho": "tests/sales-ai/fixture.cjs",
+      "sha256": "c1a07fc6913ed85199268c880e078463ee9f691c3f3ebf4dd1f0ed8c6e6570fd",
+      "base_sha256": null
+    },
+    {
+      "caminho": "tests/sales-ai/groq.test.cjs",
+      "sha256": "46e5e738790290b317680c90c2bd156bd9622b15e680ab7a5b8908c65567c061",
+      "base_sha256": null
+    },
+    {
+      "caminho": "tests/sales-ai/http.test.cjs",
+      "sha256": "4a788ec906d4a2736df3950d6d1b162f607158244aed92d27946b1e67d632cc9",
+      "base_sha256": null
+    },
+    {
+      "caminho": "tests/sales-ai/importacao.test.cjs",
+      "sha256": "34be00b74838d51fae345e87eafdcf9de7dcb0151f220ecc7e650479c7933db1",
+      "base_sha256": null
+    },
+    {
+      "caminho": "tests/sales-ai/isolamento.test.cjs",
+      "sha256": "3d19709dcbdc7d39c613d0df2897d385a6a3104bbc2b2a8073cbb3118bc4ca5b",
+      "base_sha256": null
+    },
+    {
+      "caminho": "tests/sales-ai/sqlite.cjs",
+      "sha256": "6900da46cc3e57d02eb1f29a45aa05b3c24544d730fff176e63a00fba6825b50",
+      "base_sha256": null
+    },
+    {
+      "caminho": "tests/sales-ai/ui.test.cjs",
+      "sha256": "8669811081513ee5b69da21188d2f0a8a6cca5557ed69b554fb1639707c95c0e",
+      "base_sha256": null
+    },
+    {
+      "caminho": "tests/sales-ai/whatsapp.test.cjs",
+      "sha256": "84933eee347d45ad869b51452cb976d70853e52622abaefea04b33270832c4aa",
+      "base_sha256": null
+    }
+  ],
+  "bases_git": {
+    "backend/app.js": "de33f054bb28600f8a9e5109f9b70bedf7279548",
+    "frontend/painel-admin/admin-dashboard.html": "ddd89f3680c0983c200c62958ddab66c8108c778"
+  }
+}

@@ -1,0 +1,1820 @@
+(() => {
+  "use strict";
+  const base = (window.VPS_URL || location.origin) + "/api/admin/sales-ai",
+    main = document.getElementById("sa-main"),
+    nav = document.getElementById("sa-nav");
+  const tabs = [
+    "Visão geral",
+    "Conversas",
+    "Leads",
+    "Funil de vendas",
+    "Campanhas",
+    "Automação de follow-ups",
+    "Biblioteca de mensagens e mídias",
+    "Inteligência artificial",
+    "Relatórios",
+    "Configurações",
+    "Conexão WhatsApp",
+  ];
+  const nomes = [
+    "Novo lead",
+    "Primeiro contato",
+    "Aguardando resposta",
+    "Em follow-up",
+    "Interessado",
+    "Em negociação",
+    "Demonstração agendada",
+    "Em teste gratuito",
+    "Aguardando pagamento",
+    "Convertido",
+    "Sem interesse",
+    "Perdido",
+  ];
+  let estado,
+    tab = 0,
+    poll,
+    urls = [];
+  function E(tag, text, attrs = {}) {
+    const n = document.createElement(tag);
+    if (text !== null && text !== undefined) n.textContent = text;
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") n.className = v;
+      else n.setAttribute(k, v);
+    }
+    return n;
+  }
+  function toast(text) {
+    const n = document.getElementById("sa-status");
+    n.textContent = text;
+    setTimeout(() => {
+      if (n.textContent === text) n.textContent = "";
+    }, 7000);
+  }
+  function B(text, fn, cls = "") {
+    const b = E("button", text, { type: "button", class: cls });
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        await fn();
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        b.disabled = false;
+      }
+    };
+    return b;
+  }
+  async function api(path = "", opts = {}) {
+    const match = document.cookie
+        .split(";")
+        .map((x) => x.trim())
+        .find((x) => x.startsWith("admin_token=")),
+      token = match ? decodeURIComponent(match.slice(12)) : "";
+    const r = await fetch(base + "/" + path, {
+      ...opts,
+      credentials: "include",
+      headers: {
+        Authorization: "Bearer " + token,
+        ...(opts.body instanceof FormData
+          ? {}
+          : { "Content-Type": "application/json" }),
+        ...opts.headers,
+      },
+      body:
+        opts.body instanceof FormData
+          ? opts.body
+          : opts.body === undefined
+            ? undefined
+            : JSON.stringify(opts.body),
+    });
+    if (r.status === 401) {
+      location.href = "/painel-admin/admin-login.html";
+      throw Error("Faça login no painel administrativo.");
+    }
+    const v = (r.headers.get("content-type") || "").includes("json")
+      ? await r.json()
+      : await r.blob();
+    if (!r.ok)
+      throw Error(v.erro || v.error || "Não foi possível carregar o módulo.");
+    return v;
+  }
+  const req = (path, body, method = "POST") => api(path, { method, body });
+  function card(title) {
+    const n = E("section", null, { class: "card" });
+    if (title) n.append(E("h2", title));
+    return n;
+  }
+  function field(
+    label,
+    value,
+    onchange,
+    { type = "text", options, placeholder, required = false } = {},
+  ) {
+    const l = E("label", null, { class: "field" });
+    l.append(E("span", label));
+    let el;
+    if (options) {
+      el = E("select");
+      for (const [v, t] of options) el.append(E("option", t, { value: v }));
+    } else
+      el = E(
+        type === "textarea" ? "textarea" : "input",
+        null,
+        type === "textarea" ? {} : { type },
+      );
+    el.value = value ?? "";
+    if (placeholder) el.placeholder = placeholder;
+    if (required) el.required = true;
+    el.addEventListener(options ? "change" : "input", () => onchange(el.value));
+    l.append(el);
+    return l;
+  }
+  function check(label, value, fn) {
+    const l = E("label", null, { class: "check" }),
+      i = E("input", null, { type: "checkbox" });
+    i.checked = !!value;
+    i.onchange = () => fn(i.checked);
+    l.append(i, document.createTextNode(label));
+    return l;
+  }
+  function grid(...els) {
+    const n = E("div", null, { class: "grid" });
+    n.append(...els);
+    return n;
+  }
+  function bar(...els) {
+    const n = E("div", null, { class: "toolbar" });
+    n.append(...els);
+    return n;
+  }
+  function notice(text) {
+    return E("p", text, { class: "notice" });
+  }
+  function fmt(d) {
+    return d
+      ? new Date(d).toLocaleString("pt-BR", {
+          timeZone: "America/Sao_Paulo",
+          dateStyle: "short",
+          timeStyle: "short",
+        })
+      : "—";
+  }
+  function table(head, rows) {
+    const wrap = E("div", null, { class: "table-wrap" }),
+      tb = E("table"),
+      tr = E("tr");
+    for (const h of head) tr.append(E("th", h));
+    const thead = E("thead");
+    thead.append(tr);
+    tb.append(thead);
+    const body = E("tbody");
+    if (!rows.length) {
+      const td = E("td", "Nenhum registro encontrado.", {
+          colspan: head.length,
+          class: "empty",
+        }),
+        r = E("tr");
+      r.append(td);
+      body.append(r);
+    }
+    for (const row of rows) {
+      const r = E("tr");
+      for (const v of row) {
+        const td = E("td");
+        td.append(
+          v instanceof Node ? v : document.createTextNode(String(v ?? "—")),
+        );
+        r.append(td);
+      }
+      body.append(r);
+    }
+    tb.append(body);
+    wrap.append(tb);
+    return wrap;
+  }
+  function dialog(title) {
+    const d = E("dialog", null, { class: "sa-dialog" }),
+      h = E("h2", title, { id: "sa-dialog-title-" + Date.now() }),
+      header = E("div", null, { class: "dialog-title" });
+    d.setAttribute("aria-labelledby", h.id);
+    header.append(
+      h,
+      B("Fechar", () => d.close()),
+    );
+    d.append(header);
+    d.addEventListener("close", () => d.remove());
+    document.body.append(d);
+    d.showModal();
+    return d;
+  }
+  function form(d, save, content) {
+    const f = E("form", null, { class: "sa-form" }),
+      err = E("p", null, { class: "notice error", role: "alert", hidden: "" }),
+      buttons = E("div", null, { class: "actions" }),
+      submit = E("button", "Salvar", { type: "submit", class: "primary" });
+    buttons.append(submit);
+    f.append(content, err, buttons);
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      submit.disabled = true;
+      err.hidden = true;
+      try {
+        await save();
+      } catch (x) {
+        err.hidden = false;
+        err.textContent = x.message;
+      } finally {
+        submit.disabled = false;
+      }
+    };
+    d.append(f);
+    return f;
+  }
+  function days(obj, key = "dias") {
+    const wrap = E("div", null, { class: "days" });
+    ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].forEach((n, i) =>
+      wrap.append(
+        check(n, (obj[key] || []).includes(i), (yes) => {
+          obj[key] = yes
+            ? [...new Set([...(obj[key] || []), i])]
+            : (obj[key] || []).filter((x) => x !== i);
+        }),
+      ),
+    );
+    return wrap;
+  }
+  function heading(title, desc) {
+    main.append(E("h1", title));
+    if (desc) main.append(E("p", desc, { class: "muted" }));
+  }
+  async function show(index) {
+    clearInterval(poll);
+    for (const url of urls) URL.revokeObjectURL(url);
+    urls = [];
+    tab = index;
+    nav.querySelectorAll("button").forEach((b, i) => {
+      if (i === tab) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
+    main.replaceChildren(E("p", "Carregando…"));
+    try {
+      estado = await api("estado");
+      main.replaceChildren();
+      await [
+        overview,
+        conversations,
+        leads,
+        funnel,
+        campaigns,
+        automation,
+        library,
+        ai,
+        reports,
+        settings,
+        connection,
+      ][index]();
+    } catch (e) {
+      main.replaceChildren(
+        E("h1", "PetHub Sales AI"),
+        notice(e.message),
+        B("Tentar novamente", () => show(index)),
+      );
+    }
+  }
+  async function overview() {
+    heading(
+      "Visão geral",
+      "Dados reais da operação comercial, separados das empresas clientes.",
+    );
+    const s = await api("resumo");
+    main.append(
+      notice(
+        s.pausaGeral
+          ? "Pausa geral ativa. Nenhuma mensagem será enviada."
+          : "Envios ativos conforme consentimento, campanhas e horários configurados.",
+      ),
+    );
+    const metrics = [
+      ["Leads", s.totalLeads],
+      ["Contatados hoje", s.contatadosHoje],
+      ["Follow-ups pendentes", s.followupsProgramados],
+      ["Enviados", s.followupsEnviados],
+      ["Responderam", s.responderam],
+      ["Taxa de resposta", s.taxaResposta + "%"],
+      ["Aguardando humano", s.aguardandoHumano],
+      ["Atendidos por IA", s.conversasIA],
+      ["Interessados", s.interessados],
+      ["Demonstrações", s.demonstracoes],
+      ["Em teste", s.testes],
+      ["Convertidos", s.convertidos],
+      ["Conversão", s.taxaConversao + "%"],
+      ["Entregues (confirmação recebida)", s.entregues],
+    ];
+    main.append(
+      grid(
+        ...metrics.map(([name, val]) => {
+          const c = card();
+          c.classList.add("metric");
+          c.append(E("small", name), E("strong", val));
+          return c;
+        }),
+      ),
+      bar(
+        B("Atualizar", () => show(0)),
+        B(
+          s.pausaGeral ? "Liberar pausa geral" : "Pausar tudo",
+          async () => {
+            if (!confirm("Confirmar alteração da pausa geral comercial?"))
+              return;
+            await req(
+              "configuracoes",
+              { ...estado.config, pausaGeral: !s.pausaGeral },
+              "PUT",
+            );
+            await show(0);
+          },
+          s.pausaGeral ? "primary" : "danger",
+        ),
+      ),
+      E("h2", "Próximas atividades"),
+      table(
+        ["Lead", "Data", "Estado"],
+        s.proximos.map((x) => [x.leadId, fmt(x.devido), x.estado]),
+      ),
+    );
+  }
+  async function leadEdit(old) {
+    const d = dialog(old ? "Editar lead" : "Novo lead"),
+      b = {
+        nome: "",
+        empresa: "",
+        telefone: "",
+        etapa: "novo",
+        autorizacao: "pendente",
+        modo: "manual",
+        pausado: true,
+        pessoal: false,
+        ...old,
+      },
+      body = E("div");
+    body.append(
+      notice(
+        "Cadastrar ou importar não inicia envios. Autorize o contato com evidência, retire a pausa individual e selecione uma campanha.",
+      ),
+    );
+    body.append(
+      grid(
+        ...[
+          ["Responsável", "nome"],
+          ["Pet shop", "empresa"],
+          ["Telefone com DDD", "telefone"],
+          ["Cidade", "cidade"],
+          ["Estado", "estado"],
+          ["Segmento", "segmento"],
+          ["Origem", "origem"],
+          ["Nível de interesse", "interesse"],
+        ].map(([name, key]) => field(name, b[key], (v) => (b[key] = v))),
+      ),
+      grid(
+        field("Etapa", b.etapa, (v) => (b.etapa = v), {
+          options: estado.etapas.map((v, i) => [v, nomes[i]]),
+        }),
+        field(
+          "Autorização comercial",
+          b.autorizacao,
+          (v) => (b.autorizacao = v),
+          {
+            options: [
+              ["pendente", "Pendente"],
+              ["autorizado", "Autorizado"],
+              ["descadastrado", "Descadastrado"],
+            ],
+          },
+        ),
+        field("Modo de atendimento", b.modo, (v) => (b.modo = v), {
+          options: [
+            ["manual", "Manual"],
+            ["copiloto", "Copiloto: revisar sugestões"],
+            ["automatico", "IA automática"],
+          ],
+        }),
+      ),
+      field(
+        "Evidência e origem da autorização",
+        b.evidencia,
+        (v) => (b.evidencia = v),
+      ),
+      field(
+        "Etiquetas, separadas por vírgula",
+        Array.isArray(b.etiquetas) ? b.etiquetas.join(", ") : "",
+        (v) => (b.etiquetas = v),
+      ),
+      field("Histórico comercial", b.historico, (v) => (b.historico = v), {
+        type: "textarea",
+      }),
+      field("Observações", b.observacoes, (v) => (b.observacoes = v), {
+        type: "textarea",
+      }),
+      grid(
+        field(
+          "Último contato (ISO ou data)",
+          b.ultimoContato || "",
+          (v) => (b.ultimoContato = v),
+        ),
+        field(
+          "Próximo follow-up (anotação)",
+          b.proximoFollowup || "",
+          (v) => (b.proximoFollowup = v),
+        ),
+      ),
+      bar(
+        check(
+          "Pausar automações deste lead",
+          b.pausado,
+          (v) => (b.pausado = v),
+        ),
+        check(
+          "Contato pessoal: excluir de automações",
+          b.pessoal,
+          (v) => (b.pessoal = v),
+        ),
+      ),
+    );
+    if (old?.autorizacao === "descadastrado")
+      body.append(
+        B("Registrar nova autorização expressa", async () => {
+          const evidencia = prompt(
+            "Registre a evidência da nova autorização expressa:",
+          );
+          if (!evidencia) return;
+          await req("leads/" + old.id + "/autorizar-novamente", {
+            confirmar: true,
+            evidencia,
+          });
+          d.close();
+          await show(tab);
+        }),
+      );
+    form(
+      d,
+      async () => {
+        await req(old ? "leads/" + old.id : "leads", b, old ? "PUT" : "POST");
+        d.close();
+        await show(tab);
+      },
+      body,
+    );
+  }
+  async function leads() {
+    heading("Leads", "Cadastro e importação não enviam mensagens.");
+    const search = E("input", null, {
+        type: "search",
+        placeholder: "Nome, telefone ou estabelecimento",
+        "aria-label": "Buscar leads",
+      }),
+      results = E("div");
+    let offset = 0;
+    const load = async () => {
+      const data = await api(
+        "leads?limite=100&offset=" +
+          offset +
+          "&busca=" +
+          encodeURIComponent(search.value),
+      );
+      results.replaceChildren(
+        table(
+          [
+            "Responsável / Empresa",
+            "Telefone",
+            "Etapa",
+            "Autorização",
+            "Atendimento",
+            "Ações",
+          ],
+          data.rows.map((l) => [
+            l.nome + " / " + l.empresa,
+            l.telefone,
+            nomes[estado.etapas.indexOf(l.etapa)],
+            l.autorizacao,
+            l.pausado ? "Pausado" : l.modo,
+            bar(
+              B("Editar", () => leadEdit(l)),
+              B("Assumir", async () => {
+                await req("leads/" + l.id + "/assumir", {});
+                await load();
+              }),
+              B(
+                "Excluir",
+                async () => {
+                  if (
+                    confirm(
+                      "Excluir dados deste lead? O bloqueio de descadastro será preservado.",
+                    )
+                  ) {
+                    await api("leads/" + l.id, { method: "DELETE" });
+                    await load();
+                  }
+                },
+                "danger",
+              ),
+            ),
+          ]),
+        ),
+      );
+      results.append(
+        bar(
+          E(
+            "small",
+            `${offset + 1}–${Math.min(offset + 100, data.count)} de ${data.count}`,
+          ),
+          B("Anterior", async () => {
+            offset = Math.max(0, offset - 100);
+            await load();
+          }),
+          B("Próxima", async () => {
+            if (offset + 100 < data.count) offset += 100;
+            await load();
+          }),
+        ),
+      );
+    };
+    main.append(
+      bar(
+        search,
+        B("Pesquisar", async () => {
+          offset = 0;
+          await load();
+        }),
+        B("Novo lead", () => leadEdit(), "primary"),
+        B("Importar CSV / XLSX", importWizard),
+      ),
+      results,
+    );
+    await load();
+  }
+  async function importWizard() {
+    const d = dialog("Importar leads"),
+      area = E("div"),
+      file = E("input", null, {
+        type: "file",
+        accept: ".csv,.xlsx",
+        "aria-label": "Planilha de leads",
+      });
+    d.append(
+      notice(
+        "Até 500 linhas e 2 MB. Escolha as colunas, revise erros e duplicidades antes de confirmar. Nenhuma mensagem será disparada.",
+      ),
+      file,
+      area,
+    );
+    file.onchange = async () => {
+      try {
+        const fd = new FormData();
+        fd.append("arquivo", file.files[0]);
+        const data = await api("importacao/arquivo", {
+            method: "POST",
+            body: fd,
+          }),
+          mapa = {},
+          opts = [[-1, "Não importar"], ...data.colunas.map((v, i) => [i, v])];
+        area.replaceChildren();
+        const inputs = grid(
+            ...data.campos.map((k) => {
+              const idx = data.colunas.findIndex(
+                (h) => h.toLowerCase() === k.toLowerCase(),
+              );
+              if (idx >= 0) mapa[k] = idx;
+              return field(k, idx, (v) => (mapa[k] = Number(v)), {
+                options: opts,
+              });
+            }),
+          ),
+          preview = E("div");
+        let atualizar = false,
+          conferido = false;
+        area.append(
+          inputs,
+          check(
+            "Atualizar registros existentes (descadastros serão preservados)",
+            false,
+            (v) => {
+              atualizar = v;
+              conferido = false;
+            },
+          ),
+          bar(
+            B("Conferir importação", async () => {
+              const rows = await req("importacao/previa", {
+                linhas: data.linhas,
+                mapa,
+              });
+              preview.replaceChildren(
+                table(
+                  ["Linha", "Nome", "Telefone", "Situação"],
+                  rows.map((r) => [
+                    r.linha,
+                    r.dados?.nome || "",
+                    r.dados?.telefone || "",
+                    r.erro ||
+                      (r.duplicadoArquivo
+                        ? "Duplicado no arquivo"
+                        : r.existente
+                          ? "Já cadastrado"
+                          : "Novo"),
+                  ]),
+                ),
+              );
+              conferido = true;
+            }),
+            B(
+              "Confirmar importação",
+              async () => {
+                if (!conferido)
+                  throw Error("Confira a prévia antes de importar.");
+                if (
+                  !confirm(
+                    "Confirmar somente a importação dos registros válidos? Nenhum envio será iniciado.",
+                  )
+                )
+                  return;
+                const out = await req("importacao/confirmar", {
+                  linhas: data.linhas,
+                  mapa,
+                  atualizar,
+                  confirmar: true,
+                });
+                toast(
+                  out.filter((x) => x.gravado).length + " leads importados.",
+                );
+                preview.replaceChildren(
+                  table(
+                    ["Linha", "Resultado"],
+                    out.map((r) => [
+                      r.linha,
+                      r.gravado ? "Salvo" : r.erro || "Ignorado",
+                    ]),
+                  ),
+                );
+                conferido = false;
+              },
+              "primary",
+            ),
+          ),
+          preview,
+        );
+        inputs.addEventListener("change", () => {
+          conferido = false;
+        });
+      } catch (e) {
+        toast(e.message);
+      }
+    };
+  }
+  async function funnel() {
+    heading(
+      "Funil de vendas",
+      "Arraste um card ou use o seletor para alterar a etapa. Alterações manuais interrompem a sequência em curso.",
+    );
+    const { rows } = await api("leads?limite=500"),
+      board = E("div", null, { class: "kanban" });
+    for (const [i, stage] of estado.etapas.entries()) {
+      const col = E("section", null, { class: "column" });
+      col.append(E("h2", nomes[i]));
+      col.ondragover = (e) => e.preventDefault();
+      col.ondrop = async (e) => {
+        e.preventDefault();
+        const id = e.dataTransfer.getData("text/plain"),
+          l = rows.find((x) => x.id === id);
+        if (l) {
+          try {
+            await req("leads/" + id, { etapa: stage }, "PUT");
+            await show(3);
+          } catch (x) {
+            toast(x.message);
+          }
+        }
+      };
+      for (const l of rows.filter((x) => x.etapa === stage)) {
+        const n = card();
+        n.draggable = true;
+        n.ondragstart = (e) => e.dataTransfer.setData("text/plain", l.id);
+        n.append(
+          E("strong", l.nome || l.telefone),
+          E("small", l.empresa),
+          field(
+            "Mover para",
+            stage,
+            async (v) => {
+              try {
+                await req("leads/" + l.id, { etapa: v }, "PUT");
+                await show(3);
+              } catch (e) {
+                toast(e.message);
+              }
+            },
+            { options: estado.etapas.map((v, i) => [v, nomes[i]]) },
+          ),
+          B("Editar", () => leadEdit(l)),
+        );
+        col.append(n);
+      }
+      board.append(col);
+    }
+    main.append(
+      board,
+      E(
+        "small",
+        "Exibindo até 500 leads. Use a busca em Leads para os demais.",
+      ),
+    );
+  }
+  async function contentEditor(conteudos, media, templates) {
+    const wrap = E("div");
+    function render() {
+      wrap.replaceChildren();
+      conteudos.forEach((c, i) => {
+        const n = E("div", null, { class: "content" });
+        n.append(
+          E("strong", "Conteúdo " + (i + 1)),
+          field("Texto ou link", c.texto, (v) => (c.texto = v), {
+            type: "textarea",
+          }),
+          field("Mídia", c.mediaId || "", (v) => (c.mediaId = v || null), {
+            options: [
+              ["", "Sem mídia"],
+              ...media.map((m) => [m.id, m.nome + " (" + m.tipo + ")"]),
+            ],
+          }),
+          grid(
+            field(
+              "Intervalo após este conteúdo (segundos)",
+              c.intervaloSegundos || 30,
+              (v) => (c.intervaloSegundos = Number(v)),
+              { type: "number" },
+            ),
+            check(
+              "Enviar áudio como mensagem de voz (OGG/Opus)",
+              c.voz,
+              (v) => (c.voz = v),
+            ),
+          ),
+          B(
+            "Remover conteúdo",
+            () => {
+              conteudos.splice(i, 1);
+              render();
+            },
+            "danger",
+          ),
+        );
+        wrap.append(n);
+      });
+      wrap.append(
+        bar(
+          B("Adicionar conteúdo", () => {
+            if (conteudos.length >= 10)
+              throw Error("Máximo de 10 conteúdos por etapa.");
+            conteudos.push({ texto: "", intervaloSegundos: 30 });
+            render();
+          }),
+          B("Inserir modelo", () => {
+            const d = dialog("Escolher modelo");
+            for (const t of templates)
+              d.append(
+                B(t.nome, () => {
+                  if (conteudos.length) conteudos.splice(0);
+                  conteudos.push(...structuredClone(t.dados.variantes || []));
+                  render();
+                  d.close();
+                }),
+              );
+          }),
+        ),
+      );
+    }
+    render();
+    return wrap;
+  }
+  async function campaignEdit(old) {
+    const [leadData, media, templates] = await Promise.all([
+        api("leads?limite=500"),
+        api("midias"),
+        api("modelos"),
+      ]),
+      d = dialog(old ? "Editar campanha" : "Nova campanha"),
+      b = structuredClone(
+        old || {
+          nome: "",
+          descricao: "",
+          objetivo: "Reativação de leads",
+          dados: {
+            publico: [],
+            dias: [1, 2, 3, 4, 5],
+            inicio: "08:00",
+            fim: "18:00",
+            limiteDiario: 20,
+            maxTentativas: 5,
+            sequencia: [
+              {
+                ativo: true,
+                aposHoras: 24,
+                conteudos: [
+                  {
+                    texto: "Olá, {{nome}}! Conseguiu avaliar o PetHub?",
+                    intervaloSegundos: 30,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ),
+      data = b.dados,
+      body = E("div");
+    body.append(
+      grid(
+        field("Nome", b.nome, (v) => (b.nome = v)),
+        field("Objetivo", b.objetivo, (v) => (b.objetivo = v)),
+      ),
+      field("Descrição", b.descricao, (v) => (b.descricao = v), {
+        type: "textarea",
+      }),
+      grid(
+        field(
+          "Início da campanha (ISO, opcional)",
+          data.iniciarEm,
+          (v) => (data.iniciarEm = v),
+        ),
+        field(
+          "Limite diário de contatos",
+          data.limiteDiario,
+          (v) => (data.limiteDiario = Number(v)),
+          { type: "number" },
+        ),
+        field(
+          "Máximo de tentativas por lead",
+          data.maxTentativas,
+          (v) => (data.maxTentativas = Number(v)),
+          { type: "number" },
+        ),
+        field("Enviar a partir de", data.inicio, (v) => (data.inicio = v), {
+          type: "time",
+        }),
+        field("Enviar até", data.fim, (v) => (data.fim = v), { type: "time" }),
+      ),
+      days(data),
+      E("h3", "Público autorizado"),
+    );
+    const audience = E("div", null, { class: "audience" });
+    for (const l of leadData.rows)
+      audience.append(
+        check(
+          `${l.nome || l.telefone} · ${l.empresa} · ${l.autorizacao}${l.pausado ? " · pausado" : ""}`,
+          data.publico.includes(l.id),
+          (yes) =>
+            (data.publico = yes
+              ? [...new Set([...data.publico, l.id])]
+              : data.publico.filter((x) => x !== l.id)),
+        ),
+      );
+    body.append(
+      audience,
+      notice(
+        "Leads sem autorização, pessoais, pausados ou já encerrados não serão enviados. Salvar deixa a campanha em rascunho. A ativação é separada.",
+      ),
+      E("h3", "Sequência de follow-ups"),
+      E(
+        "p",
+        "Cada atraso é contado após o envio da etapa anterior; o primeiro é contado a partir da ativação. Uma resposta cancela a sequência.",
+        { class: "muted" },
+      ),
+    );
+    const steps = E("div", null, { class: "steps" });
+    async function renderSteps() {
+      steps.replaceChildren();
+      for (const [i, st] of data.sequencia.entries()) {
+        const n = E("div", null, { class: "step" });
+        n.append(
+          E("h3", "Follow-up " + (i + 1)),
+          bar(
+            check("Ativo", st.ativo !== false, (v) => (st.ativo = v)),
+            B(
+              "Remover etapa",
+              () => {
+                data.sequencia.splice(i, 1);
+                return renderSteps();
+              },
+              "danger",
+            ),
+          ),
+          grid(
+            field(
+              "Após quantas horas sem resposta?",
+              st.aposHoras,
+              (v) => (st.aposHoras = Number(v)),
+              { type: "number" },
+            ),
+            field(
+              "Horário específico (opcional)",
+              st.hora,
+              (v) => (st.hora = v),
+              { type: "time" },
+            ),
+          ),
+          E(
+            "small",
+            "Dias específicos desta etapa (vazio usa os dias da campanha)",
+          ),
+          days(st),
+          (() => {
+            const box = E("details");
+            box.append(
+              E(
+                "summary",
+                "Condição: etapas do funil (nenhuma selecionada = todas)",
+              ),
+              grid(
+                ...estado.etapas.map((v, i) =>
+                  check(
+                    nomes[i],
+                    (st.etapas || []).includes(v),
+                    (yes) =>
+                      (st.etapas = yes
+                        ? [...new Set([...(st.etapas || []), v])]
+                        : (st.etapas || []).filter((x) => x !== v)),
+                  ),
+                ),
+              ),
+            );
+            return box;
+          })(),
+          await contentEditor(st.conteudos, media, templates),
+        );
+        steps.append(n);
+      }
+    }
+    await renderSteps();
+    body.append(
+      steps,
+      B("Adicionar etapa", async () => {
+        if (data.sequencia.length >= 20) throw Error("Máximo de 20 etapas.");
+        data.sequencia.push({
+          ativo: true,
+          aposHoras: 48,
+          conteudos: [{ texto: "", intervaloSegundos: 30 }],
+        });
+        await renderSteps();
+      }),
+    );
+    form(
+      d,
+      async () => {
+        await req(
+          old ? "campanhas/" + old.id : "campanhas",
+          b,
+          old ? "PUT" : "POST",
+        );
+        d.close();
+        await show(4);
+      },
+      body,
+    );
+  }
+  async function campaigns() {
+    heading(
+      "Campanhas",
+      "Ativação explícita por público autorizado. Importação e conexão nunca iniciam campanhas.",
+    );
+    const rows = await api("campanhas");
+    main.append(
+      bar(B("Nova campanha", () => campaignEdit(), "primary")),
+      table(
+        ["Campanha", "Objetivo", "Estado", "Público", "Ações"],
+        rows.map((c) => [
+          c.nome,
+          c.objetivo,
+          c.estado,
+          c.dados.publico.length,
+          bar(
+            B("Editar", () => campaignEdit(c)),
+            ...["iniciar", "pausar", "retomar", "encerrar", "duplicar"].map(
+              (acao) =>
+                B(acao, async () => {
+                  if (!confirm("Confirmar " + acao + " desta campanha?"))
+                    return;
+                  await req("campanhas/" + c.id + "/acao", {
+                    acao,
+                    confirmar: true,
+                  });
+                  await show(4);
+                }),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+  async function automation() {
+    heading(
+      "Automação de follow-ups",
+      "As sequências são editadas visualmente dentro das campanhas. Funcionam sem a Groq.",
+    );
+    main.append(
+      bar(
+        B("Criar sequência / campanha", () => campaignEdit(), "primary"),
+        B("Abrir campanhas", () => show(4)),
+      ),
+      notice(
+        "Envios incertos não são reenviados automaticamente. Confira a conversa no WhatsApp antes de enviar manualmente. Tarefas atrasadas são reagendadas, com no máximo uma mensagem por ciclo e intervalo global.",
+      ),
+    );
+    const rows = await api("tarefas");
+    main.append(
+      table(
+        ["Lead", "Próxima tentativa", "Estado", "Conteúdos enviados", "Ações"],
+        rows.map((j) => [
+          j.leadId,
+          fmt(j.devido),
+          j.estado,
+          j.cursor,
+          B("Cancelar", async () => {
+            await req("tarefas/" + j.id + "/cancelar", {});
+            await show(5);
+          }),
+        ]),
+      ),
+    );
+  }
+  async function previewMedia(id, container) {
+    const blob = await api("midias/" + id + "/arquivo"),
+      url = URL.createObjectURL(blob);
+    urls.push(url);
+    container.replaceChildren();
+    let el;
+    if (blob.type.startsWith("image/"))
+      el = E("img", null, { src: url, alt: "Prévia da mídia comercial" });
+    else if (blob.type.startsWith("audio/"))
+      el = E("audio", null, { src: url, controls: "" });
+    else if (blob.type.startsWith("video/"))
+      el = E("video", null, { src: url, controls: "" });
+    else
+      el = E("a", "Abrir documento PDF", {
+        href: url,
+        target: "_blank",
+        rel: "noopener",
+      });
+    container.append(el);
+  }
+  async function mediaUpload() {
+    const d = dialog("Adicionar mídia"),
+      body = E("div"),
+      file = E("input", null, {
+        type: "file",
+        accept:
+          "image/jpeg,image/png,image/webp,audio/mpeg,audio/ogg,audio/mp4,audio/wav,video/mp4,application/pdf",
+        "aria-label": "Arquivo de mídia",
+      }),
+      preview = E("div", null, { class: "media-preview" });
+    let categoria = "",
+      voz = false,
+      converterVoz = false;
+    file.onchange = () => {
+      preview.replaceChildren();
+      if (!file.files[0]) return;
+      const url = URL.createObjectURL(file.files[0]);
+      urls.push(url);
+      const type = file.files[0].type;
+      const n = type.startsWith("image/")
+        ? E("img", null, { src: url, alt: "Prévia antes de salvar" })
+        : type.startsWith("audio/")
+          ? E("audio", null, { src: url, controls: "" })
+          : type.startsWith("video/")
+            ? E("video", null, { src: url, controls: "" })
+            : E("p", file.files[0].name);
+      preview.append(n);
+    };
+    body.append(
+      notice(
+        "Armazenamento privado e permanente. Até 8 MB por arquivo (ou limite menor configurado). Voz requer OGG/Opus; conversão depende de FFmpeg já instalado no servidor.",
+      ),
+      file,
+      preview,
+      field("Categoria", categoria, (v) => (categoria = v)),
+      check("Usar como mensagem de voz", voz, (v) => (voz = v)),
+      check(
+        "Converter áudio para OGG/Opus no servidor",
+        converterVoz,
+        (v) => (converterVoz = v),
+      ),
+    );
+    form(
+      d,
+      async () => {
+        if (!file.files[0]) throw Error("Selecione um arquivo.");
+        const fd = new FormData();
+        fd.append("arquivo", file.files[0]);
+        fd.append("categoria", categoria);
+        fd.append("voz", voz);
+        fd.append("converterVoz", converterVoz);
+        await api("midias", { method: "POST", body: fd });
+        d.close();
+        await show(6);
+      },
+      body,
+    );
+  }
+  async function templateEdit(old) {
+    const media = await api("midias"),
+      d = dialog("Modelo de mensagem"),
+      b = structuredClone(
+        old || {
+          nome: "",
+          categoria: "",
+          dados: { variantes: [{ texto: "", intervaloSegundos: 30 }] },
+        },
+      ),
+      body = E("div");
+    body.append(
+      grid(
+        field("Nome", b.nome, (v) => (b.nome = v)),
+        field("Categoria", b.categoria, (v) => (b.categoria = v)),
+      ),
+      await contentEditor(b.dados.variantes, media, []),
+      notice(
+        "Variáveis: {{nome}}, {{empresa}}, {{cidade}}, {{segmento}}, {{data_ultimo_contato}}, {{etapa_funil}}, {{valor_plano}}, {{link_demonstracao}}, {{link_teste_gratuito}}. Cadastre alternativas nas Configurações.",
+      ),
+    );
+    form(
+      d,
+      async () => {
+        await req(
+          old ? "modelos/" + old.id : "modelos",
+          {
+            nome: b.nome,
+            categoria: b.categoria,
+            dados: { conteudos: b.dados.variantes },
+          },
+          old ? "PUT" : "POST",
+        );
+        d.close();
+        await show(6);
+      },
+      body,
+    );
+  }
+  async function library() {
+    heading(
+      "Biblioteca de mensagens e mídias",
+      "Modelos e variações para conteúdos relevantes ao contexto de cada lead.",
+    );
+    const [templates, media] = await Promise.all([
+      api("modelos"),
+      api("midias"),
+    ]);
+    main.append(
+      bar(
+        B("Novo modelo", () => templateEdit(), "primary"),
+        B("Importar mídia", mediaUpload),
+      ),
+      E("h2", "Modelos"),
+      table(
+        ["Modelo", "Categoria", "Ações"],
+        templates.map((t) => [
+          t.nome,
+          t.categoria,
+          bar(
+            B("Editar", () => templateEdit(t)),
+            B("Duplicar", async () => {
+              await req("modelos", {
+                nome: t.nome + " (cópia)",
+                categoria: t.categoria,
+                dados: { conteudos: t.dados.variantes },
+              });
+              await show(6);
+            }),
+            B(
+              "Excluir",
+              async () => {
+                if (confirm("Excluir este modelo?")) {
+                  await api("modelos/" + t.id, { method: "DELETE" });
+                  await show(6);
+                }
+              },
+              "danger",
+            ),
+          ),
+        ]),
+      ),
+      E("h2", "Mídias"),
+      table(
+        ["Nome", "Categoria", "Tipo", "Tamanho", "Ações"],
+        media.map((m) => [
+          m.nome,
+          m.categoria,
+          m.tipo,
+          (m.tamanho / 1048576).toFixed(2) + " MB",
+          bar(
+            B("Visualizar", async () => {
+              const d = dialog(m.nome),
+                area = E("div", null, { class: "media-preview" });
+              d.append(area);
+              await previewMedia(m.id, area);
+            }),
+            B(
+              "Excluir",
+              async () => {
+                if (
+                  confirm("Excluir permanentemente este arquivo comercial?")
+                ) {
+                  await api("midias/" + m.id, { method: "DELETE" });
+                  await show(6);
+                }
+              },
+              "danger",
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+  async function ai() {
+    heading(
+      "Inteligência artificial",
+      "Groq e Whisper opcionais. As sequências programadas não dependem da IA.",
+    );
+    const cfg = structuredClone(estado.config),
+      a = cfg.ia,
+      c = card("Configuração da IA");
+    let key = "";
+    c.append(
+      notice(
+        "Use uma conta Groq gratuita, sem faturamento habilitado. O PetHub não consegue consultar nem garantir o plano da sua conta. Limites locais evitam uso excessivo; não existe fallback para outro provedor.",
+      ),
+      check("Ativar inteligência artificial", a.ativa, (v) => (a.ativa = v)),
+      check(
+        "Confirmo que a chave pertence à minha conta gratuita, sem cobrança habilitada",
+        a.franquiaGratuitaConfirmada,
+        (v) => (a.franquiaGratuitaConfirmada = v),
+      ),
+      field(
+        "Chave Groq (armazenada somente no backend)",
+        key,
+        (v) => (key = v),
+        {
+          type: "password",
+          placeholder: estado.chaveConfigurada
+            ? "Chave já cadastrada; deixe vazio para manter"
+            : "gsk_…",
+        },
+      ),
+      bar(
+        B("Salvar chave", async () => {
+          if (!key) throw Error("Digite uma chave.");
+          await req("groq/chave", { chave: key }, "PUT");
+          key = "";
+          toast("Chave protegida no backend.");
+        }),
+      ),
+      grid(
+        field(
+          "Modelo de chat disponível na conta",
+          a.modelo,
+          (v) => (a.modelo = v),
+        ),
+        field(
+          "Limite de requisições / dia",
+          a.limiteDiario,
+          (v) => (a.limiteDiario = Number(v)),
+          { type: "number" },
+        ),
+        field(
+          "Limite local de tokens / dia",
+          a.limiteTokens,
+          (v) => (a.limiteTokens = Number(v)),
+          { type: "number" },
+        ),
+      ),
+      field("Modelo Whisper", a.whisper, (v) => (a.whisper = v), {
+        options: [
+          ["whisper-large-v3-turbo", "Whisper large v3 turbo"],
+          ["whisper-large-v3", "Whisper large v3"],
+        ],
+      }),
+      bar(
+        check(
+          "Transcrever áudios recebidos (consome franquia)",
+          a.transcrever,
+          (v) => (a.transcrever = v),
+        ),
+        check(
+          "Permitir sugestões da IA alterarem etapas comerciais",
+          a.alterarEtapa,
+          (v) => (a.alterarEtapa = v),
+        ),
+      ),
+      field("Tom e personalidade", a.tom, (v) => (a.tom = v)),
+      field(
+        "Base comercial aprovada",
+        a.conhecimento,
+        (v) => (a.conhecimento = v),
+        {
+          type: "textarea",
+          placeholder:
+            "Descrição, funcionalidades disponíveis e indisponíveis, planos, preços, testes, descontos autorizados, pagamentos, objeções e links. Não inclua dados pessoais desnecessários.",
+        },
+      ),
+      bar(
+        B(
+          "Salvar configuração",
+          async () => {
+            await req("configuracoes", cfg, "PUT");
+            toast("IA configurada.");
+          },
+          "primary",
+        ),
+        B("Consultar modelos da conta", async () => {
+          const list = await api("groq/modelos"),
+            d = dialog("Modelos disponíveis");
+          for (const id of list) d.append(E("p", id));
+        }),
+      ),
+      E(
+        "small",
+        "Sem base de conhecimento, limite disponível ou autorização, a conversa fica com atendimento humano. Revise o conteúdo comercial periodicamente.",
+      ),
+    );
+    main.append(c);
+    await simulator();
+  }
+  async function simulator() {
+    const campanhas = await api("campanhas");
+    const c = card("Simulador sem envios"),
+      b = {
+        lead: { nome: "Pedro", empresa: "Pet shop de teste" },
+        conteudos: [
+          { texto: "Olá, {{nome}}! Avaliou o PetHub para a {{empresa}}?" },
+        ],
+        resposta: "Quais são os planos disponíveis?",
+        respostaAposHoras: 48,
+        franquiaEsgotada: false,
+      },
+      out = E("div");
+    c.append(
+      grid(
+        field("Nome fictício", b.lead.nome, (v) => (b.lead.nome = v)),
+        field("Empresa fictícia", b.lead.empresa, (v) => (b.lead.empresa = v)),
+      ),
+      field(
+        "Mensagem com variáveis",
+        b.conteudos[0].texto,
+        (v) => (b.conteudos[0].texto = v),
+        { type: "textarea" },
+      ),
+      field(
+        "Testar sequência cadastrada (opcional)",
+        "",
+        (v) =>
+          (b.sequencia = campanhas.find((c) => c.id === v)?.dados.sequencia),
+        {
+          options: [
+            ["", "Mensagem de teste acima"],
+            ...campanhas.map((c) => [c.id, c.nome]),
+          ],
+        },
+      ),
+      field(
+        "Simular resposta após (horas)",
+        b.respostaAposHoras,
+        (v) => (b.respostaAposHoras = Number(v)),
+        { type: "number" },
+      ),
+      check(
+        "Simular franquia Groq esgotada",
+        b.franquiaEsgotada,
+        (v) => (b.franquiaEsgotada = v),
+      ),
+      field("Resposta simulada do lead", b.resposta, (v) => (b.resposta = v), {
+        type: "textarea",
+      }),
+      bar(
+        B("Simular sequência, interrupção e limite esgotado", async () => {
+          const r = await req("simulador", b);
+          out.replaceChildren(
+            table(
+              ["Etapa", "Data simulada", "Estado", "Conteúdo"],
+              r.eventos.map((x) => [
+                x.etapa,
+                fmt(x.data),
+                x.estado,
+                x.texto || "—",
+              ]),
+            ),
+            notice(
+              "Atendimento após a resposta: " +
+                r.atendimento +
+                ". A disponibilidade da IA não interfere no envio das sequências.",
+            ),
+          );
+        }),
+        B("Testar Groq (consome franquia; sem enviar)", async () => {
+          if (
+            !confirm(
+              "Consumir uma requisição Groq com dados fictícios? Não envia WhatsApp.",
+            )
+          )
+            return;
+          const r = await req("simulador", {
+            ...b,
+            testarIA: true,
+            confirmarConsumo: true,
+          });
+          out.replaceChildren(
+            E("p", r.resposta.texto),
+            E("small", r.resposta.resumo),
+          );
+        }),
+      ),
+      out,
+    );
+    main.append(c);
+  }
+  async function reports() {
+    heading(
+      "Relatórios",
+      "Confirmações de entrega aparecem somente quando recebidas do WhatsApp. Histórico importado não conta como resposta de campanha.",
+    );
+    const [s, uso, logs] = await Promise.all([
+      api("resumo"),
+      api("uso"),
+      api("logs"),
+    ]);
+    main.append(
+      E("h2", "Desempenho por campanha"),
+      table(
+        ["Campanha", "Estado", "Mensagens enviadas", "Leads que responderam"],
+        s.campanhas.map((c) => [c.nome, c.estado, c.enviadas, c.respostas]),
+      ),
+      E("h2", "Consumo Groq"),
+      table(
+        [
+          "Dia",
+          "Requisições",
+          "Tokens",
+          "Áudio (segundos)",
+          "Modelo / status",
+          "Renovação informada pela API",
+        ],
+        uso.map((u) => [
+          u.dia,
+          u.requisicoes,
+          u.tokens,
+          u.audioSegundos,
+          (u.dados.modelo || "—") + " / " + (u.dados.ultimoStatus || "—"),
+          u.dados.renovacaoAPI || "Não informada",
+        ]),
+      ),
+      E("h2", "Histórico operacional"),
+      table(
+        ["Data", "Evento", "Referência"],
+        logs.map((l) => [fmt(l.createdAt), l.evento, l.referencia]),
+      ),
+    );
+  }
+  async function settings() {
+    heading(
+      "Configurações",
+      "Limites operacionais não garantem ausência de bloqueios. A hospedagem gratuita pode dormir; não há execução enquanto o servidor estiver desligado.",
+    );
+    const cfg = structuredClone(estado.config),
+      c = card("Regras de envio");
+    c.append(
+      check(
+        "Pausa geral de emergência",
+        cfg.pausaGeral,
+        (v) => (cfg.pausaGeral = v),
+      ),
+      grid(
+        ...[
+          ["Contatos proativos por dia", "limiteDiario"],
+          ["Mensagens totais por dia", "limiteMensagens"],
+          [
+            "Intervalo mínimo entre tentativas no contato (horas)",
+            "intervaloContatoHoras",
+          ],
+          [
+            "Intervalo global entre envios (segundos)",
+            "intervaloEnvioSegundos",
+          ],
+          ["Armazenamento comercial (MB, até 100)", "storageMB"],
+          ["Tamanho por arquivo (MB, até 8)", "maxArquivoMB"],
+          ["Retenção de mensagens e logs (dias)", "retencaoDias"],
+        ].map(([name, key]) =>
+          field(name, cfg[key], (v) => (cfg[key] = Number(v)), {
+            type: "number",
+          }),
+        ),
+      ),
+      grid(
+        field("Horário inicial", cfg.inicio, (v) => (cfg.inicio = v), {
+          type: "time",
+        }),
+        field("Horário final", cfg.fim, (v) => (cfg.fim = v), { type: "time" }),
+      ),
+      days(cfg),
+      field(
+        "Feriados (AAAA-MM-DD, separados por vírgula)",
+        cfg.feriados.join(", "),
+        (v) =>
+          (cfg.feriados = v
+            .split(",")
+            .map((x) => x.trim())
+            .filter(Boolean)),
+      ),
+      check(
+        "Parar definitivamente leads perdidos",
+        cfg.pararPerdidos !== false,
+        (v) => (cfg.pararPerdidos = v),
+      ),
+    );
+    const vars = card("Variáveis e alternativas");
+    for (const [k, name] of [
+      ["valor_plano", "Valor do plano"],
+      ["link_demonstracao", "Link de demonstração"],
+      ["link_teste_gratuito", "Link de teste"],
+    ])
+      vars.append(field(name, cfg.variaveis[k], (v) => (cfg.variaveis[k] = v)));
+    for (const k of [
+      "nome",
+      "empresa",
+      "cidade",
+      "segmento",
+      "data_ultimo_contato",
+      "etapa_funil",
+    ])
+      vars.append(
+        field(
+          "Alternativa para {{" + k + "}}",
+          cfg.alternativas[k],
+          (v) => (cfg.alternativas[k] = v),
+        ),
+      );
+    main.append(
+      c,
+      vars,
+      bar(
+        B(
+          "Salvar configurações",
+          async () => {
+            await req("configuracoes", cfg, "PUT");
+            toast("Configurações salvas.");
+          },
+          "primary",
+        ),
+        B(
+          "Limpar mensagens e logs fora da retenção",
+          async () => {
+            if (
+              confirm("Apagar mensagens e logs antigos conforme a retenção?")
+            ) {
+              await req("limpeza", {});
+              toast("Retenção aplicada.");
+            }
+          },
+          "danger",
+        ),
+      ),
+    );
+  }
+  async function connection() {
+    heading(
+      "Conexão WhatsApp",
+      "Sessão comercial própria. Conectar ou desconectar aqui não altera as sessões das empresas clientes.",
+    );
+    const c = card("WhatsApp comercial"),
+      status = E("div"),
+      qr = E("img", null, {
+        class: "qr",
+        alt: "QR Code exclusivo do WhatsApp comercial",
+        hidden: "",
+      });
+    c.append(
+      status,
+      qr,
+      bar(
+        ...[
+          ["conectar", "Conectar / gerar QR"],
+          ["desconectar", "Desconectar sem apagar autenticação"],
+          ["esquecer", "Esquecer autenticação"],
+        ].map(([acao, label]) =>
+          B(label, async () => {
+            if (
+              !confirm(
+                "Confirmar " + label.toLowerCase() + " do WhatsApp comercial?",
+              )
+            )
+              return;
+            await req("whatsapp/" + acao, { confirmar: true });
+            await refresh();
+          }),
+        ),
+      ),
+      notice(
+        "Use um número comercial diferente dos números conectados pelas empresas. O histórico sincronizado pode ser parcial. Conversas importadas ficam sem autorização e pausadas até sua revisão. A restauração automática usa somente as credenciais comerciais válidas.",
+      ),
+    );
+    main.append(c);
+    async function refresh() {
+      const v = await api("whatsapp");
+      status.replaceChildren(
+        E("p", "Status: " + v.status),
+        E("p", "Número: " + (v.numero || "não conectado")),
+      );
+      qr.hidden = !v.qr;
+      if (v.qr) qr.src = v.qr;
+      else qr.removeAttribute("src");
+    }
+    await refresh();
+    poll = setInterval(
+      () => void refresh().catch((e) => toast(e.message)),
+      5000,
+    );
+  }
+  async function conversations() {
+    heading(
+      "Conversas",
+      "Histórico disponível após pareamento. Grupos não entram no CRM; conversas pessoais devem ficar excluídas.",
+    );
+    const [cs, leaddata, media, templates] = await Promise.all([
+        api("conversas"),
+        api("leads?limite=500"),
+        api("midias"),
+        api("modelos"),
+      ]),
+      layout = E("div", null, { class: "chat" }),
+      list = E("div", null, { class: "chat-list" }),
+      detail = card(),
+      search = E("input", null, {
+        type: "search",
+        placeholder: "Nome, telefone ou estabelecimento",
+        "aria-label": "Buscar conversas",
+      }),
+      chosen = new Set(),
+      left = E("div");
+    left.append(
+      search,
+      bar(
+        B("Importar selecionadas para Leads", async () => {
+          await req("conversas/importar", { ids: [...chosen] });
+          toast("Conversas importadas sem ativar campanhas.");
+          await show(1);
+        }),
+      ),
+      list,
+    );
+    layout.append(left, detail);
+    main.append(layout);
+    const leadsById = new Map(leaddata.rows.map((l) => [l.id, l]));
+    function draw() {
+      list.replaceChildren();
+      for (const c of cs.filter((c) =>
+        (c.nome + " " + c.jid + " " + (leadsById.get(c.leadId)?.empresa || ""))
+          .toLowerCase()
+          .includes(search.value.toLowerCase()),
+      )) {
+        const box = E("div");
+        box.append(
+          check(
+            "Selecionar " + (c.nome || c.jid.split("@")[0]),
+            chosen.has(c.id),
+            (v) => (v ? chosen.add(c.id) : chosen.delete(c.id)),
+          ),
+          B(
+            (c.nome || c.jid.split("@")[0]) +
+              " · " +
+              (c.ultimoAutor || "sem mensagens"),
+            () => open(c),
+          ),
+        );
+        list.append(box);
+      }
+    }
+    search.oninput = draw;
+    draw();
+    async function open(c) {
+      clearInterval(poll);
+      const lead = leadsById.get(c.leadId),
+        messages = E("div", null, { class: "messages" });
+      detail.replaceChildren(
+        E("h2", c.nome || c.jid.split("@")[0]),
+        E(
+          "p",
+          "Última interação: " +
+            fmt(c.ultimaMensagem) +
+            " · " +
+            (c.ultimoAutor || "—"),
+        ),
+      );
+      if (!lead) {
+        detail.append(
+          notice(
+            "Importe esta conversa para criar um lead. Nenhum envio automático está habilitado.",
+          ),
+          B("Importar conversa", async () => {
+            await req("conversas/importar", { ids: [c.id] });
+            await show(1);
+          }),
+        );
+      } else {
+        detail.append(
+          E(
+            "p",
+            `${lead.empresa} · ${lead.etapa} · ${lead.modo}${lead.humano ? " · aguardando humano" : ""}`,
+          ),
+          E("small", "Próximo follow-up: " + fmt(lead.proximoFollowup)),
+          bar(
+            B("Editar lead", () => leadEdit(lead)),
+            B("Assumir manualmente", async () => {
+              await req("leads/" + lead.id + "/assumir", {});
+              toast("IA e sequências interrompidas para este lead.");
+            }),
+          ),
+        );
+      }
+      detail.append(messages);
+      let ids = "";
+      async function load() {
+        const rows = await api("conversas/" + c.id + "/mensagens"),
+          newIds = rows.map((r) => r.id + ":" + r.estado).join("|");
+        if (ids === newIds) return;
+        ids = newIds;
+        messages.replaceChildren();
+        for (const m of rows) {
+          const bubble = E("div", null, { class: "bubble " + m.direcao });
+          bubble.append(
+            E("small", m.direcao + " · " + fmt(m.createdAt) + " · " + m.estado),
+            E("p", m.texto),
+          );
+          if (m.mediaId)
+            bubble.append(
+              B("Abrir mídia", async () => {
+                const area = E("div", null, { class: "media-preview" });
+                bubble.append(area);
+                await previewMedia(m.mediaId, area);
+              }),
+            );
+          if (m.direcao === "sugestao" && lead)
+            bubble.append(
+              B("Revisar e enviar sugestão", async () => {
+                const texto = prompt(
+                  "Revise a mensagem antes de enviar:",
+                  m.texto,
+                );
+                if (!texto) return;
+                await req("leads/" + lead.id + "/enviar", {
+                  confirmar: true,
+                  conteudos: [{ texto, intervaloSegundos: 30 }],
+                });
+                toast("Envio incluído na fila comercial.");
+              }),
+            );
+          messages.append(bubble);
+        }
+        messages.scrollTop = messages.scrollHeight;
+      }
+      await load();
+      poll = setInterval(() => void load().catch(() => {}), 10000);
+      if (lead) {
+        const contents = [{ texto: "", intervaloSegundos: 30 }],
+          editor = await contentEditor(contents, media, templates);
+        detail.append(
+          editor,
+          B(
+            "Enviar manualmente",
+            async () => {
+              if (
+                !confirm(
+                  "Enviar estes conteúdos ao contato " + lead.telefone + "?",
+                )
+              )
+                return;
+              await req("leads/" + lead.id + "/enviar", {
+                confirmar: true,
+                conteudos: contents,
+              });
+              toast(
+                "Conteúdos incluídos na fila. Limites e janela de envio serão respeitados.",
+              );
+            },
+            "primary",
+          ),
+        );
+      }
+    }
+  }
+  for (const [i, title] of tabs.entries()) nav.append(B(title, () => show(i)));
+  window.addEventListener("pagehide", () => {
+    clearInterval(poll);
+    for (const u of urls) URL.revokeObjectURL(u);
+  });
+  void show(0);
+})();

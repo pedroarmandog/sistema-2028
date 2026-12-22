@@ -1,0 +1,1 @@
+Verificado em diretório temporário: conferência sem escritas; aplicação de 27 arquivos; backup dos dois arquivos-base; idempotência; rejeição de arquivo-base modificado. Nenhum banco ou servidor foi acessado.

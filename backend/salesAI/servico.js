@@ -1,0 +1,1106 @@
+"use strict";
+const { Op } = require("sequelize"),
+  crypto = require("node:crypto"),
+  R = require("./regras");
+const uid = () => crypto.randomUUID(),
+  plain = (r) => (r?.toJSON ? r.toJSON() : r);
+function criarServico({
+  db,
+  m,
+  cofre,
+  store,
+  env = process.env,
+  agora = () => new Date(),
+  fetchImpl,
+  waFactory = require("./whatsapp").criarWhatsapp,
+  waOptions = {},
+}) {
+  const dono = uid();
+  let busy = false,
+    timer,
+    ready = false,
+    recuperado = false;
+  async function log(evento, referencia = "", dados = {}) {
+    if ((await m.Log.count()) >= 10000) {
+      const antigos = await m.Log.findAll({
+        attributes: ["id"],
+        order: [["createdAt", "ASC"]],
+        limit: 1000,
+      });
+      await m.Log.destroy({ where: { id: antigos.map((x) => x.id) } });
+    }
+    return m.Log.create({ id: uid(), evento, referencia, dados });
+  }
+  async function config() {
+    const row = await m.Settings.findByPk("principal");
+    return {
+      ...R.defaults,
+      ...row?.dados,
+      ia: { ...R.defaults.ia, ...row?.dados?.ia },
+    };
+  }
+  async function segredos() {
+    const row = await m.Settings.findByPk("principal");
+    return {
+      ...(env.SALES_AI_GROQ_KEY ? { groqKey: env.SALES_AI_GROQ_KEY } : {}),
+      ...(row?.segredos ? cofre.abrir(row.segredos) : {}),
+    };
+  }
+  async function configurar(b, admin) {
+    const c = R.validarConfig(b);
+    await m.Settings.update({ dados: c }, { where: { id: "principal" } });
+    await log("configuracao", String(admin));
+    return c;
+  }
+  async function chaveGroq(v) {
+    cofre.validar();
+    const row = await m.Settings.findByPk("principal"),
+      secrets = await segredos();
+    secrets.groqKey = R.texto(v, 300);
+    await row.update({ segredos: cofre.selar(secrets) });
+  }
+  const midias = require("./midias").criarMidias({ m, store, config });
+  const groq = require("./groq").criarGroq({
+    db,
+    m,
+    config,
+    segredos,
+    log,
+    agora,
+    ...(fetchImpl ? { fetchImpl } : {}),
+  });
+  const whatsapp = waFactory({
+    m,
+    cofre,
+    log,
+    onMessage: receber,
+    onChat: conversa,
+    onReceipt: recibo,
+    agora,
+    ...waOptions,
+  });
+  async function get(M, id) {
+    const r = await M.findByPk(id);
+    if (!r) throw R.erro("Registro comercial não encontrado.", 404);
+    return r;
+  }
+  async function conversa({ jid, nome }) {
+    let r = await m.Conversation.findOne({ where: { jid } });
+    if (r) return r;
+    const cfg = await config();
+    if ((await m.Conversation.count()) >= cfg.maxLeads)
+      throw R.erro("Limite de conversas atingido.", 409);
+    try {
+      return await m.Conversation.create({
+        id: uid(),
+        jid,
+        nome: R.texto(nome, 150),
+        dados: {},
+      });
+    } catch (e) {
+      if (e.name === "SequelizeUniqueConstraintError")
+        return m.Conversation.findOne({ where: { jid } });
+      throw e;
+    }
+  }
+  async function salvarLead(b, id, admin) {
+    const old = id ? await get(m.Lead, id) : null;
+    const telefone = R.telefone(b.telefone || old?.telefone);
+    if (old && telefone !== old.telefone)
+      throw R.erro(
+        "Para alterar o telefone, cadastre outro lead e arquive o anterior.",
+      );
+    const c = await config();
+    if (!old && (await m.Lead.count()) >= c.maxLeads)
+      throw R.erro("Limite de leads atingido.", 409);
+    const valores = { telefone };
+    for (const k of [
+      "nome",
+      "empresa",
+      "cidade",
+      "estado",
+      "segmento",
+      "origem",
+      "observacoes",
+      "historico",
+      "interesse",
+      "evidencia",
+      "resumo",
+    ])
+      if (b[k] !== undefined)
+        valores[k] = R.texto(
+          b[k],
+          ["observacoes", "historico"].includes(k)
+            ? 4000
+            : k === "resumo"
+              ? 1000
+              : 500,
+        );
+    if (b.etiquetas !== undefined)
+      valores.etiquetas = Array.isArray(b.etiquetas)
+        ? b.etiquetas.slice(0, 20).map((x) => R.texto(x, 40))
+        : R.texto(b.etiquetas, 500).split(",").filter(Boolean);
+    if (b.etapa !== undefined) {
+      if (!R.etapas.includes(b.etapa)) throw R.erro("Etapa inválida.");
+      valores.etapa = b.etapa;
+    }
+    if (b.modo !== undefined) {
+      if (!["manual", "copiloto", "automatico"].includes(b.modo))
+        throw R.erro("Modo inválido.");
+      valores.modo = b.modo;
+    }
+    if (b.autorizacao !== undefined) {
+      if (!["pendente", "autorizado", "descadastrado"].includes(b.autorizacao))
+        throw R.erro("Autorização inválida.");
+      if (
+        old?.autorizacao === "descadastrado" &&
+        b.autorizacao !== "descadastrado"
+      )
+        throw R.erro(
+          "Descadastro preservado. Nova autorização requer registro específico.",
+        );
+      if (
+        b.autorizacao === "autorizado" &&
+        !(valores.evidencia || old?.evidencia)
+      )
+        throw R.erro("Registre a origem e evidência da autorização.");
+      valores.autorizacao = b.autorizacao;
+    }
+    for (const k of ["pessoal", "pausado", "humano"])
+      if (b[k] !== undefined) valores[k] = b[k] === true;
+    for (const k of ["ultimoContato", "proximoFollowup"])
+      if (b[k] !== undefined) {
+        if (b[k] && isNaN(Date.parse(b[k]))) throw R.erro("Data inválida.");
+        valores[k] = b[k] ? new Date(b[k]) : null;
+      }
+    let lead;
+    if (old) {
+      await cancelar(old.id, "edicao");
+      await old.reload();
+      lead = await old.update({ ...valores, revisao: old.revisao + 1 });
+    } else lead = await m.Lead.create({ id: uid(), ...valores });
+    const cv = await conversa({
+      jid: telefone + "@s.whatsapp.net",
+      nome: lead.nome,
+    });
+    await cv.update({ leadId: lead.id });
+    await log("lead_salvo", lead.id, { admin });
+    return lead;
+  }
+  async function cancelar(leadId, motivo) {
+    await db.transaction(async (t) => {
+      await m.Lead.increment("revisao", {
+        where: { id: leadId },
+        transaction: t,
+      });
+      await m.Followup.update(
+        { estado: "cancelado" },
+        {
+          where: { leadId, estado: { [Op.in]: ["pendente", "preparando"] } },
+          transaction: t,
+        },
+      );
+      await m.Enrollment.update(
+        { estado: "interrompido" },
+        { where: { leadId, estado: "ativo" }, transaction: t },
+      );
+      await m.Lead.update(
+        { proximoFollowup: null },
+        { where: { id: leadId }, transaction: t },
+      );
+    });
+    await log("sequencia_interrompida", leadId, { motivo });
+  }
+  async function assumir(id) {
+    await cancelar(id, "humano");
+    return (await get(m.Lead, id)).update({
+      pausado: true,
+      modo: "manual",
+      humano: true,
+    });
+  }
+  async function importar({
+    linhas,
+    mapa,
+    atualizar = false,
+    confirmar = false,
+  }) {
+    const rows = require("./importacao").mapear(linhas, mapa),
+      seen = new Set();
+    for (const r of rows)
+      if (r.dados) {
+        r.duplicadoArquivo = seen.has(r.dados.telefone);
+        seen.add(r.dados.telefone);
+        const old = await m.Lead.findOne({
+          where: { telefone: r.dados.telefone },
+        });
+        r.existente = old?.id || null;
+        if (old?.autorizacao === "descadastrado")
+          r.dados.autorizacao = "descadastrado";
+      }
+    if (!confirmar) return rows;
+    const result = [];
+    for (const r of rows) {
+      if (r.erro || r.duplicadoArquivo || (r.existente && !atualizar)) {
+        result.push({ ...r, gravado: false });
+        continue;
+      }
+      try {
+        const lead = await salvarLead(
+          { ...r.dados, pausado: true, modo: "manual" },
+          r.existente,
+        );
+        result.push({ linha: r.linha, id: lead.id, gravado: true });
+      } catch (e) {
+        result.push({
+          linha: r.linha,
+          erro: e.publica ? e.message : "Não foi possível salvar.",
+          gravado: false,
+        });
+      }
+    }
+    await log("importacao", "", {
+      gravados: result.filter((x) => x.gravado).length,
+    });
+    return result;
+  }
+  async function importarConversa(ids) {
+    if (!Array.isArray(ids) || ids.length > 100)
+      throw R.erro("Selecione até 100 conversas.");
+    const out = [];
+    for (const id of ids) {
+      const c = await get(m.Conversation, id);
+      if (c.leadId) continue;
+      const l = await salvarLead({
+        nome: c.nome,
+        telefone: c.jid.split("@")[0],
+        origem: "Conversa WhatsApp",
+        pausado: true,
+        autorizacao: "pendente",
+      });
+      await c.update({ leadId: l.id });
+      await m.Message.update(
+        { leadId: l.id },
+        { where: { conversationId: c.id } },
+      );
+      out.push(l);
+    }
+    return out;
+  }
+  async function receber(b) {
+    const c = await conversa({ jid: b.jid, nome: b.nome }),
+      key = "wa:" + b.jid + ":" + b.id;
+    if (await m.Message.findOne({ where: { chave: key } })) return;
+    if (c.leadId && !b.historico)
+      await cancelar(c.leadId, b.fromMe ? "enviado_pelo_celular" : "resposta");
+    const cfg = await config();
+    if ((await m.Message.count()) >= cfg.maxMensagens) {
+      if (c.leadId) {
+        await cancelar(c.leadId, "limite_mensagens");
+        await m.Lead.update(
+          { humano: true, pausado: true },
+          { where: { id: c.leadId } },
+        );
+      }
+      return;
+    }
+    let mediaId = null;
+    if (b.media && b.raw && b.media.tamanho <= cfg.maxArquivoMB * 1048576) {
+      try {
+        const bytes = await whatsapp.baixar(b.raw),
+          med = await midias.salvar(bytes, "recebido-" + b.id, "Recebidas");
+        mediaId = med.id;
+      } catch {
+        await log("midia_recebida_indisponivel", c.id, {});
+      }
+    }
+    const msg = await m.Message.create({
+      id: uid(),
+      chave: key,
+      leadId: c.leadId,
+      conversationId: c.id,
+      direcao: b.fromMe ? "saida" : "entrada",
+      texto: R.texto(b.texto, 6000),
+      mediaId,
+      estado: b.fromMe ? "enviado" : "recebido",
+      dados: {
+        raw: b.raw,
+        historico: !!b.historico,
+        audio: b.media?.tipo === "audio",
+        segundos: b.media?.duracao || 0,
+      },
+      createdAt: b.data,
+    });
+    if (!c.ultimaMensagem || new Date(b.data) >= new Date(c.ultimaMensagem))
+      await c.update({
+        ultimaMensagem: b.data,
+        ultimoAutor: b.fromMe ? "gestor" : "lead",
+      });
+    if (!c.leadId || b.historico) return;
+    // Echo de envio reservado pelo worker já existe com a mesma chave antes de enviar.
+    const lead = await get(m.Lead, c.leadId);
+    const normal = R.texto(b.texto, 6000)
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+    if (b.fromMe) {
+      await lead.update({
+        ultimoEnvio: b.data,
+        ultimoContato: b.data,
+        modo: "manual",
+        pausado: true,
+        humano: true,
+      });
+      return;
+    }
+    const optout =
+        /(nao (quero|desejo) receber|pare de (me )?(enviar|mandar)|remova meu|retire meu|descadastr|cancelar mensagens|^sair$|^stop$)/.test(
+          normal,
+        ),
+      semInteresse = /(sem interesse|nao (tenho|temos) interesse)/.test(normal);
+    await lead.update({
+      ultimaEntrada: b.data,
+      ultimoContato: b.data,
+      humano: true,
+      ...(optout ? { autorizacao: "descadastrado", pausado: true } : {}),
+      ...(semInteresse ? { etapa: "sem_interesse", pausado: true } : {}),
+    });
+    if (optout || semInteresse) return;
+    if (!R.elegivel(lead, cfg) || lead.modo === "manual" || !cfg.ia.ativa)
+      return;
+    // Só a resposta nova e recente aciona IA. Histórico e recuperação não disparam respostas antigas.
+    if (Math.abs(agora() - new Date(b.data)) > 5 * 60000) return;
+    await m.Followup.create({
+      id: uid(),
+      chave: "ia:" + msg.id,
+      leadId: lead.id,
+      revisao: lead.revisao,
+      estado: "pendente",
+      devido: agora(),
+      dados: { tipo: "ia", messageId: msg.id },
+    });
+  }
+  async function recibo(key) {
+    await m.Message.update(
+      { estado: "entregue" },
+      {
+        where: {
+          chave: "wa:" + key.remoteJid + ":" + key.id,
+          estado: "enviado",
+        },
+      },
+    );
+  }
+  async function salvarCampanha(b, id) {
+    const old = id ? await get(m.Campaign, id) : null;
+    if (old?.estado === "ativa") throw R.erro("Pause a campanha para editar.");
+    const d = b.dados || {},
+      seq = R.sequencia(d.sequencia),
+      c = await config();
+    const data = {
+      ...d,
+      sequencia: seq,
+      limiteDiario: R.inteiro(d.limiteDiario || 20, 1, 200),
+      maxTentativas: R.inteiro(d.maxTentativas || 5, 1, 20),
+      dias: d.dias || c.dias,
+      inicio: d.inicio || c.inicio,
+      fim: d.fim || c.fim,
+      feriados: d.feriados || [],
+      publico: Array.isArray(d.publico)
+        ? [...new Set(d.publico)].slice(0, 500)
+        : [],
+      iniciarEm: d.iniciarEm || null,
+    };
+    R.hora(data.inicio);
+    R.hora(data.fim);
+    if (
+      data.fim <= data.inicio ||
+      !Array.isArray(data.dias) ||
+      !data.dias.length ||
+      data.dias.some((x) => !Number.isInteger(x) || x < 0 || x > 6)
+    )
+      throw R.erro("Janela da campanha inválida.");
+    if (data.iniciarEm && isNaN(Date.parse(data.iniciarEm)))
+      throw R.erro("Data de início inválida.");
+    for (const s of seq)
+      for (const ct of s.conteudos)
+        if (ct.mediaId) await get(m.Media, ct.mediaId);
+    const values = {
+      nome: R.texto(b.nome, 150),
+      descricao: R.texto(b.descricao, 2000),
+      objetivo: R.texto(b.objetivo, 80),
+      dados: data,
+    };
+    if (!values.nome) throw R.erro("Informe o nome da campanha.");
+    if (old) {
+      await m.Followup.update(
+        { estado: "cancelado" },
+        { where: { campaignId: old.id, estado: "pendente" } },
+      );
+      await m.Enrollment.update(
+        { estado: "alterado" },
+        { where: { campaignId: old.id, estado: "ativo" } },
+      );
+      return old.update({ ...values, versao: old.versao + 1 });
+    }
+    return m.Campaign.create({ id: uid(), ...values });
+  }
+  function janela(c, step, cfg) {
+    return {
+      ...cfg,
+      ...c.dados,
+      feriados: [...new Set([...cfg.feriados, ...(c.dados.feriados || [])])],
+      ...(step?.dias?.length ? { dias: step.dias } : {}),
+    };
+  }
+  async function agendar(c, e, lead, index = 0, base = agora()) {
+    const steps = c.dados.sequencia;
+    while (index < steps.length && !steps[index].ativo) index++;
+    if (index >= steps.length || e.tentativas >= c.dados.maxTentativas) {
+      await e.update({ estado: "concluido" });
+      return;
+    }
+    const st = steps[index],
+      cfg = await config();
+    let dt = new Date(base.getTime() + st.aposHoras * 3600000);
+    if (st.hora) {
+      const minimo = dt;
+      dt = new Date(R.dia(dt) + "T" + st.hora + ":00-03:00");
+      if (dt < minimo) dt = new Date(dt.getTime() + 86400000);
+    }
+    dt = R.proxima(dt, janela(c, st, cfg));
+    await m.Followup.findOrCreate({
+      where: {
+        chave: e.id + ":" + c.versao + ":" + lead.revisao + ":" + index,
+      },
+      defaults: {
+        id: uid(),
+        leadId: lead.id,
+        campaignId: c.id,
+        enrollmentId: e.id,
+        revisao: lead.revisao,
+        devido: dt,
+        dados: { indice: index, versao: c.versao, conteudos: st.conteudos },
+      },
+    });
+    await lead.update({ proximoFollowup: dt });
+  }
+  async function estadoCampanha(id, acao, confirmar, admin) {
+    const c = await get(m.Campaign, id);
+    if (acao === "duplicar")
+      return m.Campaign.create({
+        id: uid(),
+        nome: c.nome + " (cópia)",
+        descricao: c.descricao,
+        objetivo: c.objetivo,
+        dados: c.dados,
+        estado: "rascunho",
+      });
+    if (!["iniciar", "pausar", "retomar", "encerrar"].includes(acao))
+      throw R.erro("Ação inválida.");
+    if (["iniciar", "retomar"].includes(acao) && confirmar !== true)
+      throw R.erro("Confirme explicitamente a ativação da campanha.");
+    if (["encerrada"].includes(c.estado))
+      throw R.erro("Campanha encerrada; duplique para criar outra.");
+    if (["iniciar", "retomar"].includes(acao)) {
+      const cfg = await config();
+      if (cfg.pausaGeral)
+        throw R.erro("Desative a pausa geral antes de ativar a campanha.");
+      if (!c.dados.publico.length) throw R.erro("Selecione o público.");
+      for (const id of c.dados.publico) {
+        const lead = await get(m.Lead, id);
+        if (R.elegivel(lead, cfg))
+          for (const st of c.dados.sequencia)
+            if (st.ativo)
+              for (const ct of st.conteudos)
+                R.variaveis(ct.texto || "", lead, cfg);
+      }
+      await c.update({ estado: "ativa" });
+      for (const id of c.dados.publico) {
+        const l = await get(m.Lead, id);
+        if (!R.elegivel(l, cfg)) continue;
+        const outros = await m.Enrollment.count({
+          where: { leadId: id, estado: "ativo", campaignId: { [Op.ne]: c.id } },
+        });
+        if (outros) continue;
+        const [e, novo] = await m.Enrollment.findOrCreate({
+          where: { campaignId: c.id, leadId: id },
+          defaults: {
+            id: uid(),
+            estado: "ativo",
+            revisao: l.revisao,
+            dados: {},
+          },
+        });
+        if (!novo && e.estado === "alterado") {
+          await e.update({
+            estado: "ativo",
+            tentativas: 0,
+            revisao: l.revisao,
+          });
+        }
+        if (
+          novo ||
+          (e.estado === "ativo" &&
+            !(await m.Followup.count({
+              where: { enrollmentId: e.id, estado: "pendente" },
+            })))
+        )
+          await agendar(
+            c,
+            e,
+            l,
+            0,
+            c.dados.iniciarEm
+              ? new Date(Math.max(agora(), new Date(c.dados.iniciarEm)))
+              : agora(),
+          );
+      }
+    } else {
+      await c.update({ estado: acao === "pausar" ? "pausada" : "encerrada" });
+      if (acao === "encerrar") {
+        await m.Followup.update(
+          { estado: "cancelado" },
+          { where: { campaignId: id, estado: "pendente" } },
+        );
+        await m.Enrollment.update(
+          { estado: "encerrado" },
+          { where: { campaignId: id } },
+        );
+      }
+    }
+    await log("campanha_" + acao, id, { admin });
+    return c;
+  }
+  async function manual(id, conteudos, confirmar) {
+    if (confirmar !== true) throw R.erro("Confirme o envio manual.");
+    const l = await get(m.Lead, id),
+      cfg = await config();
+    if (
+      l.autorizacao !== "autorizado" ||
+      l.pessoal ||
+      ["convertido", "sem_interesse", "perdido"].includes(l.etapa)
+    )
+      throw R.erro("Contato sem autorização ou encerrado.");
+    await assumir(id);
+    await l.reload();
+    const s = R.sequencia([{ aposHoras: 1, conteudos }])[0];
+    return m.Followup.create({
+      id: uid(),
+      chave: "manual:" + uid(),
+      leadId: id,
+      revisao: l.revisao,
+      devido: agora(),
+      dados: { tipo: "manual", conteudos: s.conteudos },
+    });
+  }
+  async function lease() {
+    try {
+      await m.Lease.create({
+        id: "worker",
+        dono,
+        ate: new Date(agora().getTime() + 120000),
+      });
+      return true;
+    } catch (e) {
+      if (e.name !== "SequelizeUniqueConstraintError") throw e;
+    }
+    const [n] = await m.Lease.update(
+      { dono, ate: new Date(agora().getTime() + 120000) },
+      {
+        where: {
+          id: "worker",
+          [Op.or]: [{ dono }, { ate: { [Op.lt]: agora() } }],
+        },
+      },
+    );
+    return n === 1;
+  }
+  async function guarda(job, cfg) {
+    const l = await get(m.Lead, job.leadId);
+    if (
+      l.revisao !== job.revisao ||
+      l.autorizacao !== "autorizado" ||
+      l.pessoal ||
+      [
+        "convertido",
+        "sem_interesse",
+        ...(cfg.pararPerdidos !== false ? ["perdido"] : []),
+      ].includes(l.etapa) ||
+      (l.pausado && job.dados.tipo !== "manual")
+    )
+      throw R.erro("Lead interrompido ou sem autorização.", 410);
+    if (job.campaignId) {
+      const c = await get(m.Campaign, job.campaignId),
+        e = await get(m.Enrollment, job.enrollmentId);
+      if (c.estado === "pausada") throw R.erro("Campanha pausada.", 409);
+      if (
+        c.estado !== "ativa" ||
+        e.estado !== "ativo" ||
+        job.dados.versao !== c.versao
+      )
+        throw R.erro("Campanha alterada ou encerrada.", 410);
+      return { l, c, e };
+    }
+    return { l };
+  }
+  async function processar(job, cfg) {
+    let g;
+    try {
+      g = await guarda(job, cfg);
+    } catch (e) {
+      await job.update(
+        e.status === 409
+          ? { devido: new Date(agora().getTime() + 60000) }
+          : { estado: "cancelado" },
+      );
+      return;
+    }
+    const { l, c, e } = g;
+    const condicao = c?.dados.sequencia[job.dados.indice]?.etapas;
+    if (condicao?.length && !condicao.includes(l.etapa)) {
+      await job.update({ estado: "cancelado" });
+      await e.update({ estado: "interrompido" });
+      return;
+    }
+    if (
+      c &&
+      !R.permitido(agora(), janela(c, c.dados.sequencia[job.dados.indice], cfg))
+    ) {
+      await job.update({
+        devido: R.proxima(
+          new Date(agora().getTime() + 60000),
+          janela(c, c.dados.sequencia[job.dados.indice], cfg),
+        ),
+      });
+      return;
+    }
+    if (job.dados.tipo === "ia") {
+      if (!cfg.ia.ativa || l.modo === "manual") {
+        await job.update({ estado: "cancelado" });
+        return;
+      }
+      const source = await get(m.Message, job.dados.messageId);
+      if (agora() - new Date(source.createdAt) > 5 * 60000) {
+        await job.update({ estado: "cancelado" });
+        return;
+      }
+      try {
+        if (source.dados.audio && !source.texto) {
+          if (!cfg.ia.transcrever || !source.mediaId)
+            throw R.erro("Áudio requer atendimento humano.");
+          const med = await midias.ler(source.mediaId);
+          await source.update({
+            texto: await groq.transcrever(
+              med.bytes,
+              med.row.tipo,
+              source.dados.segundos,
+            ),
+          });
+        }
+        const hist = (
+          await m.Message.findAll({
+            where: { leadId: l.id },
+            order: [["createdAt", "DESC"]],
+            limit: 8,
+          })
+        ).reverse();
+        const out = await groq.responder(l, hist);
+        await guarda(job, await config());
+        await l.update({
+          resumo: out.resumo,
+          ...(cfg.ia.alterarEtapa && out.etapa ? { etapa: out.etapa } : {}),
+        });
+        if (l.modo === "copiloto") {
+          await m.Message.create({
+            id: uid(),
+            chave: "sugestao:" + job.id,
+            leadId: l.id,
+            direcao: "sugestao",
+            texto: out.texto,
+            estado: "revisao",
+            dados: {},
+          });
+          await job.update({ estado: "concluido" });
+          return;
+        }
+        await job.update({
+          dados: {
+            ...job.dados,
+            tipo: "resposta_ia",
+            conteudos: [
+              {
+                texto: "Assistente virtual comercial do PetHub: " + out.texto,
+                intervaloSegundos: 30,
+              },
+            ],
+          },
+        });
+      } catch (err) {
+        await l.update({ humano: true });
+        await job.update({ estado: "humano" });
+        await log("ia_atendimento_humano", l.id, { codigo: err.status || 503 });
+        return;
+      }
+    }
+    const tipo = job.dados.tipo,
+      ct = job.dados.conteudos?.[job.cursor];
+    if (!ct) {
+      await job.update({ estado: "concluido" });
+      return;
+    }
+    const janelaGlobal = R.permitido(agora(), cfg);
+    if (!janelaGlobal) {
+      await job.update({ devido: R.proxima(agora(), cfg) });
+      return;
+    }
+    // Proativos respeitam intervalo entre sequências; conteúdos da mesma etapa usam seu intervalo próprio.
+    if (
+      !["manual", "resposta_ia"].includes(tipo) &&
+      job.cursor === 0 &&
+      l.ultimoEnvio &&
+      agora() - new Date(l.ultimoEnvio) < cfg.intervaloContatoHoras * 3600000
+    ) {
+      await job.update({
+        devido: R.proxima(
+          new Date(
+            new Date(l.ultimoEnvio).getTime() +
+              cfg.intervaloContatoHoras * 3600000,
+          ),
+          cfg,
+        ),
+      });
+      return;
+    }
+    const today = R.dia(agora()),
+      inicio = new Date(today + "T00:00:00-03:00"),
+      envios = await m.Message.findAll({
+        where: {
+          direcao: "saida",
+          createdAt: { [Op.gte]: inicio },
+          estado: { [Op.in]: ["reservado", "enviado", "entregue", "incerto"] },
+        },
+        attributes: ["leadId", "dados"],
+      });
+    const proativos = envios.filter((x) => x.dados?.proativo);
+    if (
+      envios.length >= cfg.limiteMensagens ||
+      (!["manual", "resposta_ia"].includes(tipo) &&
+        new Set(proativos.map((x) => x.leadId)).size >= cfg.limiteDiario &&
+        !proativos.some((x) => x.leadId === l.id)) ||
+      (c &&
+        new Set(
+          proativos
+            .filter((x) => x.dados.campaignId === c.id)
+            .map((x) => x.leadId),
+        ).size >= c.dados.limiteDiario &&
+        !proativos.some(
+          (x) => x.leadId === l.id && x.dados.campaignId === c.id,
+        ))
+    ) {
+      await job.update({
+        devido: R.proxima(new Date(inicio.getTime() + 86400000), cfg),
+      });
+      return;
+    }
+    if ((await m.Message.count()) >= cfg.maxMensagens)
+      throw R.erro("Limite de mensagens armazenadas atingido.", 409);
+    const body = { ...ct, texto: R.variaveis(ct.texto || "", l, cfg) },
+      content = await midias.conteudo(body);
+    if (ct.mediaId && ct.texto && content.audio)
+      throw R.erro("Separe o texto e o áudio em conteúdos diferentes.");
+    const mid =
+        "SALES" +
+        crypto
+          .createHash("sha256")
+          .update(job.id + ":" + job.cursor)
+          .digest("hex")
+          .slice(0, 27)
+          .toUpperCase(),
+      jid = l.telefone + "@s.whatsapp.net",
+      key = "wa:" + jid + ":" + mid;
+    let msg = await m.Message.findOne({ where: { chave: key } });
+    if (msg) {
+      await job.update({ estado: "incerto" });
+      return;
+    }
+    // Revalidar após downloads e chamadas externas, imediatamente antes de reservar o envio.
+    const fresh = await config();
+    if (fresh.pausaGeral || whatsapp.state().status !== "conectado") return;
+    await guarda(job, fresh);
+    msg = await m.Message.create({
+      id: uid(),
+      chave: key,
+      leadId: l.id,
+      direcao: "saida",
+      texto: body.texto,
+      mediaId: ct.mediaId || null,
+      estado: "reservado",
+      dados: {
+        jobId: job.id,
+        campaignId: c?.id || null,
+        proativo: !!c,
+        tipo: tipo || "followup",
+      },
+    });
+    await job.update({ estado: "enviando" });
+    try {
+      await guarda(job, await config());
+      await whatsapp.enviar(jid, content, { messageId: mid });
+      await msg.update({ estado: "enviado" });
+      await l.update({
+        ultimoEnvio: agora(),
+        ultimoContato: agora(),
+        ...(tipo === "resposta_ia" ? { humano: false } : {}),
+      });
+      if (e && job.cursor === 0) await e.increment("tentativas");
+      const next = job.cursor + 1;
+      await job.update({
+        cursor: next,
+        estado: next < job.dados.conteudos.length ? "pendente" : "concluido",
+        devido: new Date(agora().getTime() + ct.intervaloSegundos * 1000),
+      });
+      if (job.estado === "concluido" && c) {
+        await e.reload();
+        await l.reload();
+        if (l.revisao === job.revisao && e.estado === "ativo")
+          await agendar(c, e, l, job.dados.indice + 1, agora());
+      }
+      await log("mensagem_enviada", l.id, { campaignId: c?.id || null });
+    } catch (err) {
+      await msg.update({ estado: "incerto" });
+      await job.update({ estado: "incerto" });
+      await l.update({ humano: true });
+      await log("envio_incerto", job.id, { codigo: err.status || 503 });
+    }
+  }
+  async function tick() {
+    if (busy || !ready) return;
+    busy = true;
+    try {
+      if (!(await lease())) return;
+      if (!recuperado) {
+        await recuperar();
+        recuperado = true;
+      }
+      const cfg = await config();
+      if (cfg.pausaGeral || whatsapp.state().status !== "conectado") return;
+      const lock = await m.Lease.findByPk("worker");
+      if (
+        lock.dados?.ultimoEnvio &&
+        agora() - new Date(lock.dados.ultimoEnvio) <
+          cfg.intervaloEnvioSegundos * 1000
+      )
+        return;
+      const jobs = await m.Followup.findAll({
+        where: { estado: "pendente", devido: { [Op.lte]: agora() } },
+        order: [["devido", "ASC"]],
+        limit: 20,
+      });
+      for (const job of jobs) {
+        if (
+          job.dados.tipo === "ia" &&
+          agora() - new Date(job.devido) > 5 * 60000
+        ) {
+          await job.update({ estado: "cancelado" });
+          continue;
+        }
+        if (agora() - new Date(job.devido) > cfg.atrasoMinutos * 60000) {
+          await job.update({
+            devido: R.proxima(new Date(agora().getTime() + 120000), cfg),
+          });
+          await log("tarefa_reagendada", job.id, {});
+          continue;
+        }
+        try {
+          await processar(job, cfg);
+        } catch (e) {
+          await job.update({
+            estado: e.status === 410 ? "cancelado" : "humano",
+          });
+          await m.Lead.update({ humano: true }, { where: { id: job.leadId } });
+          await log("tarefa_revisao", job.id, { codigo: e.status || 500 });
+        }
+        await lock.update({ dados: { ultimoEnvio: agora().toISOString() } });
+        break;
+      }
+    } catch {
+      await log("worker_falhou", "", {}).catch(() => {});
+    } finally {
+      await m.Lease.update(
+        { ate: agora() },
+        { where: { id: "worker", dono } },
+      ).catch(() => {});
+      busy = false;
+    }
+  }
+  async function recuperar() {
+    await m.Message.update(
+      { estado: "incerto" },
+      { where: { estado: "reservado" } },
+    );
+    await m.Followup.update(
+      { estado: "incerto" },
+      { where: { estado: "enviando" } },
+    );
+    await log("recuperacao", "", {});
+  }
+  async function preparar() {
+    await m.Settings.findOrCreate({
+      where: { id: "principal" },
+      defaults: { dados: R.defaults },
+    });
+    ready = true;
+  }
+  async function iniciar() {
+    await preparar();
+    if (await lease()) {
+      await recuperar();
+      recuperado = true;
+      await m.Lease.update({ ate: agora() }, { where: { id: "worker", dono } });
+    }
+    const c = await config();
+    if (c.restaurarWhatsapp && (await m.Auth.count()))
+      void whatsapp
+        .conectar()
+        .catch(() => log("restauracao_whatsapp_falhou", "", {}));
+    timer = setInterval(() => void tick(), 15000);
+    timer.unref?.();
+  }
+  async function parar() {
+    clearInterval(timer);
+    ready = false;
+    await whatsapp.parar();
+    await m.Lease.update({ ate: agora() }, { where: { id: "worker", dono } });
+  }
+  async function resumo() {
+    const leads = await m.Lead.findAll(),
+      messages = await m.Message.findAll({
+        attributes: ["leadId", "direcao", "estado", "dados", "createdAt"],
+      }),
+      jobs = await m.Followup.findAll({
+        attributes: ["estado", "devido", "leadId", "campaignId"],
+      }),
+      cfg = await config();
+    const out = messages.filter(
+        (x) =>
+          x.direcao === "saida" &&
+          !x.dados?.historico &&
+          ["enviado", "entregue"].includes(x.estado),
+      ),
+      entrada = messages.filter(
+        (x) => x.direcao === "entrada" && !x.dados?.historico,
+      ),
+      contatos = new Set(out.map((x) => x.leadId)),
+      responderam = new Set(
+        entrada
+          .filter(
+            (x) =>
+              contatos.has(x.leadId) &&
+              out.some(
+                (y) =>
+                  y.leadId === x.leadId &&
+                  new Date(y.createdAt) <= new Date(x.createdAt),
+              ),
+          )
+          .map((x) => x.leadId),
+      );
+    const converted = leads.filter((x) => x.etapa === "convertido").length;
+    return {
+      totalLeads: leads.length,
+      contatadosHoje: new Set(
+        out
+          .filter((x) => R.dia(x.createdAt) === R.dia(agora()))
+          .map((x) => x.leadId),
+      ).size,
+      followupsProgramados: jobs.filter((x) => x.estado === "pendente").length,
+      followupsEnviados: out.filter((x) => x.dados?.proativo).length,
+      entregues: out.filter((x) => x.estado === "entregue").length,
+      responderam: responderam.size,
+      taxaResposta: contatos.size
+        ? Math.round((responderam.size / contatos.size) * 100)
+        : 0,
+      conversasIA: new Set(
+        out.filter((x) => x.dados?.tipo === "resposta_ia").map((x) => x.leadId),
+      ).size,
+      aguardandoHumano: leads.filter((x) => x.humano).length,
+      interessados: leads.filter((x) => x.etapa === "interessado").length,
+      demonstracoes: leads.filter((x) => x.etapa === "demonstracao").length,
+      testes: leads.filter((x) => x.etapa === "teste").length,
+      convertidos: converted,
+      taxaConversao: leads.length
+        ? Math.round((converted / leads.length) * 100)
+        : 0,
+      uso: await m.Usage.findOne({ where: { dia: R.dia(agora()) } }),
+      whatsapp: whatsapp.state(),
+      pausaGeral: cfg.pausaGeral,
+      proximos: jobs
+        .filter((x) => x.estado === "pendente")
+        .sort((a, b) => new Date(a.devido) - new Date(b.devido))
+        .slice(0, 20),
+      campanhas: (await m.Campaign.findAll()).map((c) => ({
+        id: c.id,
+        nome: c.nome,
+        estado: c.estado,
+        enviadas: out.filter((x) => x.dados?.campaignId === c.id).length,
+        respostas: responderam.size
+          ? new Set(
+              entrada
+                .filter((x) =>
+                  out.some(
+                    (y) =>
+                      y.leadId === x.leadId &&
+                      y.dados?.campaignId === c.id &&
+                      new Date(y.createdAt) <= new Date(x.createdAt),
+                  ),
+                )
+                .map((x) => x.leadId),
+            ).size
+          : 0,
+      })),
+    };
+  }
+  async function limpar() {
+    const cfg = await config(),
+      cut = new Date(agora().getTime() - cfg.retencaoDias * 86400000);
+    await m.Log.destroy({ where: { createdAt: { [Op.lt]: cut } } });
+    await m.Message.destroy({
+      where: {
+        createdAt: { [Op.lt]: cut },
+        estado: { [Op.notIn]: ["reservado", "incerto"] },
+      },
+    });
+    return { ok: true };
+  }
+  return {
+    m,
+    config,
+    segredos,
+    configurar,
+    chaveGroq,
+    log,
+    get,
+    midias,
+    groq,
+    whatsapp,
+    salvarLead,
+    cancelar,
+    assumir,
+    importar,
+    importarConversa,
+    receber,
+    salvarCampanha,
+    estadoCampanha,
+    manual,
+    tick,
+    processar,
+    recuperar,
+    preparar,
+    iniciar,
+    parar,
+    resumo,
+    limpar,
+    plain,
+  };
+}
+module.exports = { criarServico };

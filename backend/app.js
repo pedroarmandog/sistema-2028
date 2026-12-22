@@ -405,6 +405,7 @@ app.use("/api/pets", petRoutes);
 app.use("/api/pet-tags", petTagsRoutes);
 const relacionamentoModulo = require('./relacionamento').instalar(app, { ERP: models, authUser, authAdmin: require('./middleware/authAdmin').authAdmin, bloqueada: require('./middleware/authUser').isEmpresaBloqueada });
 const planosPacotesModulo = require('./planosPacotes').instalar(app, { ERP: models, authUser, authAdmin: require('./middleware/authAdmin').authAdmin, adiar: true });
+const salesAIModulo = require('./salesAI').instalar(app, { db: models.sequelize || require('./models/Cliente').sequelize, authAdmin: require('./middleware/authAdmin').authAdmin });
 require('./clinica2').instalar(app, { ERP: models, authUser });
 app.use("/api/agendamentos", agendamentoRoutes);
 app.use("/api/servicos", servicoRoutes);
@@ -1095,6 +1096,7 @@ function startServer() {
     whatsappService.iniciarMonitor();
     try { relacionamentoModulo.iniciar(); } catch(e) { console.warn('[Relacionamento] Inicialização pendente:', e.name); }
     try { planosPacotesModulo.iniciar(); } catch(e) { console.warn('[Planos e Pacotes] Inicialização pendente:', e.name); }
+    void salesAIModulo.iniciar();
     console.log(`🚀 Servidor rodando na porta ${PORT} ✅`);
     // Só o portal fica desativado se ainda não houver segredo/migração. O ERP continua.
     if (process.env.JWT_CLIENTE_SECRET) clientePortal.notificacoes.iniciar();

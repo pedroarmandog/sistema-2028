@@ -1,0 +1,13 @@
+{
+  "whatsapp_cliente_blob_sha": "93455b30fddc40b5f1c4704e05deb9dd0c5ad54a",
+  "servico_cliente_modificado": false,
+  "integracao_exclusiva": [
+    "backend/app.js:2 linhas aditivas",
+    "frontend/painel-admin/admin-dashboard.html:1 link aditivo"
+  ],
+  "publicado": false,
+  "mensagens_reais_enviadas": 0,
+  "testes_aprovados": 69,
+  "testes_sales_ai": 42,
+  "regressoes_whatsapp_cliente": 27
+}
