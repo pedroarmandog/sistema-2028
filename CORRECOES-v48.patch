@@ -1,0 +1,832 @@
+--- a/backend/salesAI/whatsapp.js
++++ b/backend/salesAI/whatsapp.js
+@@ -14,6 +14,10 @@
+   agora = () => new Date(),
+   carregar = () => import("@whiskeysockets/baileys"),
+   timers = { setTimeout, clearTimeout, setInterval, clearInterval },
++  resolverVersao = (lib) => require("./protocolo").resolver(lib),
++  prazoConexaoMs = 45000,
++  prazoEtapaMs = 12000,
++  saida = console,
+ }) {
+   let socket,
+     lib,
+@@ -21,15 +25,106 @@
+     epoca = 0,
+     timer,
+     heartbeat,
++    watchdog,
+     status = "desconectado",
+     qr = null,
+     numero = null,
+     stopped = true,
+     tentativa = 0,
+-    queue = Promise.resolve();
++    etapa = "desconectado",
++    atualizadoEm = agora().toISOString(),
++    ultimaFalha = null;
++  const queues = {
++    dados: Promise.resolve(),
++    auth: Promise.resolve(),
++    controle: Promise.resolve(),
++  };
+   const dono = crypto.randomUUID(),
+     jidPhones = new Map();
+-  const state = () => ({ status, qr, numero, tentativa });
++  const state = () => ({
++    status,
++    qr,
++    numero,
++    tentativa,
++    etapa,
++    atualizadoEm,
++    erro: ultimaFalha,
++  });
++  function marcar(novo, fase) {
++    status = novo;
++    etapa = fase;
++    atualizadoEm = agora().toISOString();
++    saida.info?.(
++      `[Sales AI WhatsApp] estado=${novo} etapa=${fase}${ultimaFalha ? " codigo=" + ultimaFalha.codigo : ""}`,
++    );
++  }
++  function erroPublico(e, fase) {
++    const codigo = String(
++      e?.salesCode ||
++        e?.original?.code ||
++        e?.code ||
++        e?.name ||
++        "CONEXAO_FALHOU",
++    )
++      .replace(/[^A-Z0-9_-]/gi, "")
++      .slice(0, 60);
++    let mensagem =
++      "Não foi possível iniciar o WhatsApp comercial. Confira o evento Sales AI WhatsApp nos logs do Render.";
++    if (e?.publica) mensagem = e.message;
++    else if (codigo.startsWith("ERR_OSSL") || codigo.includes("AUTH_DECRYPT"))
++      mensagem =
++        "Não foi possível ler a autenticação comercial. Mantenha a chave de criptografia original ou use Esquecer autenticação somente para o Sales AI.";
++    else if (codigo.includes("ETIMEDOUT") || codigo.includes("PRAZO"))
++      mensagem =
++        "A conexão comercial excedeu o tempo limite na etapa " +
++        fase +
++        ". Tente conectar novamente.";
++    else if (codigo === "ER_NO_SUCH_TABLE")
++      mensagem =
++        "As tabelas comerciais ainda não estão disponíveis. Confira a migração do Sales AI.";
++    return { codigo, mensagem, etapa: fase, data: agora().toISOString() };
++  }
++  async function prazo(fn, fase) {
++    let h;
++    try {
++      return await Promise.race([
++        Promise.resolve().then(fn),
++        new Promise((_, reject) => {
++          h = timers.setTimeout(
++            () =>
++              reject(
++                Object.assign(Error("Prazo excedido"), {
++                  salesCode: "PRAZO_" + fase.toUpperCase(),
++                }),
++              ),
++            prazoEtapaMs,
++          );
++        }),
++      ]);
++    } finally {
++      timers.clearTimeout(h);
++    }
++  }
++  function diagnostico(evento, dados = {}) {
++    void log(evento, "", dados).catch(() => {});
++  }
++  async function liberar() {
++    await m.Lease.update(
++      { ate: agora() },
++      { where: { id: "whatsapp", dono } },
++    ).catch(() => {});
++  }
++  function falhar(e, fase) {
++    const failure = erroPublico(e, fase);
++    fecharLocal();
++    ultimaFalha = failure;
++    marcar("erro", fase);
++    diagnostico("whatsapp_falha", failure);
++    void liberar();
++    return Object.assign(erro(failure.mensagem, e?.status || 503), {
++      salesCode: failure.codigo,
++    });
++  }
+   async function adquirir() {
+     try {
+       await m.Lease.create({
+@@ -46,7 +141,7 @@
+       {
+         where: {
+           id: "whatsapp",
+-          [Op.or]: [{ dono }, { ate: { [Op.lt]: agora() } }],
++          [Op.or]: [{ dono }, { ate: { [Op.lte]: agora() } }],
+         },
+       },
+     );
+@@ -72,7 +167,14 @@
+   }
+   async function ler(tipo, chave) {
+     const r = await m.Auth.findOne({ where: { tipo, chave } });
+-    return r ? JSON.parse(cofre.abrir(r.valor), lib.BufferJSON.reviver) : null;
++    if (!r) return null;
++    try {
++      return JSON.parse(cofre.abrir(r.valor), lib.BufferJSON.reviver);
++    } catch {
++      throw Object.assign(Error("Credencial comercial ilegível"), {
++        salesCode: "AUTH_DECRYPT",
++      });
++    }
+   }
+   async function auth() {
+     let creds = await ler("creds", "principal");
+@@ -116,11 +218,18 @@
+       },
+     };
+   }
+-  function executar(fn) {
+-    queue = queue.then(fn).catch(async () => {
+-      await log("whatsapp_evento_falhou", "", {}).catch(() => {});
++  function executar(fn, fila = "dados") {
++    queues[fila] = queues[fila].then(fn).catch((e) => {
++      if (fila === "auth") falhar(e, "autenticacao");
++      else {
++        const failure = erroPublico(e, fila);
++        diagnostico("whatsapp_evento_falhou", failure);
++        saida.warn?.(
++          `[Sales AI WhatsApp] evento=${fila} codigo=${failure.codigo}`,
++        );
++      }
+     });
+-    return queue;
++    return queues[fila];
+   }
+   function normalizarJid(jid) {
+     if (!jid) return null;
+@@ -179,10 +288,13 @@
+       raw: cofre.selar(JSON.stringify(raw, lib.BufferJSON.replacer)),
+     });
+   }
+-  async function conectar() {
++  async function conectar({ recuperando = false } = {}) {
+     if (promise) return promise;
+     if (socket && ["conectando", "conectado", "qr"].includes(status))
+       return state();
++    if (!recuperando) tentativa = 0;
++    ultimaFalha = null;
++    marcar("conectando", "adquirindo_sessao");
+     promise = (async () => {
+       cofre.validar();
+       if (!(await adquirir()))
+@@ -192,29 +304,49 @@
+         );
+       stopped = false;
+       const gen = ++epoca;
+-      status = "conectando";
+       qr = null;
+-      lib = await carregar();
+-      const a = await auth();
++      marcar("conectando", "carregando_baileys");
++      const carregada = await prazo(carregar, "carregando_baileys");
++      if (stopped || gen !== epoca) return state();
++      lib = carregada;
++      marcar("conectando", "autenticacao");
++      const a = await prazo(auth, "autenticacao");
++      if (stopped || gen !== epoca) return state();
+       if (!heartbeat)
+         heartbeat = timers.setInterval(() => {
+-          void adquirir()
+-            .then((ok) => {
+-              if (!ok) fecharLocal();
++          void m.Lease.update(
++            { ate: new Date(agora().getTime() + 90000) },
++            { where: { id: "whatsapp", dono, ate: { [Op.gt]: agora() } } },
++          )
++            .then(([n]) => {
++              if (!n)
++                falhar(
++                  Object.assign(Error("Posse perdida"), {
++                    salesCode: "SESSAO_OCUPADA",
++                  }),
++                  "sessao",
++                );
+             })
+-            .catch(() => fecharLocal());
++            .catch((e) => falhar(e, "sessao"));
+         }, 25000);
+       heartbeat?.unref?.();
++      marcar("conectando", "consultando_protocolo");
+       let version;
+       try {
+-        version = (
+-          await lib.fetchLatestBaileysVersion({
+-            signal: AbortSignal.timeout(8000),
+-          })
+-        ).version;
++        version = await prazo(
++          () => resolverVersao(lib),
++          "consultando_protocolo",
++        );
+       } catch {}
+       if (stopped || gen !== epoca) return state();
+-      socket = (lib.default || lib.makeWASocket)({
++      const criar =
++        typeof lib.default === "function" ? lib.default : lib.makeWASocket;
++      if (typeof criar !== "function")
++        throw Object.assign(Error("Export inválido"), {
++          salesCode: "BAILEYS_EXPORT",
++        });
++      marcar("conectando", "aguardando_qr");
++      socket = criar({
+         auth: a,
+         logger: pino({ level: "silent" }),
+         browser: lib.Browsers.macOS("Desktop"),
+@@ -232,13 +364,21 @@
+         },
+       });
+       const atual = socket;
++      watchdog = timers.setTimeout(() => {
++        if (gen === epoca && status === "conectando")
++          falhar(
++            Object.assign(Error("QR não recebido"), { salesCode: "PRAZO_QR" }),
++            "aguardando_qr",
++          );
++      }, prazoConexaoMs);
++      watchdog?.unref?.();
+       atual.ev.on("creds.update", (u) =>
+         executar(async () => {
+           if (gen === epoca) {
+             Object.assign(a.creds, u);
+             await salvar("creds", "principal", a.creds);
+           }
+-        }),
++        }, "auth"),
+       );
+       atual.ev.on("contacts.upsert", (cs) => {
+         for (const c of cs) {
+@@ -283,55 +423,78 @@
+         executar(async () => {
+           if (gen !== epoca) return;
+           if (u.qr) {
+-            qr = await QRCode.toDataURL(u.qr);
+-            status = "qr";
++            const img = await QRCode.toDataURL(u.qr);
++            if (gen !== epoca) return;
++            qr = img;
++            timers.clearTimeout(watchdog);
++            ultimaFalha = null;
++            marcar("qr", "qr_disponivel");
++            diagnostico("whatsapp_qr_disponivel");
+           }
+           if (u.connection === "open") {
+-            status = "conectado";
++            timers.clearTimeout(watchdog);
+             qr = null;
+             tentativa = 0;
+-            numero =
+-              normalizarJid(atual.user?.id)?.split("@")[0] ||
+-              atual.user?.id?.split(":")[0] ||
+-              null;
+-            await log("whatsapp_conectado", "", {});
++            ultimaFalha = null;
++            numero = normalizarJid(atual.user?.id)?.split("@")[0] || null;
++            marcar("conectado", "conectado");
++            diagnostico("whatsapp_conectado");
+           }
+           if (u.connection === "close") {
+-            status = "desconectado";
++            timers.clearTimeout(watchdog);
+             qr = null;
+             socket = null;
+-            const code = u.lastDisconnect?.error?.output?.statusCode;
+-            await log("whatsapp_desconectado", "", {
+-              codigo: Number(code) || 0,
+-            });
+-            if (code === lib.DisconnectReason?.loggedOut || code === 401) {
+-              stopped = true;
+-              status = "novo_qr_necessario";
++            const code = Number(
++              u.lastDisconnect?.error?.output?.statusCode || 0,
++            );
++            diagnostico("whatsapp_desconectado", { codigo: code });
++            if (code === 401 || code === lib.DisconnectReason?.loggedOut) {
++              fecharLocal();
+               await m.Auth.destroy({ where: {} });
++              await liberar();
++              ultimaFalha = {
++                codigo: "SESSAO_REVOGADA",
++                mensagem:
++                  "A autenticação comercial foi revogada. Clique em Conectar / gerar QR para vincular novamente.",
++                data: agora().toISOString(),
++              };
++              marcar("novo_qr_necessario", "sessao_revogada");
+               return;
+             }
+-            if (!stopped) {
+-              tentativa++;
+-              timer = timers.setTimeout(
+-                () => {
+-                  timer = null;
+-                  void conectar().catch(() => {
+-                    status = "erro";
+-                  });
+-                },
+-                Math.min(60000, 1000 * 2 ** Math.min(tentativa, 6)),
++            if (stopped) return;
++            if ([403, 440, 500].includes(code) || tentativa >= 6) {
++              falhar(
++                Object.assign(Error("Conexão encerrada"), {
++                  salesCode: "WHATSAPP_" + code,
++                  publica: true,
++                  message:
++                    "O WhatsApp comercial encerrou a conexão (código " +
++                    code +
++                    "). Confira os logs e tente conectar novamente. As credenciais foram preservadas.",
++                }),
++                "conexao_encerrada",
+               );
+-              timer?.unref?.();
++              return;
+             }
+-          }
+-        }),
++            tentativa++;
++            marcar("aguardando_reconexao", "reconectando");
++            timer = timers.setTimeout(
++              () => {
++                timer = null;
++                void conectar({ recuperando: true }).catch(() => {});
++              },
++              code === 515
++                ? 0
++                : Math.min(60000, 1000 * 2 ** Math.min(tentativa, 6)),
++            );
++            timer?.unref?.();
++          }
++        }, "controle"),
+       );
+       return state();
+     })()
+       .catch(async (e) => {
+-        status = "erro";
+-        fecharLocal();
+-        throw e;
++        throw falhar(e, etapa);
+       })
+       .finally(() => {
+         promise = null;
+@@ -342,11 +505,14 @@
+     stopped = true;
+     ++epoca;
+     timers.clearTimeout(timer);
++    timers.clearTimeout(watchdog);
+     timers.clearInterval(heartbeat);
+     heartbeat = null;
+     socket?.end?.(Error("Sessão comercial encerrada localmente."));
+     socket = null;
+     status = "desconectado";
++    etapa = "desconectado";
++    atualizadoEm = agora().toISOString();
+     qr = null;
+   }
+   async function desconectar({ apagar = false } = {}) {
+@@ -360,6 +526,8 @@
+       if (await vivo()) await m.Auth.destroy({ where: {} });
+     }
+     await m.Lease.update({ ate: agora() }, { where: { id: "whatsapp", dono } });
++    ultimaFalha = null;
++    marcar("desconectado", "desconectado");
+     await log("whatsapp_desconectado_admin", "", { apagar });
+     return state();
+   }
+--- a/backend/salesAI/rotas.js
++++ b/backend/salesAI/rotas.js
+@@ -447,11 +447,13 @@
+         { ...cfg, restaurarWhatsapp: acao === "conectar" },
+         q.adminId,
+       );
+-      p.json(
+-        acao === "conectar"
+-          ? await s.whatsapp.conectar()
+-          : await s.whatsapp.desconectar({ apagar: acao === "esquecer" }),
+-      );
++      if (acao === "conectar") {
++        // O QR chega por evento. Não manter o POST aberto durante o pareamento.
++        console.info("[Sales AI WhatsApp] solicitação=conectar recebida");
++        void s.whatsapp.conectar().catch(() => {});
++        return p.status(202).json(s.whatsapp.state());
++      }
++      p.json(await s.whatsapp.desconectar({ apagar: acao === "esquecer" }));
+     }),
+   );
+   r.get(
+--- a/backend/salesAI/midias.js
++++ b/backend/salesAI/midias.js
+@@ -64,7 +64,7 @@
+       if (e.name !== "SequelizeUniqueConstraintError") throw e;
+       const [n] = await m.Lease.update(
+         { dono, ate },
+-        { where: { id: "upload", ate: { [Op.lt]: new Date() } } },
++        { where: { id: "upload", ate: { [Op.lte]: new Date() } } },
+       );
+       acquired = n === 1;
+     }
+--- /dev/null
++++ b/backend/salesAI/protocolo.js
+@@ -0,0 +1,71 @@
++"use strict";
++// Resolvedor exclusivo comercial: não importa caches/serviços de empresas.
++const valida = (v) =>
++  Array.isArray(v) &&
++  v.length === 3 &&
++  v.every((n) => Number.isSafeInteger(n) && n >= 0) &&
++  v[0] === 2 &&
++  v[1] > 0 &&
++  v[2] > 0;
++function revisao(texto) {
++  if (typeof texto !== "string" || texto.length > 4 * 1048576) return null;
++  const limpo = texto.replace(/\\+"/g, '"').replace(/&quot;/g, '"');
++  const m = limpo.match(/["']client_revision["']\s*:\s*["']?(\d{6,12})(?!\d)/);
++  return m ? [2, 3000, Number(m[1])] : null;
++}
++async function limitada(fn, ms = 3500) {
++  const controller = new AbortController();
++  let timer;
++  try {
++    return await Promise.race([
++      Promise.resolve().then(() => fn(controller.signal)),
++      new Promise((_, reject) => {
++        timer = setTimeout(() => {
++          controller.abort();
++          reject(Error("Prazo da consulta comercial excedido."));
++        }, ms);
++      }),
++    ]);
++  } finally {
++    clearTimeout(timer);
++  }
++}
++async function resolver(
++  lib,
++  {
++    fetchImpl = typeof fetch === "function" ? fetch : null,
++    prazoMs = 3500,
++  } = {},
++) {
++  if (fetchImpl) {
++    try {
++      const v = await limitada(async (signal) => {
++        const r = await fetchImpl("https://web.whatsapp.com/sw.js", {
++          signal,
++          redirect: "error",
++          headers: { "user-agent": "Mozilla/5.0", "cache-control": "no-cache" },
++        });
++        if (
++          !r.ok ||
++          Number(r.headers?.get("content-length") || 0) > 4 * 1048576
++        )
++          return null;
++        return revisao(await r.text());
++      }, prazoMs);
++      if (valida(v)) return v;
++    } catch {}
++  }
++  for (const nome of ["fetchLatestWaWebVersion", "fetchLatestBaileysVersion"]) {
++    if (typeof lib[nome] !== "function") continue;
++    try {
++      const r = await limitada(
++        (signal) => lib[nome]({ signal, timeout: prazoMs }),
++        prazoMs,
++      );
++      if (r && !r.error && r.isLatest !== false && valida(r.version))
++        return r.version;
++    } catch {}
++  }
++  return undefined; // Preserva o default da própria biblioteca, sem inventar revisão.
++}
++module.exports = { resolver, revisao, valida, limitada };
+--- a/frontend/painel-admin/sales-ai/app.js
++++ b/frontend/painel-admin/sales-ai/app.js
+@@ -70,23 +70,40 @@
+         .map((x) => x.trim())
+         .find((x) => x.startsWith("admin_token=")),
+       token = match ? decodeURIComponent(match.slice(12)) : "";
+-    const r = await fetch(base + "/" + path, {
+-      ...opts,
+-      credentials: "include",
+-      headers: {
+-        Authorization: "Bearer " + token,
+-        ...(opts.body instanceof FormData
+-          ? {}
+-          : { "Content-Type": "application/json" }),
+-        ...opts.headers,
+-      },
+-      body:
+-        opts.body instanceof FormData
+-          ? opts.body
+-          : opts.body === undefined
+-            ? undefined
+-            : JSON.stringify(opts.body),
+-    });
++    const { timeoutMs, ...fetchOptions } = opts;
++    const controller = timeoutMs ? new AbortController() : null;
++    const timeout = controller
++      ? setTimeout(() => controller.abort(), timeoutMs)
++      : null;
++    let r;
++    try {
++      r = await fetch(base + "/" + path, {
++        ...fetchOptions,
++        ...(controller ? { signal: controller.signal } : {}),
++        credentials: "include",
++        headers: {
++          Authorization: "Bearer " + token,
++          ...(opts.body instanceof FormData
++            ? {}
++            : { "Content-Type": "application/json" }),
++          ...opts.headers,
++        },
++        body:
++          opts.body instanceof FormData
++            ? opts.body
++            : opts.body === undefined
++              ? undefined
++              : JSON.stringify(opts.body),
++      });
++    } catch (error) {
++      if (controller?.signal.aborted)
++        throw Error(
++          "O servidor demorou para responder. Confira a conexão e tente novamente; o estado será consultado abaixo.",
++        );
++      throw error;
++    } finally {
++      clearTimeout(timeout);
++    }
+     if (r.status === 401) {
+       location.href = "/painel-admin/admin-login.html";
+       throw Error("Faça login no painel administrativo.");
+@@ -1591,53 +1608,216 @@
+       "Sessão comercial própria. Conectar ou desconectar aqui não altera as sessões das empresas clientes.",
+     );
+     const c = card("WhatsApp comercial"),
+-      status = E("div"),
++      status = E("div", null, { role: "status", "aria-live": "polite" }),
++      feedback = E("div", null, {
++        "data-sa-connection-feedback": "",
++        hidden: "",
++      }),
+       qr = E("img", null, {
+         class: "qr",
+         alt: "QR Code exclusivo do WhatsApp comercial",
+         hidden: "",
++      }),
++      connect = E("button", "Conectar / gerar QR", {
++        type: "button",
++        class: "primary",
++        "data-sa-connect": "",
++      });
++    let active = true,
++      localBusy = false,
++      seq = 0,
++      lastApplied = 0,
++      lastState;
++    const phases = {
++      adquirindo_sessao: "Preparando a sessão comercial…",
++      carregando_baileys: "Carregando a conexão WhatsApp…",
++      autenticacao: "Lendo a autenticação comercial…",
++      consultando_protocolo: "Consultando o protocolo do WhatsApp…",
++      aguardando_qr: "Aguardando o QR Code do WhatsApp…",
++      qr_disponivel:
++        "QR pronto. Escaneie pelo WhatsApp em Aparelhos conectados.",
++      reconectando: "Reconectando o WhatsApp comercial…",
++      conectado: "WhatsApp comercial conectado.",
++      desconectado: "WhatsApp comercial desconectado.",
++    };
++    function informar(text, error = false) {
++      feedback.hidden = false;
++      feedback.className = "notice" + (error ? " error" : "");
++      feedback.setAttribute("role", error ? "alert" : "status");
++      feedback.textContent = text;
++    }
++    function render(v) {
++      if (!active || !c.isConnected) return;
++      lastState = v;
++      const waiting = ["conectando", "aguardando_reconexao"].includes(v.status);
++      connect.disabled = waiting || localBusy;
++      connect.textContent = waiting
++        ? "Conectando…"
++        : v.status === "conectado"
++          ? "Atualizar estado da conexão"
++          : "Conectar / gerar QR";
++      status.setAttribute("aria-busy", waiting ? "true" : "false");
++      status.replaceChildren(
++        E("p", "Status: " + v.status),
++        E("p", phases[v.etapa] || ""),
++        E("p", "Número: " + (v.numero || "não conectado")),
++      );
++      qr.hidden = !v.qr;
++      if (v.qr && qr.getAttribute("src") !== v.qr) qr.src = v.qr;
++      else if (!v.qr) qr.removeAttribute("src");
++      if (v.erro)
++        informar(
++          v.erro.mensagem + (v.erro.codigo ? " Código: " + v.erro.codigo : ""),
++          true,
++        );
++      else if (v.qr) informar(phases.qr_disponivel);
++      else if (v.status === "conectado") informar(phases.conectado);
++      else if (waiting)
++        informar(phases[v.etapa] || "Iniciando a conexão comercial…");
++    }
++    async function refresh() {
++      if (!active || !c.isConnected) {
++        active = false;
++        return;
++      }
++      const id = ++seq;
++      const v = await api("whatsapp", { timeoutMs: 12000 });
++      if (id < lastApplied || !active) return;
++      lastApplied = id;
++      if (localBusy && v.status === "desconectado") return;
++      render(v);
++    }
++    connect.onclick = async () => {
++      if (localBusy) return;
++      if (lastState?.status === "conectado") {
++        await refresh().catch((e) => informar(e.message, true));
++        return;
++      }
++      localBusy = true;
++      connect.disabled = true;
++      connect.textContent = "Conectando…";
++      informar(
++        "Iniciando a conexão comercial. O QR aparecerá abaixo assim que o WhatsApp responder.",
++      );
++      try {
++        const id = ++seq;
++        const v = await api("whatsapp/conectar", {
++          method: "POST",
++          body: { confirmar: true },
++          timeoutMs: 15000,
++        });
++        lastApplied = Math.max(lastApplied, id);
++        localBusy = false;
++        render(v);
++        await refresh();
++      } catch (e) {
++        informar(e.message, true);
++      } finally {
++        localBusy = false;
++        if (
++          active &&
++          !["conectando", "aguardando_reconexao"].includes(lastState?.status)
++        ) {
++          connect.disabled = false;
++          connect.textContent = "Conectar / gerar QR";
++        }
++      }
++    };
++    function confirmarAcao(apagar) {
++      return new Promise((resolve) => {
++        const d = dialog(
++            apagar
++              ? "Esquecer autenticação comercial?"
++              : "Desconectar WhatsApp comercial?",
++          ),
++          actions = E("div", null, { class: "actions" });
++        d.setAttribute("data-sa-connection-confirm", "");
++        d.append(
++          E(
++            "p",
++            apagar
++              ? "Somente a autenticação do Sales AI será removida. Será necessário escanear outro QR Code."
++              : "A sessão do Sales AI será desconectada e suas credenciais serão preservadas.",
++          ),
++        );
++        let result = false;
++        actions.append(
++          B("Cancelar", () => d.close()),
++          B(
++            apagar ? "Esquecer autenticação" : "Desconectar",
++            () => {
++              result = true;
++              d.close();
++            },
++            "danger",
++          ),
++        );
++        d.append(actions);
++        d.addEventListener("close", () => resolve(result), { once: true });
++      });
++    }
++    const disconnect = B("Desconectar sem apagar autenticação", async () => {
++        if (!(await confirmarAcao(false))) return;
++        informar("Desconectando o WhatsApp comercial…");
++        try {
++          render(
++            await api("whatsapp/desconectar", {
++              method: "POST",
++              body: { confirmar: true },
++              timeoutMs: 15000,
++            }),
++          );
++          informar("WhatsApp comercial desconectado. Credenciais preservadas.");
++        } catch (e) {
++          informar(e.message, true);
++        }
++      }),
++      forget = B("Esquecer autenticação", async () => {
++        if (!(await confirmarAcao(true))) return;
++        informar("Removendo a autenticação comercial…");
++        try {
++          render(
++            await api("whatsapp/esquecer", {
++              method: "POST",
++              body: { confirmar: true },
++              timeoutMs: 15000,
++            }),
++          );
++          informar(
++            "Autenticação comercial removida. Clique em Conectar / gerar QR para iniciar outra sessão.",
++          );
++        } catch (e) {
++          informar(e.message, true);
++        }
+       });
+     c.append(
+       status,
++      feedback,
+       qr,
+       bar(
+-        ...[
+-          ["conectar", "Conectar / gerar QR"],
+-          ["desconectar", "Desconectar sem apagar autenticação"],
+-          ["esquecer", "Esquecer autenticação"],
+-        ].map(([acao, label]) =>
+-          B(label, async () => {
+-            if (
+-              !confirm(
+-                "Confirmar " + label.toLowerCase() + " do WhatsApp comercial?",
+-              )
+-            )
+-              return;
+-            await req("whatsapp/" + acao, { confirmar: true });
+-            await refresh();
+-          }),
++        connect,
++        disconnect,
++        forget,
++        B("Atualizar status", () =>
++          refresh().catch((e) => informar(e.message, true)),
+         ),
+       ),
+       notice(
+-        "Use um número comercial diferente dos números conectados pelas empresas. O histórico sincronizado pode ser parcial. Conversas importadas ficam sem autorização e pausadas até sua revisão. A restauração automática usa somente as credenciais comerciais válidas.",
++        "Use um número comercial diferente dos números conectados pelas empresas. O histórico sincronizado pode ser parcial. Conectar não ativa campanhas ou envia mensagens.",
+       ),
+     );
+     main.append(c);
+-    async function refresh() {
+-      const v = await api("whatsapp");
+-      status.replaceChildren(
+-        E("p", "Status: " + v.status),
+-        E("p", "Número: " + (v.numero || "não conectado")),
+-      );
+-      qr.hidden = !v.qr;
+-      if (v.qr) qr.src = v.qr;
+-      else qr.removeAttribute("src");
+-    }
+-    await refresh();
+-    poll = setInterval(
+-      () => void refresh().catch((e) => toast(e.message)),
+-      5000,
+-    );
++    await refresh().catch((e) => informar(e.message, true));
++    let refreshing = false;
++    poll = setInterval(() => {
++      if (!active || !c.isConnected || refreshing) return;
++      refreshing = true;
++      void refresh()
++        .catch((e) => informar(e.message, true))
++        .finally(() => {
++          refreshing = false;
++        });
++    }, 3000);
+   }
+   async function conversations() {
+     heading(
+--- a/frontend/painel-admin/sales-ai/index.html
++++ b/frontend/painel-admin/sales-ai/index.html
+@@ -6,7 +6,7 @@
+     <title>PetHub Sales AI · Super Admin</title>
+     <link rel="stylesheet" href="/painel-admin/sales-ai/estilos.css?v=47" />
+     <script defer src="/api-config.js"></script>
+-    <script defer src="/painel-admin/sales-ai/app.js?v=47"></script>
++    <script defer src="/painel-admin/sales-ai/app.js?v=20261224-qr48"></script>
+   </head>
+   <body>
+     <header class="sa-header">

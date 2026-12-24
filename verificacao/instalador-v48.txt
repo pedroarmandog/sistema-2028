@@ -1,0 +1,1 @@
+Verificados em cópia temporária: conferência sem escrita, aplicação dos seis arquivos, backup, idempotência e recusa de arquivo-base alterado. Nenhum banco/serviço externo foi acessado.

@@ -1,0 +1,35 @@
+{
+  "versao": 48,
+  "arquivos": [
+    {
+      "caminho": "backend/salesAI/whatsapp.js",
+      "sha256": "f111541574a592b8284b335b89987771ff63b8c64dc6a3f7f44038b7fae71080",
+      "base_sha256": "c47db663abd6ae05412ccbb6589cd32216792e36de1e693839ff5ef687697ecb"
+    },
+    {
+      "caminho": "backend/salesAI/rotas.js",
+      "sha256": "889ef85c63b03bbd55eb33b7109bd9958e18001e60a7b40f4f58a8f5293d5bdf",
+      "base_sha256": "c7d73f103f6cf1db10763f0ae921713d5b951a222ce9105004236a4dae42f989"
+    },
+    {
+      "caminho": "backend/salesAI/midias.js",
+      "sha256": "c151c4631e1a47992d738c608338e528100916966674de0d056f662c7a8b2f27",
+      "base_sha256": "e5aa67808b688762ac715482f43f02e43125e97d5d48450dfbcbd4b57fb602a9"
+    },
+    {
+      "caminho": "backend/salesAI/protocolo.js",
+      "sha256": "c426182abcdf27afad8427c4f269d5d953afb3150e43bcdba2febb92ab0712f5",
+      "base_sha256": null
+    },
+    {
+      "caminho": "frontend/painel-admin/sales-ai/app.js",
+      "sha256": "54c9db7c2de35fd39c441ac2fa771076e60a34ebd79de636872ae5728693a027",
+      "base_sha256": "c83b8b6ed803da6f16ca0215e1583d367de744239cbffad732b602f167961b35"
+    },
+    {
+      "caminho": "frontend/painel-admin/sales-ai/index.html",
+      "sha256": "f54c6209bb44664728ae17c29e49f3619a26bf4ba452beb1333012e841a150fd",
+      "base_sha256": "8e10f42f647655c1006ed12ad34a846ab097df8f0b63185aeba1dc4dd5c8084d"
+    }
+  ]
+}

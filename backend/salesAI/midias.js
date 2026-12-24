@@ -64,7 +64,7 @@ function criarMidias({ m, store, config }) {
       if (e.name !== "SequelizeUniqueConstraintError") throw e;
       const [n] = await m.Lease.update(
         { dono, ate },
-        { where: { id: "upload", ate: { [Op.lt]: new Date() } } },
+        { where: { id: "upload", ate: { [Op.lte]: new Date() } } },
       );
       acquired = n === 1;
     }

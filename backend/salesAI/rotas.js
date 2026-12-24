@@ -447,11 +447,13 @@ function rotas({ s, authAdmin, env = process.env }) {
         { ...cfg, restaurarWhatsapp: acao === "conectar" },
         q.adminId,
       );
-      p.json(
-        acao === "conectar"
-          ? await s.whatsapp.conectar()
-          : await s.whatsapp.desconectar({ apagar: acao === "esquecer" }),
-      );
+      if (acao === "conectar") {
+        // O QR chega por evento. Não manter o POST aberto durante o pareamento.
+        console.info("[Sales AI WhatsApp] solicitação=conectar recebida");
+        void s.whatsapp.conectar().catch(() => {});
+        return p.status(202).json(s.whatsapp.state());
+      }
+      p.json(await s.whatsapp.desconectar({ apagar: acao === "esquecer" }));
     }),
   );
   r.get(

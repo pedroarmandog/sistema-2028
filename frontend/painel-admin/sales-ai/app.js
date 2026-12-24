@@ -70,23 +70,40 @@
         .map((x) => x.trim())
         .find((x) => x.startsWith("admin_token=")),
       token = match ? decodeURIComponent(match.slice(12)) : "";
-    const r = await fetch(base + "/" + path, {
-      ...opts,
-      credentials: "include",
-      headers: {
-        Authorization: "Bearer " + token,
-        ...(opts.body instanceof FormData
-          ? {}
-          : { "Content-Type": "application/json" }),
-        ...opts.headers,
-      },
-      body:
-        opts.body instanceof FormData
-          ? opts.body
-          : opts.body === undefined
-            ? undefined
-            : JSON.stringify(opts.body),
-    });
+    const { timeoutMs, ...fetchOptions } = opts;
+    const controller = timeoutMs ? new AbortController() : null;
+    const timeout = controller
+      ? setTimeout(() => controller.abort(), timeoutMs)
+      : null;
+    let r;
+    try {
+      r = await fetch(base + "/" + path, {
+        ...fetchOptions,
+        ...(controller ? { signal: controller.signal } : {}),
+        credentials: "include",
+        headers: {
+          Authorization: "Bearer " + token,
+          ...(opts.body instanceof FormData
+            ? {}
+            : { "Content-Type": "application/json" }),
+          ...opts.headers,
+        },
+        body:
+          opts.body instanceof FormData
+            ? opts.body
+            : opts.body === undefined
+              ? undefined
+              : JSON.stringify(opts.body),
+      });
+    } catch (error) {
+      if (controller?.signal.aborted)
+        throw Error(
+          "O servidor demorou para responder. Confira a conexão e tente novamente; o estado será consultado abaixo.",
+        );
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
     if (r.status === 401) {
       location.href = "/painel-admin/admin-login.html";
       throw Error("Faça login no painel administrativo.");
@@ -1591,53 +1608,216 @@
       "Sessão comercial própria. Conectar ou desconectar aqui não altera as sessões das empresas clientes.",
     );
     const c = card("WhatsApp comercial"),
-      status = E("div"),
+      status = E("div", null, { role: "status", "aria-live": "polite" }),
+      feedback = E("div", null, {
+        "data-sa-connection-feedback": "",
+        hidden: "",
+      }),
       qr = E("img", null, {
         class: "qr",
         alt: "QR Code exclusivo do WhatsApp comercial",
         hidden: "",
+      }),
+      connect = E("button", "Conectar / gerar QR", {
+        type: "button",
+        class: "primary",
+        "data-sa-connect": "",
       });
-    c.append(
-      status,
-      qr,
-      bar(
-        ...[
-          ["conectar", "Conectar / gerar QR"],
-          ["desconectar", "Desconectar sem apagar autenticação"],
-          ["esquecer", "Esquecer autenticação"],
-        ].map(([acao, label]) =>
-          B(label, async () => {
-            if (
-              !confirm(
-                "Confirmar " + label.toLowerCase() + " do WhatsApp comercial?",
-              )
-            )
-              return;
-            await req("whatsapp/" + acao, { confirmar: true });
-            await refresh();
-          }),
-        ),
-      ),
-      notice(
-        "Use um número comercial diferente dos números conectados pelas empresas. O histórico sincronizado pode ser parcial. Conversas importadas ficam sem autorização e pausadas até sua revisão. A restauração automática usa somente as credenciais comerciais válidas.",
-      ),
-    );
-    main.append(c);
-    async function refresh() {
-      const v = await api("whatsapp");
+    let active = true,
+      localBusy = false,
+      seq = 0,
+      lastApplied = 0,
+      lastState;
+    const phases = {
+      adquirindo_sessao: "Preparando a sessão comercial…",
+      carregando_baileys: "Carregando a conexão WhatsApp…",
+      autenticacao: "Lendo a autenticação comercial…",
+      consultando_protocolo: "Consultando o protocolo do WhatsApp…",
+      aguardando_qr: "Aguardando o QR Code do WhatsApp…",
+      qr_disponivel:
+        "QR pronto. Escaneie pelo WhatsApp em Aparelhos conectados.",
+      reconectando: "Reconectando o WhatsApp comercial…",
+      conectado: "WhatsApp comercial conectado.",
+      desconectado: "WhatsApp comercial desconectado.",
+    };
+    function informar(text, error = false) {
+      feedback.hidden = false;
+      feedback.className = "notice" + (error ? " error" : "");
+      feedback.setAttribute("role", error ? "alert" : "status");
+      feedback.textContent = text;
+    }
+    function render(v) {
+      if (!active || !c.isConnected) return;
+      lastState = v;
+      const waiting = ["conectando", "aguardando_reconexao"].includes(v.status);
+      connect.disabled = waiting || localBusy;
+      connect.textContent = waiting
+        ? "Conectando…"
+        : v.status === "conectado"
+          ? "Atualizar estado da conexão"
+          : "Conectar / gerar QR";
+      status.setAttribute("aria-busy", waiting ? "true" : "false");
       status.replaceChildren(
         E("p", "Status: " + v.status),
+        E("p", phases[v.etapa] || ""),
         E("p", "Número: " + (v.numero || "não conectado")),
       );
       qr.hidden = !v.qr;
-      if (v.qr) qr.src = v.qr;
-      else qr.removeAttribute("src");
+      if (v.qr && qr.getAttribute("src") !== v.qr) qr.src = v.qr;
+      else if (!v.qr) qr.removeAttribute("src");
+      if (v.erro)
+        informar(
+          v.erro.mensagem + (v.erro.codigo ? " Código: " + v.erro.codigo : ""),
+          true,
+        );
+      else if (v.qr) informar(phases.qr_disponivel);
+      else if (v.status === "conectado") informar(phases.conectado);
+      else if (waiting)
+        informar(phases[v.etapa] || "Iniciando a conexão comercial…");
     }
-    await refresh();
-    poll = setInterval(
-      () => void refresh().catch((e) => toast(e.message)),
-      5000,
+    async function refresh() {
+      if (!active || !c.isConnected) {
+        active = false;
+        return;
+      }
+      const id = ++seq;
+      const v = await api("whatsapp", { timeoutMs: 12000 });
+      if (id < lastApplied || !active) return;
+      lastApplied = id;
+      if (localBusy && v.status === "desconectado") return;
+      render(v);
+    }
+    connect.onclick = async () => {
+      if (localBusy) return;
+      if (lastState?.status === "conectado") {
+        await refresh().catch((e) => informar(e.message, true));
+        return;
+      }
+      localBusy = true;
+      connect.disabled = true;
+      connect.textContent = "Conectando…";
+      informar(
+        "Iniciando a conexão comercial. O QR aparecerá abaixo assim que o WhatsApp responder.",
+      );
+      try {
+        const id = ++seq;
+        const v = await api("whatsapp/conectar", {
+          method: "POST",
+          body: { confirmar: true },
+          timeoutMs: 15000,
+        });
+        lastApplied = Math.max(lastApplied, id);
+        localBusy = false;
+        render(v);
+        await refresh();
+      } catch (e) {
+        informar(e.message, true);
+      } finally {
+        localBusy = false;
+        if (
+          active &&
+          !["conectando", "aguardando_reconexao"].includes(lastState?.status)
+        ) {
+          connect.disabled = false;
+          connect.textContent = "Conectar / gerar QR";
+        }
+      }
+    };
+    function confirmarAcao(apagar) {
+      return new Promise((resolve) => {
+        const d = dialog(
+            apagar
+              ? "Esquecer autenticação comercial?"
+              : "Desconectar WhatsApp comercial?",
+          ),
+          actions = E("div", null, { class: "actions" });
+        d.setAttribute("data-sa-connection-confirm", "");
+        d.append(
+          E(
+            "p",
+            apagar
+              ? "Somente a autenticação do Sales AI será removida. Será necessário escanear outro QR Code."
+              : "A sessão do Sales AI será desconectada e suas credenciais serão preservadas.",
+          ),
+        );
+        let result = false;
+        actions.append(
+          B("Cancelar", () => d.close()),
+          B(
+            apagar ? "Esquecer autenticação" : "Desconectar",
+            () => {
+              result = true;
+              d.close();
+            },
+            "danger",
+          ),
+        );
+        d.append(actions);
+        d.addEventListener("close", () => resolve(result), { once: true });
+      });
+    }
+    const disconnect = B("Desconectar sem apagar autenticação", async () => {
+        if (!(await confirmarAcao(false))) return;
+        informar("Desconectando o WhatsApp comercial…");
+        try {
+          render(
+            await api("whatsapp/desconectar", {
+              method: "POST",
+              body: { confirmar: true },
+              timeoutMs: 15000,
+            }),
+          );
+          informar("WhatsApp comercial desconectado. Credenciais preservadas.");
+        } catch (e) {
+          informar(e.message, true);
+        }
+      }),
+      forget = B("Esquecer autenticação", async () => {
+        if (!(await confirmarAcao(true))) return;
+        informar("Removendo a autenticação comercial…");
+        try {
+          render(
+            await api("whatsapp/esquecer", {
+              method: "POST",
+              body: { confirmar: true },
+              timeoutMs: 15000,
+            }),
+          );
+          informar(
+            "Autenticação comercial removida. Clique em Conectar / gerar QR para iniciar outra sessão.",
+          );
+        } catch (e) {
+          informar(e.message, true);
+        }
+      });
+    c.append(
+      status,
+      feedback,
+      qr,
+      bar(
+        connect,
+        disconnect,
+        forget,
+        B("Atualizar status", () =>
+          refresh().catch((e) => informar(e.message, true)),
+        ),
+      ),
+      notice(
+        "Use um número comercial diferente dos números conectados pelas empresas. O histórico sincronizado pode ser parcial. Conectar não ativa campanhas ou envia mensagens.",
+      ),
     );
+    main.append(c);
+    await refresh().catch((e) => informar(e.message, true));
+    let refreshing = false;
+    poll = setInterval(() => {
+      if (!active || !c.isConnected || refreshing) return;
+      refreshing = true;
+      void refresh()
+        .catch((e) => informar(e.message, true))
+        .finally(() => {
+          refreshing = false;
+        });
+    }, 3000);
   }
   async function conversations() {
     heading(

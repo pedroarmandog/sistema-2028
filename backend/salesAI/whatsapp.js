@@ -14,6 +14,10 @@ function criarWhatsapp({
   agora = () => new Date(),
   carregar = () => import("@whiskeysockets/baileys"),
   timers = { setTimeout, clearTimeout, setInterval, clearInterval },
+  resolverVersao = (lib) => require("./protocolo").resolver(lib),
+  prazoConexaoMs = 45000,
+  prazoEtapaMs = 12000,
+  saida = console,
 }) {
   let socket,
     lib,
@@ -21,15 +25,106 @@ function criarWhatsapp({
     epoca = 0,
     timer,
     heartbeat,
+    watchdog,
     status = "desconectado",
     qr = null,
     numero = null,
     stopped = true,
     tentativa = 0,
-    queue = Promise.resolve();
+    etapa = "desconectado",
+    atualizadoEm = agora().toISOString(),
+    ultimaFalha = null;
+  const queues = {
+    dados: Promise.resolve(),
+    auth: Promise.resolve(),
+    controle: Promise.resolve(),
+  };
   const dono = crypto.randomUUID(),
     jidPhones = new Map();
-  const state = () => ({ status, qr, numero, tentativa });
+  const state = () => ({
+    status,
+    qr,
+    numero,
+    tentativa,
+    etapa,
+    atualizadoEm,
+    erro: ultimaFalha,
+  });
+  function marcar(novo, fase) {
+    status = novo;
+    etapa = fase;
+    atualizadoEm = agora().toISOString();
+    saida.info?.(
+      `[Sales AI WhatsApp] estado=${novo} etapa=${fase}${ultimaFalha ? " codigo=" + ultimaFalha.codigo : ""}`,
+    );
+  }
+  function erroPublico(e, fase) {
+    const codigo = String(
+      e?.salesCode ||
+        e?.original?.code ||
+        e?.code ||
+        e?.name ||
+        "CONEXAO_FALHOU",
+    )
+      .replace(/[^A-Z0-9_-]/gi, "")
+      .slice(0, 60);
+    let mensagem =
+      "Não foi possível iniciar o WhatsApp comercial. Confira o evento Sales AI WhatsApp nos logs do Render.";
+    if (e?.publica) mensagem = e.message;
+    else if (codigo.startsWith("ERR_OSSL") || codigo.includes("AUTH_DECRYPT"))
+      mensagem =
+        "Não foi possível ler a autenticação comercial. Mantenha a chave de criptografia original ou use Esquecer autenticação somente para o Sales AI.";
+    else if (codigo.includes("ETIMEDOUT") || codigo.includes("PRAZO"))
+      mensagem =
+        "A conexão comercial excedeu o tempo limite na etapa " +
+        fase +
+        ". Tente conectar novamente.";
+    else if (codigo === "ER_NO_SUCH_TABLE")
+      mensagem =
+        "As tabelas comerciais ainda não estão disponíveis. Confira a migração do Sales AI.";
+    return { codigo, mensagem, etapa: fase, data: agora().toISOString() };
+  }
+  async function prazo(fn, fase) {
+    let h;
+    try {
+      return await Promise.race([
+        Promise.resolve().then(fn),
+        new Promise((_, reject) => {
+          h = timers.setTimeout(
+            () =>
+              reject(
+                Object.assign(Error("Prazo excedido"), {
+                  salesCode: "PRAZO_" + fase.toUpperCase(),
+                }),
+              ),
+            prazoEtapaMs,
+          );
+        }),
+      ]);
+    } finally {
+      timers.clearTimeout(h);
+    }
+  }
+  function diagnostico(evento, dados = {}) {
+    void log(evento, "", dados).catch(() => {});
+  }
+  async function liberar() {
+    await m.Lease.update(
+      { ate: agora() },
+      { where: { id: "whatsapp", dono } },
+    ).catch(() => {});
+  }
+  function falhar(e, fase) {
+    const failure = erroPublico(e, fase);
+    fecharLocal();
+    ultimaFalha = failure;
+    marcar("erro", fase);
+    diagnostico("whatsapp_falha", failure);
+    void liberar();
+    return Object.assign(erro(failure.mensagem, e?.status || 503), {
+      salesCode: failure.codigo,
+    });
+  }
   async function adquirir() {
     try {
       await m.Lease.create({
@@ -46,7 +141,7 @@ function criarWhatsapp({
       {
         where: {
           id: "whatsapp",
-          [Op.or]: [{ dono }, { ate: { [Op.lt]: agora() } }],
+          [Op.or]: [{ dono }, { ate: { [Op.lte]: agora() } }],
         },
       },
     );
@@ -72,7 +167,14 @@ function criarWhatsapp({
   }
   async function ler(tipo, chave) {
     const r = await m.Auth.findOne({ where: { tipo, chave } });
-    return r ? JSON.parse(cofre.abrir(r.valor), lib.BufferJSON.reviver) : null;
+    if (!r) return null;
+    try {
+      return JSON.parse(cofre.abrir(r.valor), lib.BufferJSON.reviver);
+    } catch {
+      throw Object.assign(Error("Credencial comercial ilegível"), {
+        salesCode: "AUTH_DECRYPT",
+      });
+    }
   }
   async function auth() {
     let creds = await ler("creds", "principal");
@@ -116,11 +218,18 @@ function criarWhatsapp({
       },
     };
   }
-  function executar(fn) {
-    queue = queue.then(fn).catch(async () => {
-      await log("whatsapp_evento_falhou", "", {}).catch(() => {});
+  function executar(fn, fila = "dados") {
+    queues[fila] = queues[fila].then(fn).catch((e) => {
+      if (fila === "auth") falhar(e, "autenticacao");
+      else {
+        const failure = erroPublico(e, fila);
+        diagnostico("whatsapp_evento_falhou", failure);
+        saida.warn?.(
+          `[Sales AI WhatsApp] evento=${fila} codigo=${failure.codigo}`,
+        );
+      }
     });
-    return queue;
+    return queues[fila];
   }
   function normalizarJid(jid) {
     if (!jid) return null;
@@ -179,10 +288,13 @@ function criarWhatsapp({
       raw: cofre.selar(JSON.stringify(raw, lib.BufferJSON.replacer)),
     });
   }
-  async function conectar() {
+  async function conectar({ recuperando = false } = {}) {
     if (promise) return promise;
     if (socket && ["conectando", "conectado", "qr"].includes(status))
       return state();
+    if (!recuperando) tentativa = 0;
+    ultimaFalha = null;
+    marcar("conectando", "adquirindo_sessao");
     promise = (async () => {
       cofre.validar();
       if (!(await adquirir()))
@@ -192,29 +304,49 @@ function criarWhatsapp({
         );
       stopped = false;
       const gen = ++epoca;
-      status = "conectando";
       qr = null;
-      lib = await carregar();
-      const a = await auth();
+      marcar("conectando", "carregando_baileys");
+      const carregada = await prazo(carregar, "carregando_baileys");
+      if (stopped || gen !== epoca) return state();
+      lib = carregada;
+      marcar("conectando", "autenticacao");
+      const a = await prazo(auth, "autenticacao");
+      if (stopped || gen !== epoca) return state();
       if (!heartbeat)
         heartbeat = timers.setInterval(() => {
-          void adquirir()
-            .then((ok) => {
-              if (!ok) fecharLocal();
+          void m.Lease.update(
+            { ate: new Date(agora().getTime() + 90000) },
+            { where: { id: "whatsapp", dono, ate: { [Op.gt]: agora() } } },
+          )
+            .then(([n]) => {
+              if (!n)
+                falhar(
+                  Object.assign(Error("Posse perdida"), {
+                    salesCode: "SESSAO_OCUPADA",
+                  }),
+                  "sessao",
+                );
             })
-            .catch(() => fecharLocal());
+            .catch((e) => falhar(e, "sessao"));
         }, 25000);
       heartbeat?.unref?.();
+      marcar("conectando", "consultando_protocolo");
       let version;
       try {
-        version = (
-          await lib.fetchLatestBaileysVersion({
-            signal: AbortSignal.timeout(8000),
-          })
-        ).version;
+        version = await prazo(
+          () => resolverVersao(lib),
+          "consultando_protocolo",
+        );
       } catch {}
       if (stopped || gen !== epoca) return state();
-      socket = (lib.default || lib.makeWASocket)({
+      const criar =
+        typeof lib.default === "function" ? lib.default : lib.makeWASocket;
+      if (typeof criar !== "function")
+        throw Object.assign(Error("Export inválido"), {
+          salesCode: "BAILEYS_EXPORT",
+        });
+      marcar("conectando", "aguardando_qr");
+      socket = criar({
         auth: a,
         logger: pino({ level: "silent" }),
         browser: lib.Browsers.macOS("Desktop"),
@@ -232,13 +364,21 @@ function criarWhatsapp({
         },
       });
       const atual = socket;
+      watchdog = timers.setTimeout(() => {
+        if (gen === epoca && status === "conectando")
+          falhar(
+            Object.assign(Error("QR não recebido"), { salesCode: "PRAZO_QR" }),
+            "aguardando_qr",
+          );
+      }, prazoConexaoMs);
+      watchdog?.unref?.();
       atual.ev.on("creds.update", (u) =>
         executar(async () => {
           if (gen === epoca) {
             Object.assign(a.creds, u);
             await salvar("creds", "principal", a.creds);
           }
-        }),
+        }, "auth"),
       );
       atual.ev.on("contacts.upsert", (cs) => {
         for (const c of cs) {
@@ -283,55 +423,78 @@ function criarWhatsapp({
         executar(async () => {
           if (gen !== epoca) return;
           if (u.qr) {
-            qr = await QRCode.toDataURL(u.qr);
-            status = "qr";
+            const img = await QRCode.toDataURL(u.qr);
+            if (gen !== epoca) return;
+            qr = img;
+            timers.clearTimeout(watchdog);
+            ultimaFalha = null;
+            marcar("qr", "qr_disponivel");
+            diagnostico("whatsapp_qr_disponivel");
           }
           if (u.connection === "open") {
-            status = "conectado";
+            timers.clearTimeout(watchdog);
             qr = null;
             tentativa = 0;
-            numero =
-              normalizarJid(atual.user?.id)?.split("@")[0] ||
-              atual.user?.id?.split(":")[0] ||
-              null;
-            await log("whatsapp_conectado", "", {});
+            ultimaFalha = null;
+            numero = normalizarJid(atual.user?.id)?.split("@")[0] || null;
+            marcar("conectado", "conectado");
+            diagnostico("whatsapp_conectado");
           }
           if (u.connection === "close") {
-            status = "desconectado";
+            timers.clearTimeout(watchdog);
             qr = null;
             socket = null;
-            const code = u.lastDisconnect?.error?.output?.statusCode;
-            await log("whatsapp_desconectado", "", {
-              codigo: Number(code) || 0,
-            });
-            if (code === lib.DisconnectReason?.loggedOut || code === 401) {
-              stopped = true;
-              status = "novo_qr_necessario";
+            const code = Number(
+              u.lastDisconnect?.error?.output?.statusCode || 0,
+            );
+            diagnostico("whatsapp_desconectado", { codigo: code });
+            if (code === 401 || code === lib.DisconnectReason?.loggedOut) {
+              fecharLocal();
               await m.Auth.destroy({ where: {} });
+              await liberar();
+              ultimaFalha = {
+                codigo: "SESSAO_REVOGADA",
+                mensagem:
+                  "A autenticação comercial foi revogada. Clique em Conectar / gerar QR para vincular novamente.",
+                data: agora().toISOString(),
+              };
+              marcar("novo_qr_necessario", "sessao_revogada");
               return;
             }
-            if (!stopped) {
-              tentativa++;
-              timer = timers.setTimeout(
-                () => {
-                  timer = null;
-                  void conectar().catch(() => {
-                    status = "erro";
-                  });
-                },
-                Math.min(60000, 1000 * 2 ** Math.min(tentativa, 6)),
+            if (stopped) return;
+            if ([403, 440, 500].includes(code) || tentativa >= 6) {
+              falhar(
+                Object.assign(Error("Conexão encerrada"), {
+                  salesCode: "WHATSAPP_" + code,
+                  publica: true,
+                  message:
+                    "O WhatsApp comercial encerrou a conexão (código " +
+                    code +
+                    "). Confira os logs e tente conectar novamente. As credenciais foram preservadas.",
+                }),
+                "conexao_encerrada",
               );
-              timer?.unref?.();
+              return;
             }
+            tentativa++;
+            marcar("aguardando_reconexao", "reconectando");
+            timer = timers.setTimeout(
+              () => {
+                timer = null;
+                void conectar({ recuperando: true }).catch(() => {});
+              },
+              code === 515
+                ? 0
+                : Math.min(60000, 1000 * 2 ** Math.min(tentativa, 6)),
+            );
+            timer?.unref?.();
           }
-        }),
+        }, "controle"),
       );
       return state();
     })()
       .catch(async (e) => {
-        status = "erro";
-        fecharLocal();
-        throw e;
+        throw falhar(e, etapa);
       })
       .finally(() => {
         promise = null;
@@ -342,11 +505,14 @@ function criarWhatsapp({
     stopped = true;
     ++epoca;
     timers.clearTimeout(timer);
+    timers.clearTimeout(watchdog);
     timers.clearInterval(heartbeat);
     heartbeat = null;
     socket?.end?.(Error("Sessão comercial encerrada localmente."));
     socket = null;
     status = "desconectado";
+    etapa = "desconectado";
+    atualizadoEm = agora().toISOString();
     qr = null;
   }
   async function desconectar({ apagar = false } = {}) {
@@ -360,6 +526,8 @@ function criarWhatsapp({
       if (await vivo()) await m.Auth.destroy({ where: {} });
     }
     await m.Lease.update({ ate: agora() }, { where: { id: "whatsapp", dono } });
+    ultimaFalha = null;
+    marcar("desconectado", "desconectado");
     await log("whatsapp_desconectado_admin", "", { apagar });
     return state();
   }
