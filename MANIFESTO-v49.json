@@ -1,0 +1,10 @@
+{
+  "versao": 49,
+  "arquivos": [
+    {
+      "caminho": "backend/salesAI/whatsapp.js",
+      "base_sha256": "f111541574a592b8284b335b89987771ff63b8c64dc6a3f7f44038b7fae71080",
+      "sha256": "21d09b61efb9015610f2ad365da1328a3f12ceaa858706f6d63f6353b98115f1"
+    }
+  ]
+}

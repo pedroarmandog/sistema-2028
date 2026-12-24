@@ -349,7 +349,9 @@ function criarWhatsapp({
       socket = criar({
         auth: a,
         logger: pino({ level: "silent" }),
-        browser: lib.Browsers.macOS("Desktop"),
+        // Baileys 7.0.0-rc: o perfil Web evita a combinação Desktop/DARWIN
+        // incompatível com o handshake Web (428 antes do QR). Histórico continua habilitado.
+        browser: lib.Browsers.macOS("Chrome"),
         ...(version ? { version } : {}),
         syncFullHistory: true,
         markOnlineOnConnect: false,
