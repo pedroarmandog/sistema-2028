@@ -44,7 +44,8 @@
     return n;
   }
   function toast(text) {
-    const n = document.getElementById("sa-status");
+    const n = window.document?.getElementById("sa-status");
+    if (!n) return;
     n.textContent = text;
     setTimeout(() => {
       if (n.textContent === text) n.textContent = "";
@@ -1822,68 +1823,224 @@
   async function conversations() {
     heading(
       "Conversas",
-      "Histórico disponível após pareamento. Grupos não entram no CRM; conversas pessoais devem ficar excluídas.",
+      "As conversas disponibilizadas pelo WhatsApp aparecem aqui. Selecione as negociações comerciais para criar leads; a planilha é uma alternativa.",
     );
-    const [cs, leaddata, media, templates] = await Promise.all([
-        api("conversas"),
-        api("leads?limite=500"),
-        api("midias"),
-        api("modelos"),
-      ]),
-      layout = E("div", null, { class: "chat" }),
-      list = E("div", null, { class: "chat-list" }),
+    const [leaddata, media, templates] = await Promise.all([
+      api("leads?limite=500"),
+      api("midias"),
+      api("modelos"),
+    ]);
+    const layout = E("div", null, { class: "chat" }),
+      list = E("div", null, {
+        class: "chat-list",
+        "data-sa-conversations": "",
+      }),
       detail = card(),
+      syncInfo = E("div", null, {
+        class: "notice",
+        role: "status",
+        "aria-live": "polite",
+        "data-sa-history-status": "",
+      }),
       search = E("input", null, {
         type: "search",
-        placeholder: "Nome, telefone ou estabelecimento",
+        placeholder: "Nome ou telefone",
         "aria-label": "Buscar conversas",
       }),
       chosen = new Set(),
-      left = E("div");
+      left = E("div"),
+      paging = E("div", null, { class: "toolbar" });
+    let cs = [],
+      count = 0,
+      offset = 0,
+      busy = false,
+      viewGen = 0,
+      selectedId = null,
+      messagesRefresh = null,
+      searchTimer;
+    const leadsById = new Map(leaddata.rows.map((l) => [l.id, l]));
+    const title = (c) => c.nome || c.telefone || "Conversa sem nome";
+    const importButton = B("Importar selecionadas para Leads", async () => {
+      if (!chosen.size)
+        throw Error(
+          "Selecione pelo menos uma conversa com telefone identificado.",
+        );
+      const imported = await req("conversas/importar", { ids: [...chosen] });
+      chosen.clear();
+      toast(
+        imported.length +
+          " leads criados. Revise a autorização e selecione a campanha antes de ativar envios.",
+      );
+      await refresh();
+    });
     left.append(
       search,
       bar(
-        B("Importar selecionadas para Leads", async () => {
-          await req("conversas/importar", { ids: [...chosen] });
-          toast("Conversas importadas sem ativar campanhas.");
-          await show(1);
+        B("Atualizar lista", () => refresh()),
+        B("Selecionar página", () => {
+          for (const c of cs)
+            if (c.telefoneDisponivel && !c.leadId) chosen.add(c.id);
+          draw();
+        }),
+        B("Limpar seleção", () => {
+          chosen.clear();
+          draw();
         }),
       ),
+      importButton,
       list,
+      paging,
     );
+    detail.append(
+      notice(
+        "Selecione uma conversa para visualizar o histórico disponível. Importar para Leads é adicionar a negociação ao CRM; não exige arquivo e não inicia campanhas.",
+      ),
+    );
+    main.append(syncInfo);
     layout.append(left, detail);
     main.append(layout);
-    const leadsById = new Map(leaddata.rows.map((l) => [l.id, l]));
     function draw() {
       list.replaceChildren();
-      for (const c of cs.filter((c) =>
-        (c.nome + " " + c.jid + " " + (leadsById.get(c.leadId)?.empresa || ""))
-          .toLowerCase()
-          .includes(search.value.toLowerCase()),
-      )) {
-        const box = E("div");
-        box.append(
-          check(
-            "Selecionar " + (c.nome || c.jid.split("@")[0]),
-            chosen.has(c.id),
-            (v) => (v ? chosen.add(c.id) : chosen.delete(c.id)),
+      if (!cs.length)
+        list.append(
+          E(
+            "p",
+            search.value
+              ? "Nenhuma conversa corresponde à pesquisa."
+              : "Nenhuma conversa recebida ainda. Confira o estado da sincronização acima.",
+            { class: "empty" },
           ),
-          B(
-            (c.nome || c.jid.split("@")[0]) +
-              " · " +
-              (c.ultimoAutor || "sem mensagens"),
-            () => open(c),
+        );
+      for (const c of cs) {
+        const box = E("div"),
+          label = check("Selecionar " + title(c), chosen.has(c.id), (v) => {
+            if (v) chosen.add(c.id);
+            else chosen.delete(c.id);
+          });
+        if (!c.telefoneDisponivel || c.leadId) {
+          label.querySelector("input").disabled = true;
+          chosen.delete(c.id);
+        }
+        box.append(
+          label,
+          B(title(c) + " · " + (c.ultimoAutor || "sem mensagens"), () =>
+            open(c),
+          ),
+          E(
+            "small",
+            c.leadId
+              ? "Já adicionado aos leads"
+              : c.telefoneDisponivel
+                ? c.telefone
+                : "Telefone ainda não informado pelo WhatsApp",
           ),
         );
         list.append(box);
       }
+      paging.replaceChildren(
+        E(
+          "small",
+          count
+            ? offset + 1 + "–" + Math.min(offset + 100, count) + " de " + count
+            : "0 conversas",
+        ),
+      );
+      const prev = B("Anterior", async () => {
+          offset = Math.max(0, offset - 100);
+          chosen.clear();
+          await refresh();
+        }),
+        next = B("Próxima", async () => {
+          offset += 100;
+          chosen.clear();
+          await refresh();
+        });
+      prev.disabled = offset === 0;
+      next.disabled = offset + 100 >= count;
+      paging.append(prev, next);
     }
-    search.oninput = draw;
-    draw();
+    async function refresh() {
+      if (busy || !layout.isConnected) return;
+      busy = true;
+      try {
+        const [page, st] = await Promise.all([
+          api(
+            "conversas?paginado=1&limite=100&offset=" +
+              offset +
+              "&busca=" +
+              encodeURIComponent(search.value),
+          ),
+          api("sincronizacao"),
+        ]);
+        if (!layout.isConnected) return;
+        cs = page.rows;
+        count = page.count;
+        draw();
+        syncInfo.className = "notice" + (st.erro ? " error" : "");
+        const phase = {
+          aguardando: "Aguardando histórico",
+          aguardando_historico:
+            "Aguardando o WhatsApp disponibilizar histórico",
+          recebendo: "Recebendo histórico",
+          lote_recebido: "Lote recebido",
+          disponivel: "Conversas disponíveis",
+          pausado: "Sincronização pausada",
+          erro: "Falha de sincronização",
+        };
+        syncInfo.replaceChildren(
+          E(
+            "strong",
+            (st.conversasRegistradas || 0) + " conversas registradas",
+          ),
+          E(
+            "p",
+            st.erro ||
+              (phase[st.estado] || "Aguardando dados da conexão") +
+                (Number.isFinite(st.progresso)
+                  ? " · " + st.progresso + "% do lote"
+                  : "") +
+                ". " +
+                (st.semTelefone
+                  ? st.semTelefone + " aguardando telefone. "
+                  : "") +
+                "Conexão: " +
+                st.conexao +
+                ".",
+          ),
+          E(
+            "small",
+            "O WhatsApp pode fornecer somente parte do histórico. Atualizar a lista não obriga o telefone a reenviar conversas antigas.",
+          ),
+        );
+        if (messagesRefresh) await messagesRefresh();
+      } finally {
+        busy = false;
+      }
+    }
+    search.oninput = () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        offset = 0;
+        chosen.clear();
+        void refresh().catch((e) => toast(e.message));
+      }, 350);
+    };
+    await refresh();
+    poll = setInterval(
+      () => void refresh().catch((e) => toast(e.message)),
+      10000,
+    );
     async function open(c) {
-      clearInterval(poll);
-      const lead = leadsById.get(c.leadId),
-        messages = E("div", null, { class: "messages" });
+      const current = ++viewGen;
+      selectedId = c.id;
+      let lead = leadsById.get(c.leadId);
+      if (c.leadId && !lead) {
+        lead = await api("leads/" + c.leadId);
+        leadsById.set(c.leadId, lead);
+      }
+      if (current !== viewGen || !layout.isConnected) return;
+      const messages = E("div", null, { class: "messages" });
+      messagesRefresh = null;
       detail.replaceChildren(
         E("h2", c.nome || c.jid.split("@")[0]),
         E(
@@ -1894,7 +2051,13 @@
             (c.ultimoAutor || "—"),
         ),
       );
-      if (!lead) {
+      if (!lead && !c.telefoneDisponivel) {
+        detail.append(
+          notice(
+            "O WhatsApp ainda não disponibilizou o telefone desta conversa. Ela está salva, mas a importação para campanhas fica bloqueada até o número ser identificado.",
+          ),
+        );
+      } else if (!lead) {
         detail.append(
           notice(
             "Importe esta conversa para criar um lead. Nenhum envio automático está habilitado.",
@@ -1921,13 +2084,20 @@
         );
       }
       detail.append(messages);
-      let ids = "";
+      let ids = null;
       async function load() {
         const rows = await api("conversas/" + c.id + "/mensagens"),
           newIds = rows.map((r) => r.id + ":" + r.estado).join("|");
+        if (current !== viewGen || !messages.isConnected) return;
         if (ids === newIds) return;
         ids = newIds;
         messages.replaceChildren();
+        if (!rows.length)
+          messages.append(
+            E("p", "Nenhuma mensagem recebida nesta conversa até agora.", {
+              class: "empty",
+            }),
+          );
         for (const m of rows) {
           const bubble = E("div", null, { class: "bubble " + m.direcao });
           bubble.append(
@@ -1962,7 +2132,8 @@
         messages.scrollTop = messages.scrollHeight;
       }
       await load();
-      poll = setInterval(() => void load().catch(() => {}), 10000);
+      if (current !== viewGen || !layout.isConnected) return;
+      messagesRefresh = load;
       if (lead) {
         const contents = [{ texto: "", intervaloSegundos: 30 }],
           editor = await contentEditor(contents, media, templates);

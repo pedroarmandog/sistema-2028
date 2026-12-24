@@ -58,7 +58,8 @@ function inteiro(v, min, max) {
 }
 function telefone(v) {
   let n = texto(v, 40).replace(/\D/g, "");
-  if (n.length === 10 || n.length === 11) n = "55" + n;
+  if (!/^\s*\+/.test(String(v)) && (n.length === 10 || n.length === 11))
+    n = "55" + n;
   if (!/^[1-9]\d{9,14}$/.test(n))
     throw erro("Telefone inválido; informe país e DDD.");
   return n;

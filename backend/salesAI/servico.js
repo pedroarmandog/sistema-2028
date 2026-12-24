@@ -70,6 +70,7 @@ function criarServico({
     ...(fetchImpl ? { fetchImpl } : {}),
   });
   const whatsapp = waFactory({
+    onSync: atualizarSincronizacao,
     m,
     cofre,
     log,
@@ -84,28 +85,132 @@ function criarServico({
     if (!r) throw R.erro("Registro comercial não encontrado.", 404);
     return r;
   }
-  async function conversa({ jid, nome }) {
-    let r = await m.Conversation.findOne({ where: { jid } });
-    if (r) return r;
-    const cfg = await config();
-    if ((await m.Conversation.count()) >= cfg.maxLeads)
-      throw R.erro("Limite de conversas atingido.", 409);
-    try {
-      return await m.Conversation.create({
-        id: uid(),
-        jid,
-        nome: R.texto(nome, 150),
-        dados: {},
+  async function atualizarSincronizacao(dados) {
+    await m.Settings.upsert({
+      id: "sincronizacao",
+      dados: { ...dados, registradoEm: agora().toISOString() },
+    });
+  }
+  async function sincronizacao() {
+    const row = await m.Settings.findByPk("sincronizacao");
+    const total = await m.Conversation.count();
+    const pendentes = await m.Conversation.count({
+      where: { jid: { [Op.like]: "%@lid" } },
+    });
+    return {
+      ...(row?.dados || {}),
+      conversasRegistradas: total,
+      semTelefone: pendentes,
+      conexao: whatsapp.state().status,
+    };
+  }
+  async function conversa({
+    jid,
+    nome,
+    telefoneJid,
+    aliases = [],
+    nomeFonte = "sincronizacao",
+    somenteExistente = false,
+    ultimaMensagem = null,
+  }) {
+    const I = require("./identidade"),
+      native = I.jid(jid),
+      phone = I.pn(telefoneJid) || I.pn(native);
+    if (!native) throw R.erro("Identificador de conversa individual inválido.");
+    const ids = I.lista([native, phone, ...aliases]),
+      canonical = phone || native;
+    return db.transaction(async (transaction) => {
+      const rows = await m.Conversation.findAll({
+        where: { jid: ids },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+        order: [["id", "ASC"]],
       });
-    } catch (e) {
-      if (e.name === "SequelizeUniqueConstraintError")
-        return m.Conversation.findOne({ where: { jid } });
-      throw e;
-    }
+      let row = rows.find((r) => r.jid === canonical) || rows[0];
+      if (!row) {
+        if (somenteExistente) return null;
+        const cfg = await config();
+        if ((await m.Conversation.count({ transaction })) >= cfg.maxLeads)
+          throw R.erro("Limite de conversas comerciais atingido.", 409);
+        row = await m.Conversation.create(
+          {
+            id: uid(),
+            jid: canonical,
+            nome: R.texto(nome, 150),
+            ultimaMensagem,
+            dados: { aliases: ids, telefoneJid: phone || null, nomeFonte },
+          },
+          { transaction },
+        );
+        return row;
+      }
+      const nomesPrioridade = { mensagem: 1, sincronizacao: 2, contato: 3 };
+      let dados = {
+        ...row.dados,
+        aliases: I.lista([...(row.dados?.aliases || []), ...ids]),
+        telefoneJid: phone || row.dados?.telefoneJid || null,
+      };
+      for (const extra of rows.filter((r) => r.id !== row.id)) {
+        if (extra.leadId && row.leadId && extra.leadId !== row.leadId)
+          throw R.erro(
+            "Conversa com vínculos comerciais divergentes. Revise antes de importar.",
+            409,
+          );
+        const leadId = row.leadId || extra.leadId || null;
+        await m.Message.update(
+          { conversationId: row.id, ...(leadId ? { leadId } : {}) },
+          { where: { conversationId: extra.id }, transaction },
+        );
+        if (leadId && !row.leadId)
+          await row.update({ leadId }, { transaction });
+        dados.aliases = I.lista([
+          ...dados.aliases,
+          ...(extra.dados?.aliases || []),
+          extra.jid,
+        ]);
+        if (
+          extra.ultimaMensagem &&
+          (!row.ultimaMensagem ||
+            new Date(extra.ultimaMensagem) > new Date(row.ultimaMensagem))
+        )
+          await row.update(
+            {
+              ultimaMensagem: extra.ultimaMensagem,
+              ultimoAutor: extra.ultimoAutor,
+            },
+            { transaction },
+          );
+        await extra.destroy({ transaction });
+      }
+      const values = {};
+      if (row.jid !== canonical) values.jid = canonical;
+      if (
+        nome &&
+        (nomesPrioridade[nomeFonte] || 1) >=
+          (nomesPrioridade[row.dados?.nomeFonte] || 0)
+      ) {
+        if (row.nome !== R.texto(nome, 150)) values.nome = R.texto(nome, 150);
+        dados.nomeFonte = nomeFonte;
+      }
+      if (
+        ultimaMensagem &&
+        (!row.ultimaMensagem ||
+          new Date(ultimaMensagem) > new Date(row.ultimaMensagem))
+      )
+        values.ultimaMensagem = ultimaMensagem;
+      if (JSON.stringify(dados) !== JSON.stringify(row.dados))
+        values.dados = dados;
+      if (Object.keys(values).length) await row.update(values, { transaction });
+      return row;
+    });
   }
   async function salvarLead(b, id, admin) {
     const old = id ? await get(m.Lead, id) : null;
-    const telefone = R.telefone(b.telefone || old?.telefone);
+    const valorTelefone = b.telefone || old?.telefone;
+    const telefone =
+      old && valorTelefone === old.telefone
+        ? old.telefone
+        : R.telefone(valorTelefone);
     if (old && telefone !== old.telefone)
       throw R.erro(
         "Para alterar o telefone, cadastre outro lead e arquive o anterior.",
@@ -265,15 +370,23 @@ function criarServico({
     return result;
   }
   async function importarConversa(ids) {
-    if (!Array.isArray(ids) || ids.length > 100)
-      throw R.erro("Selecione até 100 conversas.");
-    const out = [];
-    for (const id of ids) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 100)
+      throw R.erro("Selecione de 1 a 100 conversas.");
+    const selecionadas = [];
+    for (const id of [...new Set(ids)]) {
       const c = await get(m.Conversation, id);
+      if (!require("./identidade").pn(c.jid))
+        throw R.erro(
+          "O WhatsApp ainda não informou o telefone de uma conversa selecionada. Aguarde a identificação ou cadastre o lead manualmente.",
+        );
+      selecionadas.push(c);
+    }
+    const out = [];
+    for (const c of selecionadas) {
       if (c.leadId) continue;
       const l = await salvarLead({
         nome: c.nome,
-        telefone: c.jid.split("@")[0],
+        telefone: "+" + c.jid.split("@")[0],
         origem: "Conversa WhatsApp",
         pausado: true,
         autorizacao: "pendente",
@@ -288,9 +401,23 @@ function criarServico({
     return out;
   }
   async function receber(b) {
-    const c = await conversa({ jid: b.jid, nome: b.nome }),
-      key = "wa:" + b.jid + ":" + b.id;
-    if (await m.Message.findOne({ where: { chave: key } })) return;
+    const c = await conversa({
+        jid: b.jid,
+        telefoneJid: b.telefoneJid,
+        aliases: b.aliases,
+        nome: b.nome,
+        nomeFonte: "mensagem",
+      }),
+      key = "wa:" + c.jid + ":" + b.id,
+      keys = require("./identidade")
+        .lista([
+          b.jid,
+          c.jid,
+          ...(b.aliases || []),
+          ...(c.dados?.aliases || []),
+        ])
+        .map((jid) => "wa:" + jid + ":" + b.id);
+    if (await m.Message.findOne({ where: { chave: keys } })) return;
     if (c.leadId && !b.historico)
       await cancelar(c.leadId, b.fromMe ? "enviado_pelo_celular" : "resposta");
     const cfg = await config();
@@ -1075,6 +1202,9 @@ function criarServico({
   return {
     m,
     config,
+    sincronizacao,
+    atualizarSincronizacao,
+    conversa,
     segredos,
     configurar,
     chaveGroq,

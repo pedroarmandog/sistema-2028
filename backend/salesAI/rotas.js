@@ -104,6 +104,10 @@ function rotas({ s, authAdmin, env = process.env }) {
       );
     }),
   );
+  r.get(
+    "/leads/:id",
+    wrap(async (q, p) => p.json(await s.get(s.m.Lead, q.params.id))),
+  );
   r.post(
     "/leads",
     wrap(async (q, p) =>
@@ -188,14 +192,47 @@ function rotas({ s, authAdmin, env = process.env }) {
   );
   r.get(
     "/conversas",
-    wrap(async (q, p) =>
-      p.json(
-        await s.m.Conversation.findAll({
-          order: [["ultimaMensagem", "DESC"]],
-          limit: 500,
-        }),
-      ),
-    ),
+    wrap(async (q, p) => {
+      const I = require("./identidade"),
+        publica = (row) => ({
+          ...row.toJSON(),
+          telefoneDisponivel: !!I.pn(row.jid),
+          telefone: I.pn(row.jid)?.split("@")[0] || null,
+        });
+      if (q.query.paginado !== "1")
+        return p.json(
+          (
+            await s.m.Conversation.findAll({
+              order: [
+                ["ultimaMensagem", "DESC"],
+                ["id", "ASC"],
+              ],
+              limit: 500,
+            })
+          ).map(publica),
+        );
+      const limit = R.inteiro(q.query.limite || 100, 1, 100),
+        offset = R.inteiro(q.query.offset || 0, 0, 100000),
+        where = {};
+      if (q.query.busca) {
+        const v = "%" + R.texto(q.query.busca, 80).replace(/[%_\\]/g, "") + "%";
+        where[Op.or] = ["nome", "jid"].map((k) => ({ [k]: { [Op.like]: v } }));
+      }
+      const result = await s.m.Conversation.findAndCountAll({
+        where,
+        limit,
+        offset,
+        order: [
+          ["ultimaMensagem", "DESC"],
+          ["id", "ASC"],
+        ],
+      });
+      p.json({ ...result, rows: result.rows.map(publica) });
+    }),
+  );
+  r.get(
+    "/sincronizacao",
+    wrap(async (q, p) => p.json(await s.sincronizacao())),
   );
   r.post(
     "/conversas/importar",

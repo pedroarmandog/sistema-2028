@@ -29,6 +29,10 @@ async function ui(t, options) {
   w.structuredClone = structuredClone;
   w.AbortController = AbortController;
   w.AbortSignal = AbortSignal;
+  if (options?.fastPoll) {
+    const native = w.setInterval.bind(w);
+    w.setInterval = (fn, ms) => native(fn, ms === 10000 ? 30 : ms);
+  }
   w.fetch = (u, o) => {
     assert.ok(String(u).startsWith(f.origin + "/api/admin/sales-ai/"));
     return fetch(u, o);
@@ -257,4 +261,102 @@ test("esquecer autenticação exige confirmação no próprio modal e cancelar n
   await wait(() => w.document.querySelector("dialog"));
   btn(w, "Esquecer autenticação", w.document.querySelector("dialog")).click();
   await wait(() => forget === 1);
+});
+test("lista vazia informa sincronização e incorpora conversas que chegam sem reabrir a aba", async (t) => {
+  const { f, w } = await ui(t, { fastPoll: true });
+  btn(w, "Conversas", w.document.getElementById("sa-nav")).click();
+  await wait(() =>
+    w.document
+      .querySelector("[data-sa-history-status]")
+      ?.textContent.includes("0 conversas registradas"),
+  );
+  assert.match(
+    w.document.querySelector("[data-sa-conversations]").textContent,
+    /Nenhuma conversa recebida/,
+  );
+  await f.s.conversa({
+    jid: "5531999990000@s.whatsapp.net",
+    nome: "Pet Shop recém-recebido",
+  });
+  await f.s.atualizarSincronizacao({ estado: "lote_recebido", progresso: 100 });
+  await wait(() =>
+    w.document
+      .querySelector("[data-sa-conversations]")
+      .textContent.includes("Pet Shop recém-recebido"),
+  );
+  assert.match(
+    w.document.querySelector("[data-sa-history-status]").textContent,
+    /1 conversas registradas/,
+  );
+  assert.equal(await f.m.Lead.count(), 0);
+  assert.equal(f.sent.length, 0);
+});
+test("conversa sem telefone aparece mas não pode ser selecionada para importação", async (t) => {
+  const { f, w } = await ui(t);
+  await f.s.conversa({ jid: "123123123123@lid", nome: "Contato LID" });
+  btn(w, "Conversas", w.document.getElementById("sa-nav")).click();
+  await wait(() => w.document.querySelector("[data-sa-conversations] input"));
+  assert.equal(
+    w.document.querySelector("[data-sa-conversations] input").disabled,
+    true,
+  );
+  assert.match(
+    w.document.querySelector("[data-sa-conversations]").textContent,
+    /Telefone ainda não informado/,
+  );
+  btn(w, "Contato LID · sem mensagens").click();
+  await wait(() =>
+    w.document
+      .querySelector("main")
+      .textContent.includes("a importação para campanhas fica bloqueada"),
+  );
+  assert.equal(btn(w, "Importar conversa"), undefined);
+  assert.equal(f.sent.length, 0);
+});
+test("importar selecionadas transforma conversas em leads sem arquivo e sem ativar campanha", async (t) => {
+  const { f, w } = await ui(t);
+  await f.s.conversa({
+    jid: "5531999990000@s.whatsapp.net",
+    nome: "Lead nativo",
+  });
+  btn(w, "Conversas", w.document.getElementById("sa-nav")).click();
+  await wait(() => w.document.querySelector("[data-sa-conversations] input"));
+  const check = w.document.querySelector("[data-sa-conversations] input");
+  check.checked = true;
+  check.dispatchEvent(new w.Event("change"));
+  btn(w, "Importar selecionadas para Leads").click();
+  await wait(() =>
+    w.document
+      .getElementById("sa-status")
+      .textContent.includes("leads criados"),
+  );
+  const l = await f.m.Lead.findOne();
+  assert.equal(l.nome, "Lead nativo");
+  assert.equal(l.pausado, true);
+  assert.equal(l.autorizacao, "pendente");
+  assert.equal(await f.m.Followup.count(), 0);
+  assert.equal(f.sent.length, 0);
+});
+test("atualização da lista preserva o rascunho do atendimento aberto", async (t) => {
+  const { f, w } = await ui(t, { fastPoll: true }),
+    l = await f.lead();
+  btn(w, "Conversas", w.document.getElementById("sa-nav")).click();
+  await wait(() => btn(w, l.nome + " · sem mensagens"));
+  btn(w, l.nome + " · sem mensagens").click();
+  await wait(() => w.document.querySelector(".content textarea"));
+  const draft = w.document.querySelector(".content textarea");
+  draft.value = "Rascunho que não pode sumir";
+  draft.dispatchEvent(new w.Event("input"));
+  await f.s.conversa({
+    jid: "5531999990001@s.whatsapp.net",
+    nome: "Nova conversa durante atendimento",
+  });
+  await wait(() =>
+    w.document
+      .querySelector("[data-sa-conversations]")
+      .textContent.includes("Nova conversa durante atendimento"),
+  );
+  assert.equal(w.document.querySelector(".content textarea"), draft);
+  assert.equal(draft.value, "Rascunho que não pode sumir");
+  assert.equal(f.sent.length, 0);
 });

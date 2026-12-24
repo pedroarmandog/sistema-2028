@@ -3,7 +3,8 @@ const crypto = require("node:crypto"),
   { Op } = require("sequelize"),
   pino = require("pino"),
   QRCode = require("qrcode");
-const { erro, telefone } = require("./regras");
+const { erro } = require("./regras");
+const identidade = require("./identidade");
 function criarWhatsapp({
   m,
   cofre,
@@ -11,6 +12,7 @@ function criarWhatsapp({
   onMessage,
   onChat,
   onReceipt,
+  onSync = async () => {},
   agora = () => new Date(),
   carregar = () => import("@whiskeysockets/baileys"),
   timers = { setTimeout, clearTimeout, setInterval, clearInterval },
@@ -40,7 +42,24 @@ function criarWhatsapp({
     controle: Promise.resolve(),
   };
   const dono = crypto.randomUUID(),
-    jidPhones = new Map();
+    jidPhones = new Map(),
+    nomes = new Map();
+  let sync = {
+    estado: "aguardando",
+    conversasRecebidas: 0,
+    mensagensRecebidas: 0,
+    contatosRecebidos: 0,
+    descartados: 0,
+    progresso: null,
+    ultimoEvento: null,
+    erro: null,
+  };
+  let syncSave = Promise.resolve();
+  function syncUpdate(data = {}) {
+    sync = { ...sync, ...data, ultimoEvento: agora().toISOString() };
+    const snapshot = { ...sync };
+    syncSave = syncSave.then(() => onSync(snapshot)).catch(() => {});
+  }
   const state = () => ({
     status,
     qr,
@@ -49,6 +68,7 @@ function criarWhatsapp({
     etapa,
     atualizadoEm,
     erro: ultimaFalha,
+    sincronizacao: { ...sync },
   });
   function marcar(novo, fase) {
     status = novo;
@@ -231,23 +251,103 @@ function criarWhatsapp({
     });
     return queues[fila];
   }
-  function normalizarJid(jid) {
-    if (!jid) return null;
-    const j = jid.replace(/:\d+@/, "@");
-    if (jidPhones.has(j)) return jidPhones.get(j);
-    if (j.endsWith("@s.whatsapp.net")) {
+  function normalizarJid(valor) {
+    const j = identidade.jid(valor);
+    return identidade.pn(j) || jidPhones.get(j) || null;
+  }
+  async function resolverIdentidade(valor, alternativo) {
+    const native = identidade.jid(valor),
+      alt = identidade.jid(alternativo);
+    if (!native) return null;
+    let phone = normalizarJid(alt) || normalizarJid(native);
+    if (
+      !phone &&
+      native.endsWith("@lid") &&
+      typeof socket?.signalRepository?.lidMapping?.getPNForLID === "function"
+    ) {
       try {
-        return telefone(j.split("@")[0]) + "@s.whatsapp.net";
+        phone = identidade.pn(
+          await socket.signalRepository.lidMapping.getPNForLID(native),
+        );
       } catch {}
     }
-    return null;
+    if (phone) {
+      if (native.endsWith("@lid")) jidPhones.set(native, phone);
+      if (alt?.endsWith("@lid")) jidPhones.set(alt, phone);
+    }
+    return {
+      jid: phone || native,
+      telefoneJid: phone,
+      aliases: identidade.lista([native, alt, phone]),
+      nome: nomes.get(native) || nomes.get(phone) || "",
+    };
+  }
+  async function mapear(lid, pn) {
+    const l = identidade.jid(lid),
+      phone = identidade.pn(pn);
+    if (!l?.endsWith("@lid") || !phone) return;
+    jidPhones.set(l, phone);
+    const nome = nomes.get(l) || nomes.get(phone) || "";
+    if (nome) {
+      nomes.set(l, nome);
+      nomes.set(phone, nome);
+    }
+    await onChat({
+      jid: phone,
+      telefoneJid: phone,
+      aliases: [l, phone],
+      nome,
+      nomeFonte: "contato",
+      somenteExistente: true,
+    });
+  }
+  async function contato(c) {
+    const ids = identidade.lista([c.id, c.lid, c.phoneNumber, c.jid]);
+    const phone = ids.map(identidade.pn).find(Boolean),
+      lid = ids.find((x) => x.endsWith("@lid"));
+    const nome = String(c.name || c.notify || c.verifiedName || "").slice(
+      0,
+      150,
+    );
+    for (const id of ids) if (nome) nomes.set(id, nome);
+    if (lid && phone) await mapear(lid, phone);
+    for (const id of ids) {
+      const info = await resolverIdentidade(id, phone);
+      if (info)
+        await onChat({
+          ...info,
+          nome: nome || info.nome,
+          nomeFonte: "contato",
+          somenteExistente: true,
+        });
+    }
+  }
+  async function chat(c) {
+    const info = await resolverIdentidade(c.id, c.phoneNumber);
+    if (!info) {
+      sync.descartados++;
+      return;
+    }
+    const rawDate = Number(
+      c.conversationTimestamp || c.lastMessageRecvTimestamp || 0,
+    );
+    const dt =
+      rawDate > 0 && rawDate < 100000000000 ? new Date(rawDate * 1000) : null;
+    await onChat({
+      ...info,
+      nome: c.name || info.nome,
+      nomeFonte: c.name ? "contato" : "sincronizacao",
+      ultimaMensagem: dt && !isNaN(dt) ? dt : null,
+    });
+    sync.conversasRecebidas++;
   }
   async function mensagem(raw, historico = false) {
     const remote = raw.key?.remoteJid,
       alt = raw.key?.remoteJidAlt;
     if (remote?.endsWith("@g.us") || remote === "status@broadcast") return;
-    const jid = normalizarJid(alt) || normalizarJid(remote);
-    if (!jid || !raw.key?.id) return;
+    const info = await resolverIdentidade(remote, alt);
+    if (!info || !raw.key?.id) return;
+    const jid = info.jid;
     let body = raw.message;
     if (body?.ephemeralMessage) body = body.ephemeralMessage.message;
     if (body?.viewOnceMessage) body = body.viewOnceMessage.message;
@@ -262,8 +362,9 @@ function criarWhatsapp({
       midia =
         body.imageMessage || body.videoMessage || audio || body.documentMessage;
     await onMessage({
+      ...info,
       jid,
-      nome: raw.pushName || "",
+      nome: info.nome || raw.pushName || "",
       id: raw.key.id,
       fromMe: !!raw.key.fromMe,
       texto: texto.slice(0, 6000),
@@ -357,8 +458,13 @@ function criarWhatsapp({
         markOnlineOnConnect: false,
         connectTimeoutMs: 30000,
         getMessage: async (key) => {
+          const info = await resolverIdentidade(key.remoteJid);
+          const ids = identidade.lista([
+            key.remoteJid,
+            ...(info?.aliases || []),
+          ]);
           const r = await m.Message.findOne({
-            where: { chave: "wa:" + key.remoteJid + ":" + key.id },
+            where: { chave: ids.map((jid) => "wa:" + jid + ":" + key.id) },
           });
           if (!r?.dados?.raw) return undefined;
           return JSON.parse(cofre.abrir(r.dados.raw), lib.BufferJSON.reviver)
@@ -382,28 +488,84 @@ function criarWhatsapp({
           }
         }, "auth"),
       );
-      atual.ev.on("contacts.upsert", (cs) => {
-        for (const c of cs) {
-          const phone = normalizarJid(c.phoneNumber || c.jid || c.id);
-          if (phone && c.id) jidPhones.set(c.id, phone);
-        }
+      for (const event of ["contacts.upsert", "contacts.update"])
+        atual.ev.on(event, (cs) =>
+          executar(async () => {
+            if (gen !== epoca) return;
+            for (const c of cs || []) await contato(c);
+            sync.contatosRecebidos += (cs || []).length;
+            syncUpdate();
+          }),
+        );
+      for (const event of ["chats.upsert", "chats.update"])
+        atual.ev.on(event, (cs) =>
+          executar(async () => {
+            if (gen !== epoca) return;
+            try {
+              for (const c of cs || []) await chat(c);
+              syncUpdate({ estado: "disponivel", erro: null });
+            } catch {
+              syncUpdate({
+                estado: "erro",
+                erro: "Não foi possível registrar parte das conversas. Confira o limite do módulo e os logs.",
+              });
+              throw Error("CHAT_SYNC_FAILED");
+            }
+          }),
+        );
+      atual.ev.on("lid-mapping.update", (pair) =>
+        executar(async () => {
+          if (gen === epoca) await mapear(pair.lid, pair.pn);
+        }),
+      );
+      atual.ev.on("messaging-history.status", (u) => {
+        if (gen === epoca)
+          syncUpdate({
+            estado: u.status === "complete" ? "lote_recebido" : "pausado",
+            progresso: u.explicit ? 100 : sync.progresso,
+          });
       });
       atual.ev.on("messaging-history.set", (e) =>
         executar(async () => {
           if (gen !== epoca) return;
-          for (const c of e.contacts || []) {
-            const phone = normalizarJid(c.phoneNumber || c.jid || c.id);
-            if (phone && c.id) jidPhones.set(c.id, phone);
-          }
-          for (const c of (e.chats || []).slice(-500)) {
-            const jid = normalizarJid(c.id);
-            if (jid) await onChat({ jid, nome: c.name || "" });
-          }
-          for (const raw of (e.messages || []).slice(-2000))
-            await mensagem(raw, true);
-          await log("historico_parcial", "", {
-            mensagens: Math.min((e.messages || []).length, 2000),
+          syncUpdate({
+            estado: "recebendo",
+            erro: null,
+            progresso: Number.isFinite(e.progress)
+              ? e.progress
+              : sync.progresso,
           });
+          try {
+            for (const pair of e.lidPnMappings || [])
+              await mapear(pair.lid, pair.pn);
+            for (const c of e.contacts || []) await contato(c);
+            sync.contatosRecebidos += (e.contacts || []).length;
+            for (const c of e.chats || []) {
+              if (gen !== epoca) return;
+              await chat(c);
+            }
+            for (const raw of e.messages || []) {
+              if (gen !== epoca) return;
+              await mensagem(raw, true);
+              sync.mensagensRecebidas++;
+            }
+            syncUpdate({
+              estado: "lote_recebido",
+              progresso: Number.isFinite(e.progress)
+                ? e.progress
+                : sync.progresso,
+            });
+            diagnostico("historico_parcial", {
+              conversas: (e.chats || []).length,
+              mensagens: (e.messages || []).length,
+            });
+          } catch {
+            syncUpdate({
+              estado: "erro",
+              erro: "A sincronização foi interrompida. Confira o limite de armazenamento e os logs do Sales AI.",
+            });
+            throw Error("HISTORY_SYNC_FAILED");
+          }
         }),
       );
       atual.ev.on("messages.upsert", (e) =>
@@ -440,6 +602,8 @@ function criarWhatsapp({
             ultimaFalha = null;
             numero = normalizarJid(atual.user?.id)?.split("@")[0] || null;
             marcar("conectado", "conectado");
+            if (!sync.ultimoEvento)
+              syncUpdate({ estado: "aguardando_historico" });
             diagnostico("whatsapp_conectado");
           }
           if (u.connection === "close") {

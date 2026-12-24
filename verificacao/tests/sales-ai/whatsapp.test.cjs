@@ -26,7 +26,7 @@ function libFake(sockets) {
         v?.type === "Buffer" ? Buffer.from(v.data, "base64") : v,
     },
     proto: { Message: { AppStateSyncKeyData: { fromObject: (v) => v } } },
-    Browsers: { macOS: () => ["Sales Test", "Desktop", "1"] },
+    Browsers: { macOS: (nome) => ["Mac OS", nome, "14.4"] },
     fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 1] }),
     DisconnectReason: { loggedOut: 401 },
     default(opts) {
@@ -248,4 +248,102 @@ test("restart 515 reconecta a sessão comercial sem apagar sua autenticação", 
   f.sockets[1].ev.emit("connection.update", { connection: "open" });
   await wait(() => f.wa.state().status === "conectado");
   assert.equal(f.wa.state().qr, null);
+});
+
+test("perfil comercial usa Chrome com histórico habilitado e mantém autenticação própria", async (t) => {
+  const f = await comercial(t);
+  await f.wa.conectar();
+  assert.deepEqual(f.sockets[0].opts.browser, ["Mac OS", "Chrome", "14.4"]);
+  assert.equal(f.sockets[0].opts.syncFullHistory, true);
+  assert.equal(await f.m.Auth.count(), 1);
+});
+test("regressão 428 antes do QR: configuração Web atravessa o ramo rejeitado para Desktop", async (t) => {
+  const f = await comercial(t);
+  const criar = f.lib.default;
+  f.lib.default = (opts) => {
+    const sock = criar(opts);
+    setImmediate(() => {
+      if (opts.browser[1] === "Desktop")
+        sock.ev.emit("connection.update", {
+          connection: "close",
+          lastDisconnect: { error: { output: { statusCode: 428 } } },
+        });
+      else
+        sock.ev.emit("connection.update", {
+          qr: "pareamento-comercial-ficticio-v49",
+        });
+    });
+    return sock;
+  };
+  await f.wa.conectar();
+  await wait(() => f.wa.state().status === "qr");
+  assert.equal(f.sockets.length, 1);
+  assert.equal(f.wa.state().tentativa, 0);
+  assert.equal(f.wa.state().erro, null);
+  assert.ok(f.wa.state().qr.startsWith("data:image/png"));
+  assert.equal(await f.m.Auth.count(), 1);
+});
+test("histórico com contatos LID/PN registra conversas e mensagens sem criar leads", async (t) => {
+  let f;
+  f = await comercial(t, {
+    onChat: (b) => f.s.conversa(b),
+    onMessage: (b) => f.s.receber(b),
+    onSync: (b) => f.s.atualizarSincronizacao(b),
+  });
+  await f.wa.conectar();
+  f.sockets[0].ev.emit("messaging-history.set", {
+    contacts: [
+      {
+        id: "1234567890123@lid",
+        phoneNumber: "5531999990000@s.whatsapp.net",
+        name: "Pet Shop Histórico",
+      },
+    ],
+    chats: [{ id: "1234567890123@lid" }],
+    messages: [
+      {
+        key: { remoteJid: "1234567890123@lid", id: "old-lid" },
+        message: { conversation: "Conversa anterior" },
+        messageTimestamp: 1797944400,
+      },
+    ],
+    progress: 100,
+  });
+  await wait(() => f.wa.state().sincronizacao.estado === "lote_recebido");
+  const c = await f.m.Conversation.findOne();
+  assert.equal(c.jid, "5531999990000@s.whatsapp.net");
+  assert.equal(c.nome, "Pet Shop Histórico");
+  assert.equal(await f.m.Message.count(), 1);
+  assert.equal(await f.m.Lead.count(), 0);
+  assert.equal(f.sent.length, 0);
+});
+test("chats.upsert/update e mapeamento posterior preservam a conversa visível sem adivinhar telefone", async (t) => {
+  let f;
+  f = await comercial(t, { onChat: (b) => f.s.conversa(b) });
+  await f.wa.conectar();
+  f.sockets[0].ev.emit("chats.upsert", [
+    { id: "123123123123@lid", name: "Aguardando telefone" },
+  ]);
+  await wait(() => f.wa.state().sincronizacao.conversasRecebidas === 1);
+  assert.equal((await f.m.Conversation.findOne()).jid, "123123123123@lid");
+  f.sockets[0].ev.emit("lid-mapping.update", {
+    lid: "123123123123@lid",
+    pn: "5531999990000@s.whatsapp.net",
+  });
+  await wait(
+    () =>
+      f.wa.normalizarJid("123123123123@lid") === "5531999990000@s.whatsapp.net",
+  );
+  f.sockets[0].ev.emit("contacts.update", [
+    { id: "123123123123@lid", name: "Nome definitivo" },
+  ]);
+  f.sockets[0].ev.emit("chats.update", [
+    { id: "123123123123@lid", conversationTimestamp: 1797944400 },
+  ]);
+  await wait(() => f.wa.state().sincronizacao.conversasRecebidas === 2);
+  const c = await f.m.Conversation.findOne();
+  assert.equal(await f.m.Conversation.count(), 1);
+  assert.equal(c.jid, "5531999990000@s.whatsapp.net");
+  assert.equal(c.nome, "Nome definitivo");
+  assert.equal(await f.m.Lead.count(), 0);
 });
