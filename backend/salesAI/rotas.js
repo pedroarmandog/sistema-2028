@@ -236,7 +236,9 @@ function rotas({ s, authAdmin, env = process.env }) {
   );
   r.post(
     "/conversas/importar",
-    wrap(async (q, p) => p.json(await s.importarConversa(q.body.ids))),
+    wrap(async (q, p) =>
+      p.json(await s.importarConversa(q.body.ids, q.adminId)),
+    ),
   );
   r.get(
     "/conversas/:id/mensagens",

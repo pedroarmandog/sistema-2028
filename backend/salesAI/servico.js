@@ -369,7 +369,53 @@ function criarServico({
     });
     return result;
   }
-  async function importarConversa(ids) {
+  const liberacaoImportacao = () => ({
+    autorizacao: "autorizado",
+    pausado: false,
+    evidencia:
+      "Liberação operacional automática pelo administrador ao importar conversas para Leads.",
+  });
+  async function liberarImportadosAnteriores() {
+    // Uma única atualização dos cadastros gerados pelo fluxo antigo e ainda intocados.
+    // Edições, atendimento humano, respostas e descadastros aumentam a revisão.
+    return db.transaction(async (transaction) => {
+      const [marco] = await m.Settings.findOrCreate({
+        where: { id: "liberacao_importados_v52" },
+        defaults: { dados: {} },
+        transaction,
+      });
+      await marco.reload({ transaction, lock: transaction.LOCK.UPDATE });
+      if (marco.dados.concluida) return 0;
+      const where = {
+        origem: "Conversa WhatsApp",
+        autorizacao: "pendente",
+        pausado: true,
+        pessoal: false,
+        etapa: "novo",
+        revisao: 0,
+        modo: "manual",
+      };
+      const [quantidade] = await m.Lead.update(
+        { ...liberacaoImportacao(), revisao: 1 },
+        { where, transaction },
+      );
+      await marco.update(
+        { dados: { concluida: true, quantidade, em: agora().toISOString() } },
+        { transaction },
+      );
+      await m.Log.create(
+        {
+          id: uid(),
+          evento: "liberacao_importados_v52",
+          referencia: "",
+          dados: { quantidade, tipo: "liberacao_operacional" },
+        },
+        { transaction },
+      );
+      return quantidade;
+    });
+  }
+  async function importarConversa(ids, admin) {
     if (!Array.isArray(ids))
       throw R.erro(
         "A seleção de conversas não foi recebida como lista. Atualize a página e tente novamente.",
@@ -392,13 +438,16 @@ function criarServico({
     const out = [];
     for (const c of selecionadas) {
       if (c.leadId) continue;
-      const l = await salvarLead({
-        nome: c.nome,
-        telefone: "+" + c.jid.split("@")[0],
-        origem: "Conversa WhatsApp",
-        pausado: true,
-        autorizacao: "pendente",
-      });
+      const l = await salvarLead(
+        {
+          nome: c.nome,
+          telefone: "+" + c.jid.split("@")[0],
+          origem: "Conversa WhatsApp",
+          ...liberacaoImportacao(),
+        },
+        null,
+        admin,
+      );
       await c.update({ leadId: l.id });
       await m.Message.update(
         { leadId: l.id },
@@ -1089,6 +1138,7 @@ function criarServico({
   }
   async function iniciar() {
     await preparar();
+    await liberarImportadosAnteriores();
     if (await lease()) {
       await recuperar();
       recuperado = true;
@@ -1226,6 +1276,7 @@ function criarServico({
     assumir,
     importar,
     importarConversa,
+    liberarImportadosAnteriores,
     receber,
     salvarCampanha,
     estadoCampanha,

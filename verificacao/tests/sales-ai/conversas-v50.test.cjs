@@ -100,7 +100,7 @@ test("nome atualizado chega sem recriar conversa e contato isolado não cria con
   );
   assert.equal(await f.m.Conversation.count(), 1);
 });
-test("importação de conversa nativa cria lead pausado sem planilha nem disparo", async (t) => {
+test("importação de conversa nativa cria lead liberado sem planilha nem disparo", async (t) => {
   const f = await fixture(t),
     c = await f.s.conversa({
       jid: "5531999990000@s.whatsapp.net",
@@ -108,8 +108,8 @@ test("importação de conversa nativa cria lead pausado sem planilha nem disparo
     });
   const list = await f.s.importarConversa([c.id]);
   assert.equal(list.length, 1);
-  assert.equal(list[0].autorizacao, "pendente");
-  assert.equal(list[0].pausado, true);
+  assert.equal(list[0].autorizacao, "autorizado");
+  assert.equal(list[0].pausado, false);
   assert.equal(await f.m.Followup.count(), 0);
   assert.equal(f.sent.length, 0);
 });

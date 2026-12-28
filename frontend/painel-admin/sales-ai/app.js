@@ -377,7 +377,7 @@
       body = E("div");
     body.append(
       notice(
-        "Cadastrar ou importar não inicia envios. Autorize o contato com evidência, retire a pausa individual e selecione uma campanha.",
+        "Importar conversas já libera os novos leads para campanhas. O envio começa somente ao selecionar o público e iniciar uma campanha. Descadastros e pausas manuais são preservados.",
       ),
     );
     body.append(
@@ -1885,7 +1885,7 @@
         chosen.clear();
         toast(
           imported.length +
-            " leads criados. Revise a autorização e selecione a campanha antes de ativar envios.",
+            " leads criados e liberados para campanhas. Selecione o público e inicie a campanha quando desejar.",
         );
         await refresh();
       } finally {
@@ -1915,7 +1915,7 @@
     );
     detail.append(
       notice(
-        "Selecione uma conversa para visualizar o histórico disponível. Importar para Leads é adicionar a negociação ao CRM; não exige arquivo e não inicia campanhas.",
+        "Selecione uma conversa para visualizar o histórico disponível. As conversas importadas viram leads liberados para campanhas, sem aprovação individual. Importar não inicia campanhas.",
       ),
     );
     main.append(syncInfo);
@@ -2096,7 +2096,7 @@
       } else if (!lead) {
         detail.append(
           notice(
-            "Importe esta conversa para criar um lead. Nenhum envio automático está habilitado.",
+            "Importe esta conversa para criar um lead já liberado para campanhas. Importar não inicia envios.",
           ),
           B("Importar conversa", async () => {
             await req("conversas/importar", { ids: [c.id] });

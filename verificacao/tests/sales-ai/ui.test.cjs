@@ -332,8 +332,8 @@ test("importar selecionadas transforma conversas em leads sem arquivo e sem ativ
   );
   const l = await f.m.Lead.findOne();
   assert.equal(l.nome, "Lead nativo");
-  assert.equal(l.pausado, true);
-  assert.equal(l.autorizacao, "pendente");
+  assert.equal(l.pausado, false);
+  assert.equal(l.autorizacao, "autorizado");
   assert.equal(await f.m.Followup.count(), 0);
   assert.equal(f.sent.length, 0);
 });
