@@ -787,7 +787,7 @@ exports.contasAPagarHoje = async (req, res) => {
   }
 };
 
-// Indicadores do atendimento (agendados, checkin, prontos)
+// Indicadores do atendimento com contagens separadas por situação da agenda.
 // Pets no estabelecimento agrupados por status (mobile dashboard)
 exports.petsNoEstabelecimento = async (req, res) => {
   try {
@@ -796,17 +796,18 @@ exports.petsNoEstabelecimento = async (req, res) => {
       return res.status(403).json({ erro: "Empresa não identificada" });
     }
 
-    const cacheKey = `dashboard:petsNoEstab:${empresaId}`;
-    const cached = cache.get(cacheKey);
-    if (cached) return res.json(cached);
-
     const dataBrasil = getHojeBrasilStr();
+    const somenteIndicadores = req.query?.indicadores === "1";
+    const cacheKey = `dashboard:petsNoEstab:v56:${empresaId}:${dataBrasil}`;
+    if (!somenteIndicadores) {
+      const cached = cache.get(cacheKey);
+      if (cached) return res.json(cached);
+    }
 
     // Usar range com offset -03:00 (mesma estratégia do GET /api/agendamentos)
     // para evitar problemas de timezone quando o MySQL está em UTC.
     const start = new Date(`${dataBrasil}T00:00:00-03:00`);
-    const next = new Date(start);
-    next.setDate(start.getDate() + 1);
+    const next = new Date(start.getTime() + 24 * 60 * 60 * 1000);
     const startStr = start.toISOString().slice(0, 19).replace("T", " ");
     const nextStr = next.toISOString().slice(0, 19).replace("T", " ");
 
@@ -819,6 +820,8 @@ exports.petsNoEstabelecimento = async (req, res) => {
     const sql = `SELECT 
       SUM(CASE WHEN status='agendado'  THEN 1 ELSE 0 END) AS agendados,
       SUM(CASE WHEN status IN ('checkin','em_andamento')   THEN 1 ELSE 0 END) AS checkin,
+      SUM(CASE WHEN status='checkin' THEN 1 ELSE 0 END) AS checkinSomente,
+      SUM(CASE WHEN status='em_andamento' THEN 1 ELSE 0 END) AS emAtendimento,
       SUM(CASE WHEN status='pronto'    THEN 1 ELSE 0 END) AS pronto,
       SUM(CASE WHEN status='concluido' THEN 1 ELSE 0 END) AS concluido
       FROM ${table}
@@ -831,6 +834,19 @@ exports.petsNoEstabelecimento = async (req, res) => {
       replacements: { start: startStr, next: nextStr, empresaId },
       type: sequelize.QueryTypes.SELECT,
     });
+
+    const indicadores = {
+      agendados: Number(rows?.agendados || 0),
+      // O agregado legado é preservado para os consumidores Mobile.
+      checkin: Number(rows?.checkin || 0),
+      checkinSomente: Number(rows?.checkinSomente || 0),
+      emAtendimento: Number(rows?.emAtendimento || 0),
+      pronto: Number(rows?.pronto || 0),
+      concluido: Number(rows?.concluido || 0),
+      finalizados: Number(rows?.concluido || 0),
+    };
+    // O Dashboard pede somente as contagens atuais, sem cache ou consulta da lista.
+    if (somenteIndicadores) return res.json(indicadores);
 
     // Lista dos agendamentos ativos (checkin + pronto) com dados do pet
     const agendamentosAtivos = await Agendamento.findAll({
@@ -863,10 +879,7 @@ exports.petsNoEstabelecimento = async (req, res) => {
     });
 
     const result = {
-      agendados: Number(rows?.agendados || 0),
-      checkin: Number(rows?.checkin || 0),
-      pronto: Number(rows?.pronto || 0),
-      concluido: Number(rows?.concluido || 0),
+      ...indicadores,
       lista: agendamentosAtivos.map((ag) => ({
         id: ag.id,
         codigoComercial: ag.codigoComercial,
@@ -1061,16 +1074,14 @@ exports.faturamentoPeriodos = async (req, res) => {
 exports.indicadoresAtendimento = async (req, res) => {
   try {
     const dataBrasil = getHojeBrasilStr();
-
-    const empresaFilter = req.user?.empresaId
-      ? "AND empresa_id = :empresaId"
-      : "";
+    const empresaId = req.user?.empresaId;
+    if (!empresaId)
+      return res.status(403).json({ erro: "Empresa não identificada" });
 
     // Usar range com offset -03:00 (mesma estratégia do GET /api/agendamentos)
     // para evitar problemas de timezone quando o MySQL está em UTC.
     const start = new Date(`${dataBrasil}T00:00:00-03:00`);
-    const next = new Date(start);
-    next.setDate(start.getDate() + 1);
+    const next = new Date(start.getTime() + 24 * 60 * 60 * 1000);
 
     const table =
       typeof Agendamento.getTableName === "function"
@@ -1079,18 +1090,21 @@ exports.indicadoresAtendimento = async (req, res) => {
     const sql = `SELECT 
       SUM(CASE WHEN status='agendado' THEN 1 ELSE 0 END) AS agendados,
       SUM(CASE WHEN status IN ('checkin','em_andamento') THEN 1 ELSE 0 END) AS checkin,
-      SUM(CASE WHEN status='pronto' THEN 1 ELSE 0 END) AS prontos
+      SUM(CASE WHEN status='checkin' THEN 1 ELSE 0 END) AS checkinSomente,
+      SUM(CASE WHEN status='em_andamento' THEN 1 ELSE 0 END) AS emAtendimento,
+      SUM(CASE WHEN status='pronto' THEN 1 ELSE 0 END) AS prontos,
+      SUM(CASE WHEN status='concluido' THEN 1 ELSE 0 END) AS finalizados
       FROM ${table}
       WHERE dataAgendamento >= :start
         AND dataAgendamento < :next
         AND status NOT IN ('cancelado')
-        ${empresaFilter}`;
+        AND empresa_id = :empresaId`;
 
     const replacements = {
       start: start.toISOString().slice(0, 19).replace("T", " "),
       next: next.toISOString().slice(0, 19).replace("T", " "),
+      empresaId,
     };
-    if (req.user?.empresaId) replacements.empresaId = req.user.empresaId;
 
     const [rows] = await sequelize.query(sql, {
       replacements,
@@ -1100,7 +1114,15 @@ exports.indicadoresAtendimento = async (req, res) => {
     const checkin = Number(rows.checkin || 0);
     const prontos = Number(rows.prontos || 0);
 
-    res.json({ agendados, checkin, prontos });
+    res.json({
+      agendados,
+      checkin,
+      prontos,
+      checkinSomente: Number(rows.checkinSomente || 0),
+      emAtendimento: Number(rows.emAtendimento || 0),
+      finalizados: Number(rows.finalizados || 0),
+      concluido: Number(rows.finalizados || 0),
+    });
   } catch (error) {
     return handleError(res, "Erro ao buscar indicadores", error);
   }

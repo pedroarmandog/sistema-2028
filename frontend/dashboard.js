@@ -653,32 +653,48 @@ const DashboardApp = {
   },
 
   // === INDICADORES DO ATENDIMENTO ===
-  // Usa o mesmo endpoint do Mobile (pets-no-estabelecimento) que possui a lógica
-  // correta com filtro de cancelados e obrigatoriedade de empresaId.
-  // Fallback para indicadores-atendimento caso o endpoint principal falhe.
+  renderIndicadores(data) {
+    const valores = {
+      indAgendados: data.agendados,
+      indCheckin: data.checkinSomente ?? data.checkin,
+      indEmAtendimento: data.emAtendimento,
+      indProntos: data.pronto ?? data.prontos,
+      indFinalizados: data.finalizados ?? data.concluido,
+    };
+    for (const [id, value] of Object.entries(valores)) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = Number(value) || 0;
+    }
+  },
+
   async loadIndicadores() {
+    if (this.indicadoresLoading) {
+      this.indicadoresRecarregar = true;
+      return;
+    }
+    this.indicadoresLoading = true;
     try {
-      // Tenta primeiro o endpoint usado pelo Mobile (já tem cache e filtro de cancelados)
-      const data = await this.apiFetch("/dashboard/pets-no-estabelecimento");
-      const indA = document.getElementById("indAgendados");
-      if (indA) indA.textContent = data.agendados || 0;
-      const indC = document.getElementById("indCheckin");
-      if (indC) indC.textContent = data.checkin || 0;
-      const indP = document.getElementById("indProntos");
-      if (indP) indP.textContent = data.pronto || 0;
+      const data = await this.apiFetch(
+        "/dashboard/pets-no-estabelecimento?indicadores=1",
+        { cache: "no-store" },
+      );
+      this.renderIndicadores(data);
     } catch (err) {
       // Fallback: se o endpoint principal falhar (ex: empresa não identificada),
       // usa o endpoint secundário que também foi corrigido
       try {
-        const data = await this.apiFetch("/dashboard/indicadores-atendimento");
-        const indA = document.getElementById("indAgendados");
-        if (indA) indA.textContent = data.agendados || 0;
-        const indC = document.getElementById("indCheckin");
-        if (indC) indC.textContent = data.checkin || 0;
-        const indP = document.getElementById("indProntos");
-        if (indP) indP.textContent = data.prontos || 0;
+        const data = await this.apiFetch("/dashboard/indicadores-atendimento", {
+          cache: "no-store",
+        });
+        this.renderIndicadores(data);
       } catch (err2) {
         console.error("Erro indicadores (ambos endpoints):", err2);
+      }
+    } finally {
+      this.indicadoresLoading = false;
+      if (this.indicadoresRecarregar) {
+        this.indicadoresRecarregar = false;
+        void this.loadIndicadores();
       }
     }
   },
@@ -2023,6 +2039,38 @@ function escapeHtml(text) {
     },
     true,
   );
+})();
+
+// Atualiza as contagens após mudanças da agenda em outra aba ou ao voltar ao Dashboard.
+(() => {
+  if (!document.getElementById("indicadoresContent")) return;
+  let timer;
+  const atualizar = () => {
+    if (document.hidden || document.body.dataset.dashboardWidgets === "off")
+      return;
+    clearTimeout(timer);
+    timer = setTimeout(() => DashboardApp.loadIndicadores(), 150);
+  };
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      const channel = new BroadcastChannel("agendamentos_channel");
+      channel.onmessage = (event) => {
+        if (event.data?.type === "status-updated") atualizar();
+      };
+    }
+  } catch (error) {
+    console.warn("Canal da agenda indisponível", error);
+  }
+  window.addEventListener("message", (event) => {
+    if (event.origin === location.origin && event.data?.type === "status-updated")
+      atualizar();
+  });
+  window.addEventListener("storage", (event) => {
+    if (["agendamentos_persistidos", "agendamento_atual"].includes(event.key))
+      atualizar();
+  });
+  window.addEventListener("focus", atualizar);
+  document.addEventListener("visibilitychange", atualizar);
 })();
 
 // ==========================================

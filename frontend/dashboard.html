@@ -18,7 +18,7 @@
       type="image/png"
     />
     <link rel="stylesheet" href="colors.css" />
-    <link rel="stylesheet" href="dashboard.css" />
+    <link rel="stylesheet" href="dashboard.css?v=20261228-indicadores56" />
     <link
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"
       rel="stylesheet"
@@ -744,12 +744,22 @@
                   <div class="indicador-valor" id="indCheckin">0</div>
                   <div class="indicador-label">No Estabelecimento</div>
                 </div>
+                <div class="indicador-card indicador-em-atendimento">
+                  <div class="indicador-icon"><i class="fas fa-play"></i></div>
+                  <div class="indicador-valor" id="indEmAtendimento">0</div>
+                  <div class="indicador-label">Em atendimento</div>
+                </div>
                 <div class="indicador-card indicador-pronto">
                   <div class="indicador-icon">
                     <i class="fas fa-check-circle"></i>
                   </div>
                   <div class="indicador-valor" id="indProntos">0</div>
                   <div class="indicador-label">Prontos</div>
+                </div>
+                <div class="indicador-card indicador-checkout">
+                  <div class="indicador-icon"><i class="fas fa-check-double"></i></div>
+                  <div class="indicador-valor" id="indFinalizados">0</div>
+                  <div class="indicador-label">Checkout / Finalizados</div>
                 </div>
               </div>
             </div>
@@ -924,7 +934,7 @@
     </div>
 
     <script src="/api-config.js"></script>
-    <script src="dashboard.js?v=20261126-contas-pagar"></script>
+    <script src="dashboard.js?v=20261228-indicadores56"></script>
     <script src="logo-manager.js"></script>
     <script src="novo-atendimento-global.js?v=20261127-codigos1"></script>
     <script>

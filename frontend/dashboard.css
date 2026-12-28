@@ -1860,11 +1860,12 @@ body {
 /* Indicadores Grid */
 .indicadores-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
 .indicador-card {
+  min-width: 0;
   text-align: center;
   padding: 20px 12px;
   border-radius: 12px;
@@ -1901,44 +1902,69 @@ body {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.3px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .indicador-agendado {
-  background: #e3f2fd;
+  background: #f1f3f5;
 }
 
 .indicador-agendado .indicador-icon {
+  background: #e0e4e8;
+  color: #606870;
+}
+
+.indicador-agendado .indicador-valor {
+  color: #606870;
+}
+
+.indicador-agendado .indicador-label {
+  color: #606870;
+}
+
+.indicador-checkin {
+  background: #e3f2fd;
+}
+
+.indicador-checkin .indicador-icon {
   background: #bbdefb;
   color: #1565c0;
 }
 
-.indicador-agendado .indicador-valor {
+.indicador-checkin .indicador-valor {
   color: #1565c0;
 }
 
-.indicador-agendado .indicador-label {
-  color: #1976d2;
-}
-
-.indicador-checkin {
-  background: #fff3e0;
-}
-
-.indicador-checkin .indicador-icon {
-  background: #ffe0b2;
-  color: #e65100;
-}
-
-.indicador-checkin .indicador-valor {
-  color: #e65100;
-}
-
 .indicador-checkin .indicador-label {
-  color: #ef6c00;
+  color: #1565c0;
 }
 
 .indicador-pronto {
   background: #e8f5e9;
+}
+
+.indicador-em-atendimento {
+  background: #fff3e0;
+}
+.indicador-em-atendimento .indicador-icon {
+  background: #ffe0b2;
+  color: #a85c10;
+}
+.indicador-em-atendimento .indicador-valor,
+.indicador-em-atendimento .indicador-label {
+  color: #a85c10;
+}
+.indicador-checkout {
+  background: #e5f3e9;
+}
+.indicador-checkout .indicador-icon {
+  background: #bfe2c2;
+  color: #256b2a;
+}
+.indicador-checkout .indicador-valor,
+.indicador-checkout .indicador-label {
+  color: #256b2a;
 }
 
 .indicador-pronto .indicador-icon {
@@ -1951,7 +1977,7 @@ body {
 }
 
 .indicador-pronto .indicador-label {
-  color: #388e3c;
+  color: #2e7d32;
 }
 
 /* Empty & Error States */
@@ -2027,7 +2053,7 @@ tr.estoque-baixo {
 /* Responsive for indicadores */
 @media (max-width: 768px) {
   .indicadores-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 

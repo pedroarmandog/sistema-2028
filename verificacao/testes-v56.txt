@@ -1,0 +1,14 @@
+✔ cinco contagens refletem as situações da agenda, com isolamento, cancelados e limites do dia brasileiro (47.729889ms)
+✔ trocar situação desloca apenas um indicador e a consulta de contagens não devolve cache antigo (12.207412ms)
+✔ lista e agregado do aplicativo gestor permanecem compatíveis, sem reutilizar o dia anterior (7.512456ms)
+✔ interface atualiza os cinco cartões com as respostas principal e alternativa, preservando zero (117.45831ms)
+✔ atualização recebida durante uma consulta é aplicada em seguida sem consultas concorrentes (36.150925ms)
+✔ eventos da agenda e retorno ao foco atualizam o Dashboard; mensagens de outra origem não acionam consulta (25.460947ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 677.691332
