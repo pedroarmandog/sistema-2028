@@ -238,12 +238,16 @@
       submit.disabled = true;
       err.hidden = true;
       try {
+        if (f.querySelector('[data-sa-uploading="1"]'))
+          throw Error("Aguarde o envio da imagem terminar antes de salvar.");
+        f.dataset.saSaving = "1";
         await save();
       } catch (x) {
         err.hidden = false;
         err.textContent = x.message;
       } finally {
-        submit.disabled = false;
+        delete f.dataset.saSaving;
+        submit.disabled = !!f.querySelector('[data-sa-uploading="1"]');
       }
     };
     d.append(f);
@@ -749,21 +753,200 @@
   }
   async function contentEditor(conteudos, media, templates) {
     const wrap = E("div");
+    let cleanup = [];
+    const dispose = () => {
+      for (const fn of cleanup) fn();
+      cleanup = [];
+    };
+    [...document.querySelectorAll("dialog[open]")]
+      .at(-1)
+      ?.addEventListener("close", dispose, { once: true });
     function render() {
+      dispose();
       wrap.replaceChildren();
       conteudos.forEach((c, i) => {
         const n = E("div", null, { class: "content" });
+        const file = E("input", null, {
+          type: "file",
+          accept: "image/jpeg,image/png,image/webp",
+          hidden: "",
+          "aria-label": "Imagem do computador para o conteúdo " + (i + 1),
+          "data-sa-image-file": "",
+        });
+        const preview = E("div", null, {
+          class: "media-preview",
+          "data-sa-content-preview": "",
+        });
+        const feedback = E("p", null, {
+          class: "muted",
+          role: "status",
+          "aria-live": "polite",
+          "data-sa-upload-feedback": "",
+        });
+        let disposed = false,
+          previewVersion = 0,
+          previewUrl;
+        const clearPreview = () => {
+          if (previewUrl) {
+            URL.revokeObjectURL(previewUrl);
+            urls = urls.filter((url) => url !== previewUrl);
+            previewUrl = null;
+          }
+          preview.replaceChildren();
+        };
+        cleanup.push(() => {
+          disposed = true;
+          previewVersion++;
+          clearPreview();
+        });
+        const showSelected = async () => {
+          const version = ++previewVersion;
+          clearPreview();
+          if (!c.mediaId) return;
+          try {
+            const url = await previewMedia(c.mediaId, preview, {
+              current: () => !disposed && version === previewVersion,
+            });
+            if (!disposed && version === previewVersion) previewUrl = url;
+          } catch (error) {
+            if (disposed || version !== previewVersion) return;
+            feedback.className = "notice error";
+            feedback.textContent =
+              "Anexo selecionado. Não foi possível carregar a prévia: " +
+              error.message;
+          }
+        };
+        const libraryField = field(
+          "Mídia da biblioteca",
+          c.mediaId || "",
+          (v) => {
+            c.mediaId = v || null;
+            feedback.textContent = v
+              ? "Mídia da biblioteca selecionada."
+              : "Sem anexo.";
+            feedback.className = "muted";
+            void showSelected();
+          },
+          { options: [] },
+        );
+        const librarySelect = libraryField.querySelector("select");
+        const updateLibrary = () => {
+          librarySelect.replaceChildren(
+            E("option", "Sem mídia", { value: "" }),
+            ...media.map((m) =>
+              E("option", m.nome + " (" + m.tipo + ")", { value: m.id }),
+            ),
+          );
+          if (c.mediaId && !media.some((m) => m.id === c.mediaId))
+            librarySelect.append(
+              E("option", "Anexo já vinculado", { value: c.mediaId }),
+            );
+          librarySelect.value = c.mediaId || "";
+        };
+        updateLibrary();
+        librarySelect.addEventListener("focus", updateLibrary);
+        const chooseImage = B("Escolher imagem do computador", () => {
+          if (!n.closest("form")?.dataset.saSaving) file.click();
+        });
+        const removeAttachment = B("Remover anexo", () => {
+          c.mediaId = null;
+          c.voz = false;
+          const voice = n.querySelector('input[type="checkbox"]');
+          if (voice) voice.checked = false;
+          updateLibrary();
+          void showSelected();
+          feedback.className = "muted";
+          feedback.textContent = "Anexo removido deste conteúdo.";
+        });
+        const updateSubmit = () => {
+          const f = n.closest("form");
+          const submit = f?.querySelector('button[type="submit"]');
+          if (submit)
+            submit.disabled =
+              f.dataset.saSaving === "1" ||
+              !!f.querySelector('[data-sa-uploading="1"]');
+        };
+        file.onchange = async () => {
+          const image = file.files[0];
+          if (!image) return;
+          const maxMB = Math.min(8, Number(estado.config.maxArquivoMB) || 8);
+          let lockedControls = [];
+          try {
+            if (
+              (image.type &&
+                !["image/jpeg", "image/png", "image/webp"].includes(
+                  image.type,
+                )) ||
+              (!image.type && !/\.(jpe?g|png|webp)$/i.test(image.name))
+            )
+              throw Error("Escolha uma imagem JPG, PNG ou WebP.");
+            if (!image.size || image.size > maxMB * 1048576)
+              throw Error("Escolha uma imagem de até " + maxMB + " MB.");
+            n.dataset.saUploading = "1";
+            chooseImage.disabled =
+              removeAttachment.disabled =
+              librarySelect.disabled =
+              file.disabled =
+                true;
+            // Evita reconstruir as etapas e perder o vínculo do arquivo durante o upload.
+            lockedControls = [
+              ...(n.closest("form")?.querySelectorAll("button,input,select") ||
+                []),
+            ].filter((control) => !control.disabled);
+            for (const control of lockedControls) control.disabled = true;
+            updateSubmit();
+            feedback.className = "muted";
+            feedback.textContent = "Enviando imagem…";
+            const data = new FormData();
+            data.append("arquivo", image);
+            data.append("categoria", "Campanhas");
+            const row = await api("midias", { method: "POST", body: data });
+            if (!media.some((m) => m.id === row.id)) media.unshift(row);
+            if (disposed) return;
+            c.mediaId = row.id;
+            c.voz = false;
+            const voice = n.querySelector('input[type="checkbox"]');
+            if (voice) voice.checked = false;
+            updateLibrary();
+            feedback.className = "muted";
+            feedback.textContent =
+              "Imagem anexada: " +
+              row.nome +
+              ". Salve para manter no conteúdo.";
+            void showSelected();
+          } catch (error) {
+            if (!disposed) {
+              feedback.className = "notice error";
+              feedback.textContent = error.message;
+            }
+          } finally {
+            delete n.dataset.saUploading;
+            for (const control of lockedControls) control.disabled = false;
+            chooseImage.disabled =
+              removeAttachment.disabled =
+              librarySelect.disabled =
+              file.disabled =
+                false;
+            file.value = "";
+            updateSubmit();
+          }
+        };
         n.append(
           E("strong", "Conteúdo " + (i + 1)),
           field("Texto ou link", c.texto, (v) => (c.texto = v), {
             type: "textarea",
           }),
-          field("Mídia", c.mediaId || "", (v) => (c.mediaId = v || null), {
-            options: [
-              ["", "Sem mídia"],
-              ...media.map((m) => [m.id, m.nome + " (" + m.tipo + ")"]),
-            ],
-          }),
+          bar(chooseImage, removeAttachment),
+          file,
+          E(
+            "small",
+            "JPG, PNG ou WebP. Até " +
+              Math.min(8, Number(estado.config.maxArquivoMB) || 8) +
+              " MB. A imagem será enviada junto com o texto deste conteúdo.",
+          ),
+          feedback,
+          preview,
+          libraryField,
           grid(
             field(
               "Intervalo após este conteúdo (segundos)",
@@ -787,6 +970,7 @@
           ),
         );
         wrap.append(n);
+        if (c.mediaId) void showSelected();
       });
       wrap.append(
         bar(
@@ -1176,9 +1360,10 @@
       ),
     );
   }
-  async function previewMedia(id, container) {
-    const blob = await api("midias/" + id + "/arquivo"),
-      url = URL.createObjectURL(blob);
+  async function previewMedia(id, container, { current = () => true } = {}) {
+    const blob = await api("midias/" + id + "/arquivo");
+    if (!current()) return null;
+    const url = URL.createObjectURL(blob);
     urls.push(url);
     container.replaceChildren();
     let el;
@@ -1195,6 +1380,7 @@
         rel: "noopener",
       });
     container.append(el);
+    return url;
   }
   async function mediaUpload() {
     const d = dialog("Adicionar mídia"),

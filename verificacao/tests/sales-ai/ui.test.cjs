@@ -29,6 +29,17 @@ async function ui(t, options) {
   w.structuredClone = structuredClone;
   w.AbortController = AbortController;
   w.AbortSignal = AbortSignal;
+  w.FormData = FormData;
+  w.Blob = Blob;
+  w.File = File;
+  const previewUrls = new Set();
+  let previewIndex = 0;
+  w.URL.createObjectURL = () => {
+    const url = "blob:test-preview-" + ++previewIndex;
+    previewUrls.add(url);
+    return url;
+  };
+  w.URL.revokeObjectURL = (url) => previewUrls.delete(url);
   if (options?.fastPoll) {
     const native = w.setInterval.bind(w);
     w.setInterval = (fn, ms) => native(fn, ms === 10000 ? 30 : ms);
@@ -56,7 +67,7 @@ async function ui(t, options) {
       w.document.querySelector("h1")?.textContent === "Visão geral" &&
       w.document.querySelector(".metric"),
   );
-  return { f, w };
+  return { f, w, previewUrls };
 }
 function btn(w, text, scope = w.document) {
   return [...scope.querySelectorAll("button")].find(
@@ -583,4 +594,180 @@ test("nova campanha começa com primeira mensagem sem atraso e Enviar agora ante
   const nova = await f.m.Campaign.findOne({ where: { nome: "Sem atraso" } });
   assert.equal(nova.dados.sequencia[0].aposHoras, 0);
   assert.equal(nova.estado, "rascunho");
+});
+
+const testPNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=",
+  "base64",
+);
+
+test("imagem do computador sobe pelo formulário real, preserva texto, salva vínculo e vira imagem com legenda no worker", async (t) => {
+  const { f, w, previewUrls } = await ui(t),
+    l = await f.lead();
+  f.setNow("2026-12-28T13:00:00Z");
+  btn(w, "Campanhas", w.document.getElementById("sa-nav")).click();
+  await wait(() => btn(w, "Nova campanha"));
+  btn(w, "Nova campanha").click();
+  await wait(() => w.document.querySelector("dialog form"));
+  const d = w.document.querySelector("dialog"),
+    content = d.querySelector(".content");
+  fill(w, "Nome", "Imagem e legenda", d);
+  fill(w, "Texto ou link", "Olá, {{nome}}! Veja nossa novidade.", content);
+  btn(w, "Selecionar todos", d).click();
+  const input = content.querySelector("[data-sa-image-file]");
+  let opened = 0;
+  input.click = () => {
+    opened++;
+  };
+  btn(w, "Escolher imagem do computador", content).click();
+  assert.equal(opened, 1);
+  Object.defineProperty(input, "files", {
+    configurable: true,
+    value: [new File([testPNG], "campanha.png", { type: "image/png" })],
+  });
+  input.dispatchEvent(new w.Event("change"));
+  assert.equal(d.querySelector('button[type="submit"]').disabled, true);
+  await wait(() =>
+    content
+      .querySelector("[data-sa-upload-feedback]")
+      .textContent.includes("Imagem anexada"),
+  );
+  await wait(() => content.querySelector("[data-sa-content-preview] img"));
+  assert.equal(
+    content.querySelector("textarea").value,
+    "Olá, {{nome}}! Veja nossa novidade.",
+  );
+  assert.equal(previewUrls.size, 1);
+  const med = await f.m.Media.findOne();
+  assert.equal(med.nome, "campanha.png");
+  assert.equal(med.tipo, "image/png");
+  assert.ok(med.chave.startsWith("sales-ai/privado/"));
+  assert.equal(content.querySelector("select").value, med.id);
+  d.querySelector("form").dispatchEvent(
+    new w.Event("submit", { bubbles: true, cancelable: true }),
+  );
+  await wait(() => !w.document.querySelector("dialog"));
+  assert.equal(previewUrls.size, 0);
+  const c = await f.m.Campaign.findOne();
+  assert.equal(c.dados.sequencia[0].conteudos[0].mediaId, med.id);
+  assert.equal(f.sent.length, 0);
+  await f.s.estadoCampanha(c.id, "iniciar", true, 1);
+  await f.s.tick();
+  assert.equal(f.sent.length, 1);
+  assert.deepEqual(f.sent[0].body.image, testPNG);
+  assert.equal(f.sent[0].body.caption, "Olá, Lead Teste! Veja nossa novidade.");
+});
+
+test("arquivo inválido ou grande mantém o texto e o anexo anterior; remover anexo não apaga o arquivo da biblioteca", async (t) => {
+  const { f, w } = await ui(t);
+  const med = await f.s.midias.salvar(testPNG, "anterior.png", "Campanhas");
+  const l = await f.lead(),
+    c = await f.campaign(l, {
+      sequencia: [
+        {
+          aposHoras: 0,
+          conteudos: [{ texto: "Texto preservado", mediaId: med.id }],
+        },
+      ],
+    });
+  btn(w, "Campanhas", w.document.getElementById("sa-nav")).click();
+  await wait(() => btn(w, "Editar"));
+  btn(w, "Editar").click();
+  await wait(() => w.document.querySelector("dialog form"));
+  const d = w.document.querySelector("dialog"),
+    content = d.querySelector(".content"),
+    input = content.querySelector("[data-sa-image-file]");
+  await wait(() => content.querySelector("[data-sa-content-preview] img"));
+  for (const [file, error] of [
+    [
+      new File(["script"], "arquivo.svg", { type: "image/svg+xml" }),
+      /JPG, PNG ou WebP/,
+    ],
+    [
+      new File([Buffer.alloc(9 * 1048576)], "grande.png", {
+        type: "image/png",
+      }),
+      /até 8 MB/,
+    ],
+    [
+      new File(["conteúdo falso"], "falsa.png", { type: "image/png" }),
+      /Use JPG/,
+    ],
+  ]) {
+    Object.defineProperty(input, "files", {
+      configurable: true,
+      value: [file],
+    });
+    input.dispatchEvent(new w.Event("change"));
+    await wait(() =>
+      error.test(
+        content.querySelector("[data-sa-upload-feedback]").textContent,
+      ),
+    );
+    assert.equal(content.querySelector("textarea").value, "Texto preservado");
+    assert.equal(content.querySelector("select").value, med.id);
+    assert.equal(d.querySelector('button[type="submit"]').disabled, false);
+  }
+  btn(w, "Remover anexo", content).click();
+  assert.equal(content.querySelector("select").value, "");
+  assert.equal(content.querySelector("[data-sa-content-preview] img"), null);
+  d.querySelector("form").dispatchEvent(
+    new w.Event("submit", { bubbles: true, cancelable: true }),
+  );
+  await wait(() => !w.document.querySelector("dialog"));
+  assert.equal(
+    (await f.m.Campaign.findByPk(c.id)).dados.sequencia[0].conteudos[0].mediaId,
+    null,
+  );
+  assert.equal(await f.m.Media.count(), 1);
+  assert.equal(f.sent.length, 0);
+});
+
+test("upload em andamento bloqueia salvar por teclado e permite concluir após o retorno", async (t) => {
+  const { f, w } = await ui(t);
+  btn(w, "Campanhas", w.document.getElementById("sa-nav")).click();
+  await wait(() => btn(w, "Nova campanha"));
+  btn(w, "Nova campanha").click();
+  await wait(() => w.document.querySelector("dialog form"));
+  const d = w.document.querySelector("dialog"),
+    input = d.querySelector("[data-sa-image-file]");
+  fill(w, "Nome", "Esperar upload", d);
+  const native = w.fetch;
+  let release,
+    started = false;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  w.fetch = async (u, o) => {
+    if (String(u).endsWith("/midias") && o.method === "POST") {
+      started = true;
+      await pending;
+    }
+    return native(u, o);
+  };
+  Object.defineProperty(input, "files", {
+    configurable: true,
+    value: [new File([testPNG], "espera.png", { type: "image/png" })],
+  });
+  input.dispatchEvent(new w.Event("change"));
+  await wait(() => started);
+  assert.equal(btn(w, "Adicionar etapa", d).disabled, true);
+  d.querySelector("form").dispatchEvent(
+    new w.Event("submit", { bubbles: true, cancelable: true }),
+  );
+  await wait(() =>
+    [...d.querySelectorAll('[role="alert"]')].some((n) =>
+      n.textContent.includes("Aguarde o envio"),
+    ),
+  );
+  assert.equal(await f.m.Campaign.count(), 0);
+  release();
+  await wait(() =>
+    d
+      .querySelector("[data-sa-upload-feedback]")
+      .textContent.includes("Imagem anexada"),
+  );
+  assert.equal(d.querySelector('button[type="submit"]').disabled, false);
+  assert.equal(btn(w, "Adicionar etapa", d).disabled, false);
+  assert.equal(f.sent.length, 0);
 });
