@@ -370,8 +370,16 @@ function criarServico({
     return result;
   }
   async function importarConversa(ids) {
-    if (!Array.isArray(ids) || !ids.length || ids.length > 100)
-      throw R.erro("Selecione de 1 a 100 conversas.");
+    if (!Array.isArray(ids))
+      throw R.erro(
+        "A seleção de conversas não foi recebida como lista. Atualize a página e tente novamente.",
+      );
+    if (!ids.length)
+      throw R.erro("Nenhuma conversa foi selecionada para importar.");
+    if (ids.length > 100)
+      throw R.erro(
+        `Foram recebidas ${ids.length} conversas. Importe até 100 por vez, selecionando uma página.`,
+      );
     const selecionadas = [];
     for (const id of [...new Set(ids)]) {
       const c = await get(m.Conversation, id);

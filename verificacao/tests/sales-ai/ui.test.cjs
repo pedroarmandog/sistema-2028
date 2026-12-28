@@ -360,3 +360,105 @@ test("atualização da lista preserva o rascunho do atendimento aberto", async (
   assert.equal(draft.value, "Rascunho que não pode sumir");
   assert.equal(f.sent.length, 0);
 });
+
+test("seleção da página acompanha a lista atualizada e importa exatamente os 100 marcados", async (t) => {
+  const { f, w } = await ui(t);
+  await f.m.Conversation.bulkCreate(
+    Array.from({ length: 100 }, (_, i) => ({
+      id: "selecao-" + String(i).padStart(3, "0"),
+      jid: String(5531980000000 + i) + "@s.whatsapp.net",
+      nome: "Conversa " + i,
+      dados: {},
+    })),
+  );
+  btn(w, "Conversas", w.document.getElementById("sa-nav")).click();
+  const checks = () => [
+    ...w.document.querySelectorAll("[data-sa-conversations] input"),
+  ];
+  await wait(() => checks().length === 100);
+  btn(w, "Selecionar página").click();
+  assert.equal(checks().filter((c) => c.checked).length, 100);
+  const nova = await f.s.conversa({
+    jid: "5531980000100@s.whatsapp.net",
+    nome: "Conversa recém-chegada",
+  });
+  await nova.update({ ultimaMensagem: new Date("2026-12-28T15:00:00Z") });
+  btn(w, "Atualizar lista").click();
+  await wait(() => btn(w, "Conversa recém-chegada · sem mensagens"));
+  assert.equal(checks().filter((c) => c.checked).length, 99);
+  assert.match(
+    w.document.querySelector("[data-sa-selection-count]").textContent,
+    /^99 de 100/,
+  );
+  btn(w, "Selecionar página").click();
+  assert.match(
+    w.document.querySelector("[data-sa-selection-count]").textContent,
+    /^100 de 100/,
+  );
+  let payload;
+  const nativeFetch = w.fetch;
+  w.fetch = (u, o) => {
+    if (String(u).endsWith("/conversas/importar")) payload = JSON.parse(o.body);
+    return nativeFetch(u, o);
+  };
+  btn(w, "Importar selecionadas para Leads").click();
+  await wait(() => payload);
+  assert.equal(payload.ids.length, 100);
+  assert.equal(payload.ids.includes("selecao-099"), false);
+  await wait(() =>
+    w.document
+      .getElementById("sa-status")
+      .textContent.includes("100 leads criados"),
+  );
+  assert.equal(await f.m.Lead.count(), 100);
+  assert.equal((await f.m.Conversation.findByPk("selecao-099")).leadId, null);
+  assert.equal(await f.m.Followup.count(), 0);
+  assert.equal(f.sent.length, 0);
+});
+
+test("atualização remove a marcação de uma conversa já importada e limpar zera o contador", async (t) => {
+  const { f, w } = await ui(t);
+  const c = await f.s.conversa({
+    jid: "5531980000100@s.whatsapp.net",
+    nome: "Importada em outra aba",
+  });
+  btn(w, "Conversas", w.document.getElementById("sa-nav")).click();
+  const checks = () => [
+    ...w.document.querySelectorAll("[data-sa-conversations] input"),
+  ];
+  await wait(() => checks().length === 1);
+  checks()[0].click();
+  assert.match(
+    w.document.querySelector("[data-sa-selection-count]").textContent,
+    /^1 de 100/,
+  );
+  btn(w, "Limpar seleção").click();
+  assert.equal(checks()[0].checked, false);
+  assert.match(
+    w.document.querySelector("[data-sa-selection-count]").textContent,
+    /^0 de 100/,
+  );
+  checks()[0].click();
+  await f.s.importarConversa([c.id]);
+  btn(w, "Atualizar lista").click();
+  await wait(() => checks()[0]?.disabled);
+  assert.equal(checks()[0].checked, false);
+  assert.match(
+    w.document.querySelector("[data-sa-selection-count]").textContent,
+    /^0 de 100/,
+  );
+  let calls = 0;
+  const nativeFetch = w.fetch;
+  w.fetch = (u, o) => {
+    if (String(u).endsWith("/conversas/importar")) calls++;
+    return nativeFetch(u, o);
+  };
+  btn(w, "Importar selecionadas para Leads").click();
+  await wait(() =>
+    w.document
+      .getElementById("sa-status")
+      .textContent.includes("Selecione pelo menos uma"),
+  );
+  assert.equal(calls, 0);
+  assert.equal(f.sent.length, 0);
+});

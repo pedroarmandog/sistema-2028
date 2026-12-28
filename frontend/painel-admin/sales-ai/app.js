@@ -1854,40 +1854,62 @@
       count = 0,
       offset = 0,
       busy = false,
+      importing = false,
       viewGen = 0,
       selectedId = null,
       messagesRefresh = null,
       searchTimer;
     const leadsById = new Map(leaddata.rows.map((l) => [l.id, l]));
     const title = (c) => c.nome || c.telefone || "Conversa sem nome";
+    const selectionCount = E("p", null, {
+      class: "muted",
+      role: "status",
+      "aria-live": "polite",
+      "data-sa-selection-count": "",
+    });
+    const updateSelectionCount = () => {
+      selectionCount.textContent =
+        chosen.size + " de 100 conversas selecionadas nesta página.";
+    };
     const importButton = B("Importar selecionadas para Leads", async () => {
+      draw();
       if (!chosen.size)
         throw Error(
           "Selecione pelo menos uma conversa com telefone identificado.",
         );
-      const imported = await req("conversas/importar", { ids: [...chosen] });
-      chosen.clear();
-      toast(
-        imported.length +
-          " leads criados. Revise a autorização e selecione a campanha antes de ativar envios.",
-      );
-      await refresh();
+      const ids = [...chosen];
+      importing = true;
+      draw();
+      try {
+        const imported = await req("conversas/importar", { ids });
+        chosen.clear();
+        toast(
+          imported.length +
+            " leads criados. Revise a autorização e selecione a campanha antes de ativar envios.",
+        );
+        await refresh();
+      } finally {
+        importing = false;
+        draw();
+      }
     });
+    const selectionTools = bar(
+      B("Atualizar lista", () => refresh()),
+      B("Selecionar página", () => {
+        for (const c of cs)
+          if (c.telefoneDisponivel && !c.leadId) chosen.add(c.id);
+        draw();
+      }),
+      B("Limpar seleção", () => {
+        chosen.clear();
+        draw();
+      }),
+    );
     left.append(
       search,
-      bar(
-        B("Atualizar lista", () => refresh()),
-        B("Selecionar página", () => {
-          for (const c of cs)
-            if (c.telefoneDisponivel && !c.leadId) chosen.add(c.id);
-          draw();
-        }),
-        B("Limpar seleção", () => {
-          chosen.clear();
-          draw();
-        }),
-      ),
+      selectionTools,
       importButton,
+      selectionCount,
       list,
       paging,
     );
@@ -1900,6 +1922,11 @@
     layout.append(left, detail);
     main.append(layout);
     function draw() {
+      // A seleção é da página atual, inclusive quando o histórico muda a ordem.
+      const eligible = new Set(
+        cs.filter((c) => c.telefoneDisponivel && !c.leadId).map((c) => c.id),
+      );
+      for (const id of chosen) if (!eligible.has(id)) chosen.delete(id);
       list.replaceChildren();
       if (!cs.length)
         list.append(
@@ -1916,10 +1943,10 @@
           label = check("Selecionar " + title(c), chosen.has(c.id), (v) => {
             if (v) chosen.add(c.id);
             else chosen.delete(c.id);
+            updateSelectionCount();
           });
         if (!c.telefoneDisponivel || c.leadId) {
           label.querySelector("input").disabled = true;
-          chosen.delete(c.id);
         }
         box.append(
           label,
@@ -1958,6 +1985,15 @@
       prev.disabled = offset === 0;
       next.disabled = offset + 100 >= count;
       paging.append(prev, next);
+      updateSelectionCount();
+      for (const control of [
+        search,
+        ...selectionTools.querySelectorAll("button"),
+      ])
+        control.disabled = importing;
+      if (importing)
+        for (const control of left.querySelectorAll("input,button"))
+          control.disabled = true;
     }
     async function refresh() {
       if (busy || !layout.isConnected) return;
