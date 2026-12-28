@@ -31,6 +31,17 @@ function getHojeBrasilStr() {
   });
 }
 
+function getDataIndicadores(req) {
+  if (req.query?.data === undefined) return getHojeBrasilStr();
+  const value = req.query.data;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    return null;
+  const date = new Date(value + "T12:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+    ? value
+    : null;
+}
+
 // Produtos com estoque baixo ou sem estoque
 exports.produtosEstoqueBaixo = async (req, res) => {
   try {
@@ -796,7 +807,9 @@ exports.petsNoEstabelecimento = async (req, res) => {
       return res.status(403).json({ erro: "Empresa não identificada" });
     }
 
-    const dataBrasil = getHojeBrasilStr();
+    const dataBrasil = getDataIndicadores(req);
+    if (!dataBrasil)
+      return res.status(400).json({ erro: "Data inválida. Use AAAA-MM-DD." });
     const somenteIndicadores = req.query?.indicadores === "1";
     const cacheKey = `dashboard:petsNoEstab:v56:${empresaId}:${dataBrasil}`;
     if (!somenteIndicadores) {
@@ -836,6 +849,7 @@ exports.petsNoEstabelecimento = async (req, res) => {
     });
 
     const indicadores = {
+      data: dataBrasil,
       agendados: Number(rows?.agendados || 0),
       // O agregado legado é preservado para os consumidores Mobile.
       checkin: Number(rows?.checkin || 0),
@@ -1073,7 +1087,9 @@ exports.faturamentoPeriodos = async (req, res) => {
 
 exports.indicadoresAtendimento = async (req, res) => {
   try {
-    const dataBrasil = getHojeBrasilStr();
+    const dataBrasil = getDataIndicadores(req);
+    if (!dataBrasil)
+      return res.status(400).json({ erro: "Data inválida. Use AAAA-MM-DD." });
     const empresaId = req.user?.empresaId;
     if (!empresaId)
       return res.status(403).json({ erro: "Empresa não identificada" });
@@ -1115,6 +1131,7 @@ exports.indicadoresAtendimento = async (req, res) => {
     const prontos = Number(rows.prontos || 0);
 
     res.json({
+      data: dataBrasil,
       agendados,
       checkin,
       prontos,

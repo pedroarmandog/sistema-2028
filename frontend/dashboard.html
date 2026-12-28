@@ -18,7 +18,7 @@
       type="image/png"
     />
     <link rel="stylesheet" href="colors.css" />
-    <link rel="stylesheet" href="dashboard.css?v=20261228-indicadores56" />
+    <link rel="stylesheet" href="dashboard.css?v=20261228-indicadores57" />
     <link
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"
       rel="stylesheet"
@@ -728,11 +728,19 @@
                 <i class="fas fa-chart-bar widget-title-icon"></i> Indicadores
                 do Atendimento
               </h3>
-              <span class="widget-subtitle"
-                >Status dos atendimentos de hoje</span
+              <span class="widget-subtitle" id="indicadoresPeriodo"
+                >Situações dos atendimentos de hoje</span
               >
             </div>
             <div class="widget-content">
+              <div class="indicadores-periodo">
+                <label for="indicadoresData">Data dos atendimentos</label>
+                <div class="indicadores-periodo-controles">
+                  <input type="date" id="indicadoresData" aria-label="Data dos indicadores de atendimento" />
+                  <button type="button" id="indicadoresHoje">Hoje</button>
+                </div>
+              </div>
+              <p id="indicadoresErro" class="error-state" role="alert" hidden></p>
               <div class="indicadores-grid" id="indicadoresContent">
                 <div class="indicador-card indicador-agendado">
                   <div class="indicador-icon"><i class="fas fa-clock"></i></div>
@@ -934,7 +942,7 @@
     </div>
 
     <script src="/api-config.js"></script>
-    <script src="dashboard.js?v=20261228-indicadores56"></script>
+    <script src="dashboard.js?v=20261228-indicadores57"></script>
     <script src="logo-manager.js"></script>
     <script src="novo-atendimento-global.js?v=20261127-codigos1"></script>
     <script>

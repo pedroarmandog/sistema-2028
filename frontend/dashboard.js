@@ -654,6 +654,16 @@ const DashboardApp = {
 
   // === INDICADORES DO ATENDIMENTO ===
   renderIndicadores(data) {
+    const dateInput = document.getElementById("indicadoresData");
+    const periodo = document.getElementById("indicadoresPeriodo");
+    if (data.data) {
+      if (dateInput) dateInput.value = data.data;
+      const displayDate = data.data.split("-").reverse().join("/");
+      if (periodo)
+        periodo.textContent = this.indicadoresDataFixa
+          ? "Situações em " + displayDate
+          : "Situações de hoje (" + displayDate + ")";
+    }
     const valores = {
       indAgendados: data.agendados,
       indCheckin: data.checkinSomente ?? data.checkin,
@@ -673,22 +683,41 @@ const DashboardApp = {
       return;
     }
     this.indicadoresLoading = true;
+    const selecionada = this.indicadoresDataFixa || null;
+    const query = selecionada ? "&data=" + encodeURIComponent(selecionada) : "";
+    const errorEl = document.getElementById("indicadoresErro");
+    const aplicar = (data) => {
+      if ((this.indicadoresDataFixa || null) !== selecionada) {
+        this.indicadoresRecarregar = true;
+        return;
+      }
+      if (selecionada && data.data !== selecionada)
+        throw Error("A resposta não corresponde à data selecionada.");
+      this.renderIndicadores(data);
+      if (errorEl) errorEl.hidden = true;
+    };
     try {
       const data = await this.apiFetch(
-        "/dashboard/pets-no-estabelecimento?indicadores=1",
+        "/dashboard/pets-no-estabelecimento?indicadores=1" + query,
         { cache: "no-store" },
       );
-      this.renderIndicadores(data);
+      aplicar(data);
     } catch (err) {
       // Fallback: se o endpoint principal falhar (ex: empresa não identificada),
       // usa o endpoint secundário que também foi corrigido
       try {
-        const data = await this.apiFetch("/dashboard/indicadores-atendimento", {
-          cache: "no-store",
-        });
-        this.renderIndicadores(data);
+        const data = await this.apiFetch(
+          "/dashboard/indicadores-atendimento" +
+            (selecionada ? "?data=" + encodeURIComponent(selecionada) : ""),
+          { cache: "no-store" },
+        );
+        aplicar(data);
       } catch (err2) {
         console.error("Erro indicadores (ambos endpoints):", err2);
+        if (errorEl && (this.indicadoresDataFixa || null) === selecionada) {
+          errorEl.textContent = "Não foi possível atualizar os indicadores dessa data. Tente novamente.";
+          errorEl.hidden = false;
+        }
       }
     } finally {
       this.indicadoresLoading = false;
@@ -2044,6 +2073,15 @@ function escapeHtml(text) {
 // Atualiza as contagens após mudanças da agenda em outra aba ou ao voltar ao Dashboard.
 (() => {
   if (!document.getElementById("indicadoresContent")) return;
+  const dateInput = document.getElementById("indicadoresData");
+  dateInput?.addEventListener("change", () => {
+    DashboardApp.indicadoresDataFixa = dateInput.value || null;
+    void DashboardApp.loadIndicadores();
+  });
+  document.getElementById("indicadoresHoje")?.addEventListener("click", () => {
+    DashboardApp.indicadoresDataFixa = null;
+    void DashboardApp.loadIndicadores();
+  });
   let timer;
   const atualizar = () => {
     if (document.hidden || document.body.dataset.dashboardWidgets === "off")
