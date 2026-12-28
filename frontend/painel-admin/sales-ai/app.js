@@ -33,7 +33,8 @@
   let estado,
     tab = 0,
     poll,
-    urls = [];
+    urls = [],
+    campaignFeedback = null;
   function E(tag, text, attrs = {}) {
     const n = document.createElement(tag);
     if (text !== null && text !== undefined) n.textContent = text;
@@ -813,9 +814,22 @@
     render();
     return wrap;
   }
+  async function campaignAudience() {
+    const rows = new Map();
+    let offset = 0,
+      count = 0;
+    do {
+      const page = await api("leads?limite=500&offset=" + offset);
+      count = page.count;
+      for (const lead of page.rows) rows.set(lead.id, lead);
+      if (!page.rows.length) break;
+      offset += page.rows.length;
+    } while (offset < count && offset < 5000);
+    return { rows: [...rows.values()] };
+  }
   async function campaignEdit(old) {
     const [leadData, media, templates] = await Promise.all([
-        api("leads?limite=500"),
+        campaignAudience(),
         api("midias"),
         api("modelos"),
       ]),
@@ -883,19 +897,60 @@
       days(data),
       E("h3", "Público autorizado"),
     );
-    const audience = E("div", null, { class: "audience" });
-    for (const l of leadData.rows)
-      audience.append(
-        check(
-          `${l.nome || l.telefone} · ${l.empresa} · ${l.autorizacao}${l.pausado ? " · pausado" : ""}`,
-          data.publico.includes(l.id),
-          (yes) =>
-            (data.publico = yes
-              ? [...new Set([...data.publico, l.id])]
-              : data.publico.filter((x) => x !== l.id)),
-        ),
+    const audience = E("div", null, {
+        class: "audience",
+        "data-sa-audience": "",
+      }),
+      audienceCount = E("p", null, {
+        class: "muted",
+        role: "status",
+        "aria-live": "polite",
+        "data-sa-audience-count": "",
+      }),
+      choices = new Map(),
+      eligible = (l) =>
+        l.autorizacao === "autorizado" &&
+        !l.pessoal &&
+        !l.pausado &&
+        ![
+          "convertido",
+          "sem_interesse",
+          ...(estado.config.pararPerdidos !== false ? ["perdido"] : []),
+        ].includes(l.etapa);
+    const updateAudience = () => {
+      for (const [id, input] of choices)
+        input.checked = data.publico.includes(id);
+      audienceCount.textContent = `${data.publico.length} leads selecionados · ${leadData.rows.filter(eligible).length} disponíveis para envio.`;
+    };
+    for (const l of leadData.rows) {
+      const label = check(
+        `${l.nome || l.telefone} · ${l.empresa} · ${l.autorizacao}${l.pausado ? " · pausado" : ""}`,
+        data.publico.includes(l.id),
+        (yes) => {
+          data.publico = yes
+            ? [...new Set([...data.publico, l.id])]
+            : data.publico.filter((x) => x !== l.id);
+          updateAudience();
+        },
       );
+      const input = label.querySelector("input");
+      input.disabled = !eligible(l);
+      choices.set(l.id, input);
+      audience.append(label);
+    }
+    updateAudience();
     body.append(
+      bar(
+        B("Selecionar todos", () => {
+          data.publico = leadData.rows.filter(eligible).map((l) => l.id);
+          updateAudience();
+        }),
+        B("Limpar seleção", () => {
+          data.publico = [];
+          updateAudience();
+        }),
+      ),
+      audienceCount,
       audience,
       notice(
         "Leads sem autorização, pessoais, pausados ou já encerrados não serão enviados. Salvar deixa a campanha em rascunho. A ativação é separada.",
@@ -1004,8 +1059,15 @@
       "Ativação explícita por público autorizado. Importação e conexão nunca iniciam campanhas.",
     );
     const rows = await api("campanhas");
+    const feedback = E("p", campaignFeedback?.text, {
+      class: "notice" + (campaignFeedback?.error ? " error" : ""),
+      role: "alert",
+      "data-sa-campaign-feedback": "",
+    });
+    feedback.hidden = !campaignFeedback;
     main.append(
       bar(B("Nova campanha", () => campaignEdit(), "primary")),
+      feedback,
       table(
         ["Campanha", "Objetivo", "Estado", "Público", "Ações"],
         rows.map((c) => [
@@ -1020,11 +1082,24 @@
                 B(acao, async () => {
                   if (!confirm("Confirmar " + acao + " desta campanha?"))
                     return;
-                  await req("campanhas/" + c.id + "/acao", {
-                    acao,
-                    confirmar: true,
-                  });
-                  await show(4);
+                  try {
+                    await req("campanhas/" + c.id + "/acao", {
+                      acao,
+                      confirmar: true,
+                    });
+                    campaignFeedback = {
+                      error: false,
+                      text: ["iniciar", "retomar"].includes(acao)
+                        ? "Campanha ativa. Os envios seguem os atrasos, dias, horários e limites configurados."
+                        : "Ação da campanha concluída: " + acao + ".",
+                    };
+                    await show(4);
+                  } catch (error) {
+                    campaignFeedback = { error: true, text: error.message };
+                    feedback.hidden = false;
+                    feedback.className = "notice error";
+                    feedback.textContent = error.message;
+                  }
                 }),
             ),
           ),

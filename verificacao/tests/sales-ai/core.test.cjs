@@ -154,7 +154,11 @@ test("recuperação de crash marca envio reservado como incerto e nunca reenvia 
   assert.equal(f.sent.length, 0);
 });
 test("variáveis ausentes bloqueiam envio, com alternativa configurável", () => {
-  assert.throws(() => R.variaveis("Oi {{nome}}", {}, R.defaults), /sem valor/);
+  assert.equal(R.variaveis("Olá, {{nome}}!", {}, R.defaults), "Olá, tudo bem!");
+  assert.throws(
+    () => R.variaveis("Empresa: {{empresa}}", {}, R.defaults),
+    /sem valor/,
+  );
   assert.equal(
     R.variaveis(
       "Oi {{nome}}",

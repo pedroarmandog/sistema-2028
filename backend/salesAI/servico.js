@@ -20,16 +20,20 @@ function criarServico({
     timer,
     ready = false,
     recuperado = false;
-  async function log(evento, referencia = "", dados = {}) {
-    if ((await m.Log.count()) >= 10000) {
+  async function log(evento, referencia = "", dados = {}, options = {}) {
+    if ((await m.Log.count(options)) >= 10000) {
       const antigos = await m.Log.findAll({
+        ...options,
         attributes: ["id"],
         order: [["createdAt", "ASC"]],
         limit: 1000,
       });
-      await m.Log.destroy({ where: { id: antigos.map((x) => x.id) } });
+      await m.Log.destroy({
+        ...options,
+        where: { id: antigos.map((x) => x.id) },
+      });
     }
-    return m.Log.create({ id: uid(), evento, referencia, dados });
+    return m.Log.create({ id: uid(), evento, referencia, dados }, options);
   }
   async function config() {
     const row = await m.Settings.findByPk("principal");
@@ -80,8 +84,8 @@ function criarServico({
     agora,
     ...waOptions,
   });
-  async function get(M, id) {
-    const r = await M.findByPk(id);
+  async function get(M, id, options = {}) {
+    const r = await M.findByPk(id, options);
     if (!r) throw R.erro("Registro comercial não encontrado.", 404);
     return r;
   }
@@ -590,11 +594,13 @@ function criarServico({
       inicio: d.inicio || c.inicio,
       fim: d.fim || c.fim,
       feriados: d.feriados || [],
-      publico: Array.isArray(d.publico)
-        ? [...new Set(d.publico)].slice(0, 500)
-        : [],
+      publico: Array.isArray(d.publico) ? [...new Set(d.publico)] : [],
       iniciarEm: d.iniciarEm || null,
     };
+    if (data.publico.length > c.maxLeads)
+      throw R.erro(
+        `O público ultrapassa o limite de ${c.maxLeads} leads configurado para o módulo.`,
+      );
     R.hora(data.inicio);
     R.hora(data.fim);
     if (
@@ -637,15 +643,16 @@ function criarServico({
       ...(step?.dias?.length ? { dias: step.dias } : {}),
     };
   }
-  async function agendar(c, e, lead, index = 0, base = agora()) {
+  async function agendar(c, e, lead, index = 0, base = agora(), options = {}) {
+    const { transaction } = options;
     const steps = c.dados.sequencia;
     while (index < steps.length && !steps[index].ativo) index++;
     if (index >= steps.length || e.tentativas >= c.dados.maxTentativas) {
-      await e.update({ estado: "concluido" });
+      await e.update({ estado: "concluido" }, { transaction });
       return;
     }
     const st = steps[index],
-      cfg = await config();
+      cfg = options.cfg || (await config());
     let dt = new Date(base.getTime() + st.aposHoras * 3600000);
     if (st.hora) {
       const minimo = dt;
@@ -654,6 +661,7 @@ function criarServico({
     }
     dt = R.proxima(dt, janela(c, st, cfg));
     await m.Followup.findOrCreate({
+      transaction,
       where: {
         chave: e.id + ":" + c.versao + ":" + lead.revisao + ":" + index,
       },
@@ -667,94 +675,135 @@ function criarServico({
         dados: { indice: index, versao: c.versao, conteudos: st.conteudos },
       },
     });
-    await lead.update({ proximoFollowup: dt });
+    await lead.update({ proximoFollowup: dt }, { transaction });
   }
   async function estadoCampanha(id, acao, confirmar, admin) {
-    const c = await get(m.Campaign, id);
-    if (acao === "duplicar")
-      return m.Campaign.create({
-        id: uid(),
-        nome: c.nome + " (cópia)",
-        descricao: c.descricao,
-        objetivo: c.objetivo,
-        dados: c.dados,
-        estado: "rascunho",
+    return db.transaction(async (transaction) => {
+      const c = await get(m.Campaign, id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
       });
-    if (!["iniciar", "pausar", "retomar", "encerrar"].includes(acao))
-      throw R.erro("Ação inválida.");
-    if (["iniciar", "retomar"].includes(acao) && confirmar !== true)
-      throw R.erro("Confirme explicitamente a ativação da campanha.");
-    if (["encerrada"].includes(c.estado))
-      throw R.erro("Campanha encerrada; duplique para criar outra.");
-    if (["iniciar", "retomar"].includes(acao)) {
-      const cfg = await config();
-      if (cfg.pausaGeral)
-        throw R.erro("Desative a pausa geral antes de ativar a campanha.");
-      if (!c.dados.publico.length) throw R.erro("Selecione o público.");
-      for (const id of c.dados.publico) {
-        const lead = await get(m.Lead, id);
-        if (R.elegivel(lead, cfg))
-          for (const st of c.dados.sequencia)
-            if (st.ativo)
-              for (const ct of st.conteudos)
-                R.variaveis(ct.texto || "", lead, cfg);
-      }
-      await c.update({ estado: "ativa" });
-      for (const id of c.dados.publico) {
-        const l = await get(m.Lead, id);
-        if (!R.elegivel(l, cfg)) continue;
-        const outros = await m.Enrollment.count({
-          where: { leadId: id, estado: "ativo", campaignId: { [Op.ne]: c.id } },
-        });
-        if (outros) continue;
-        const [e, novo] = await m.Enrollment.findOrCreate({
-          where: { campaignId: c.id, leadId: id },
-          defaults: {
+      if (acao === "duplicar")
+        return m.Campaign.create(
+          {
             id: uid(),
-            estado: "ativo",
-            revisao: l.revisao,
-            dados: {},
+            nome: c.nome + " (cópia)",
+            descricao: c.descricao,
+            objetivo: c.objetivo,
+            dados: c.dados,
+            estado: "rascunho",
           },
-        });
-        if (!novo && e.estado === "alterado") {
-          await e.update({
-            estado: "ativo",
-            tentativas: 0,
-            revisao: l.revisao,
-          });
-        }
-        if (
-          novo ||
-          (e.estado === "ativo" &&
-            !(await m.Followup.count({
-              where: { enrollmentId: e.id, estado: "pendente" },
-            })))
-        )
-          await agendar(
-            c,
-            e,
-            l,
-            0,
-            c.dados.iniciarEm
-              ? new Date(Math.max(agora(), new Date(c.dados.iniciarEm)))
-              : agora(),
+          { transaction },
+        );
+      if (!["iniciar", "pausar", "retomar", "encerrar"].includes(acao))
+        throw R.erro("Ação inválida.");
+      if (["iniciar", "retomar"].includes(acao) && confirmar !== true)
+        throw R.erro("Confirme explicitamente a ativação da campanha.");
+      if (["encerrada"].includes(c.estado))
+        throw R.erro("Campanha encerrada; duplique para criar outra.");
+      if (["iniciar", "retomar"].includes(acao)) {
+        const cfg = await config();
+        if (cfg.pausaGeral)
+          throw R.erro("Desative a pausa geral antes de ativar a campanha.");
+        if (!c.dados.publico.length) throw R.erro("Selecione o público.");
+        const sequencia = R.sequencia(c.dados.sequencia);
+        if (!sequencia.some((st) => st.ativo))
+          throw R.erro(
+            "Ative pelo menos uma etapa da sequência antes de iniciar a campanha.",
           );
-      }
-    } else {
-      await c.update({ estado: acao === "pausar" ? "pausada" : "encerrada" });
-      if (acao === "encerrar") {
-        await m.Followup.update(
-          { estado: "cancelado" },
-          { where: { campaignId: id, estado: "pendente" } },
+        const leads = [];
+        for (const leadId of [...new Set(c.dados.publico)].sort()) {
+          const lead = await get(m.Lead, leadId, {
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+          });
+          if (R.elegivel(lead, cfg)) {
+            leads.push(lead);
+            for (const st of sequencia)
+              if (st.ativo)
+                for (const ct of st.conteudos)
+                  try {
+                    R.variaveis(ct.texto || "", lead, cfg);
+                  } catch (error) {
+                    if (!error.publica) throw error;
+                    throw R.erro(
+                      `${error.message}. Lead: ${lead.nome || lead.telefone}. Preencha o campo ou configure uma alternativa em Configurações.`,
+                      error.status,
+                    );
+                  }
+          }
+        }
+        if (!leads.length)
+          throw R.erro(
+            "Nenhum lead selecionado está liberado para esta campanha. Confira pausas, descadastros e etapas encerradas.",
+          );
+        const base = c.dados.iniciarEm
+          ? new Date(Math.max(agora(), new Date(c.dados.iniciarEm)))
+          : agora();
+        for (const l of leads) {
+          const outros = await m.Enrollment.count({
+            where: {
+              leadId: l.id,
+              estado: "ativo",
+              campaignId: { [Op.ne]: c.id },
+            },
+            transaction,
+          });
+          if (outros) continue;
+          const [e, novo] = await m.Enrollment.findOrCreate({
+            where: { campaignId: c.id, leadId: l.id },
+            transaction,
+            defaults: {
+              id: uid(),
+              estado: "ativo",
+              revisao: l.revisao,
+              dados: {},
+            },
+          });
+          if (!novo && e.estado === "alterado") {
+            await e.update(
+              {
+                estado: "ativo",
+                tentativas: 0,
+                revisao: l.revisao,
+              },
+              { transaction },
+            );
+          }
+          if (
+            novo ||
+            (e.estado === "ativo" &&
+              !(await m.Followup.count({
+                where: {
+                  enrollmentId: e.id,
+                  revisao: l.revisao,
+                  dados: { versao: c.versao },
+                },
+                transaction,
+              })))
+          )
+            await agendar(c, e, l, 0, base, { transaction, cfg });
+        }
+        await c.update({ estado: "ativa" }, { transaction });
+      } else {
+        await c.update(
+          { estado: acao === "pausar" ? "pausada" : "encerrada" },
+          { transaction },
         );
-        await m.Enrollment.update(
-          { estado: "encerrado" },
-          { where: { campaignId: id } },
-        );
+        if (acao === "encerrar") {
+          await m.Followup.update(
+            { estado: "cancelado" },
+            { where: { campaignId: id, estado: "pendente" }, transaction },
+          );
+          await m.Enrollment.update(
+            { estado: "encerrado" },
+            { where: { campaignId: id }, transaction },
+          );
+        }
       }
-    }
-    await log("campanha_" + acao, id, { admin });
-    return c;
+      await log("campanha_" + acao, id, { admin }, { transaction });
+      return c;
+    });
   }
   async function manual(id, conteudos, confirmar) {
     if (confirmar !== true) throw R.erro("Confirme o envio manual.");

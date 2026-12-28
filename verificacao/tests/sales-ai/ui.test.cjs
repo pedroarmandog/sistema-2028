@@ -462,3 +462,76 @@ test("atualização remove a marcação de uma conversa já importada e limpar z
   assert.equal(calls, 0);
   assert.equal(f.sent.length, 0);
 });
+
+test("público de campanha seleciona todos além de 500, limpa e permite ajuste individual sem incluir bloqueados", async (t) => {
+  const { f, w } = await ui(t);
+  await f.m.Lead.bulkCreate(
+    Array.from({ length: 506 }, (_, i) => ({
+      id: "publico-" + String(i).padStart(3, "0"),
+      telefone: String(5531970000000 + i),
+      nome: "Lead " + i,
+      autorizacao: i === 501 ? "descadastrado" : "autorizado",
+      pausado: i === 502,
+      pessoal: i === 503,
+      etapa: i === 504 ? "convertido" : i === 505 ? "sem_interesse" : "novo",
+    })),
+  );
+  btn(w, "Campanhas", w.document.getElementById("sa-nav")).click();
+  await wait(() => btn(w, "Nova campanha"));
+  btn(w, "Nova campanha").click();
+  await wait(() => w.document.querySelector("dialog form"));
+  const d = w.document.querySelector("dialog");
+  const checks = () => [...d.querySelectorAll("[data-sa-audience] input")];
+  assert.equal(checks().length, 506);
+  assert.equal(checks().filter((c) => c.disabled).length, 5);
+  btn(w, "Selecionar todos", d).click();
+  assert.equal(checks().filter((c) => c.checked).length, 501);
+  assert.match(
+    d.querySelector("[data-sa-audience-count]").textContent,
+    /^501 leads selecionados/,
+  );
+  checks()[0].click();
+  assert.match(
+    d.querySelector("[data-sa-audience-count]").textContent,
+    /^500 leads selecionados/,
+  );
+  btn(w, "Limpar seleção", d).click();
+  assert.equal(checks().filter((c) => c.checked).length, 0);
+  await wait(() => !btn(w, "Selecionar todos", d).disabled);
+  btn(w, "Selecionar todos", d).click();
+  await wait(() => !btn(w, "Selecionar todos", d).disabled);
+  btn(w, "Selecionar todos", d).click();
+  assert.equal(checks().filter((c) => c.checked).length, 501);
+  fill(w, "Nome", "Público completo", d);
+  d.querySelector("form").dispatchEvent(
+    new w.Event("submit", { bubbles: true, cancelable: true }),
+  );
+  await wait(() => !w.document.querySelector("dialog"));
+  const c = await f.m.Campaign.findOne();
+  assert.equal(c.dados.publico.length, 501);
+  assert.equal(c.estado, "rascunho");
+  assert.equal(await f.m.Followup.count(), 0);
+  assert.equal(f.sent.length, 0);
+});
+
+test("erro de ativação aparece em aviso persistente e a campanha permanece em rascunho", async (t) => {
+  const { f, w } = await ui(t),
+    l = await f.lead();
+  await f.campaign(l);
+  await f.s.configurar({ ...(await f.s.config()), pausaGeral: true }, 1);
+  btn(w, "Campanhas", w.document.getElementById("sa-nav")).click();
+  await wait(() => btn(w, "iniciar"));
+  btn(w, "iniciar").click();
+  await wait(
+    () => !w.document.querySelector("[data-sa-campaign-feedback]").hidden,
+  );
+  const feedback = w.document.querySelector("[data-sa-campaign-feedback]");
+  assert.match(feedback.textContent, /Desative a pausa geral/);
+  assert.equal(feedback.getAttribute("role"), "alert");
+  w.document.getElementById("sa-status").textContent = "";
+  assert.equal(feedback.hidden, false);
+  assert.match(feedback.textContent, /Desative a pausa geral/);
+  assert.equal((await f.m.Campaign.findOne()).estado, "rascunho");
+  assert.equal(await f.m.Followup.count(), 0);
+  assert.equal(f.sent.length, 0);
+});

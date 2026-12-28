@@ -124,7 +124,8 @@ function variaveis(template, lead, cfg) {
   const out = texto(template, 6000).replace(
     /\{\{\s*([a-z_]+)\s*\}\}/g,
     (_, k) => {
-      const v = values[k] || cfg.alternativas[k];
+      const v =
+        values[k] || cfg.alternativas[k] || (k === "nome" ? "tudo bem" : "");
       if (!v) throw erro("Variável sem valor: " + k);
       return String(v);
     },

@@ -99,7 +99,10 @@ function rotas({ s, authAdmin, env = process.env }) {
           where,
           limit: n,
           offset,
-          order: [["updatedAt", "DESC"]],
+          order: [
+            ["updatedAt", "DESC"],
+            ["id", "ASC"],
+          ],
         }),
       );
     }),
