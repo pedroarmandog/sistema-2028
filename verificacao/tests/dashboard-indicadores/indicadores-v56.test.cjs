@@ -385,132 +385,46 @@ test("eventos da agenda e retorno ao foco atualizam o Dashboard; mensagens de ou
   assert.equal(calls, 2);
 });
 
-test("caso real de datas diferentes: dia 21 acompanha todas as transições e dia 28 permanece independente", async (t) => {
+test("os endpoints consultam sempre hoje mesmo quando recebem uma data antiga", async (t) => {
   const f = await fixture(t);
-  const antigo = await f.agenda("agendado", {
+  await f.agenda("em_andamento", {
     dataAgendamento: new Date("2026-12-21T13:00:00Z"),
   });
-  await f.agenda("agendado");
-  const hoje = await f.request();
-  assert.equal(hoje.body.data, "2026-12-28");
-  assert.equal(hoje.body.agendados, 1);
-  assert.equal(hoje.body.emAtendimento, 0);
-  for (const [status, field] of [
-    ["agendado", "agendados"],
-    ["checkin", "checkinSomente"],
-    ["em_andamento", "emAtendimento"],
-    ["pronto", "pronto"],
-    ["concluido", "finalizados"],
-  ]) {
-    await antigo.update({ status });
-    for (const endpoint of [
-      "petsNoEstabelecimento",
-      "indicadoresAtendimento",
-    ]) {
-      const result = await f.request(endpoint, 1, {
-        indicadores: "1",
-        data: "2026-12-21",
-      });
-      assert.equal(result.statusCode, 200);
-      assert.equal(result.body.data, "2026-12-21");
-      assert.equal(
-        result.body[
-          field === "pronto" && endpoint === "indicadoresAtendimento"
-            ? "prontos"
-            : field
-        ],
-        1,
-      );
-      const atual = await f.request(endpoint);
-      assert.equal(atual.body.agendados, 1);
-      assert.equal(atual.body.emAtendimento, 0);
-      assert.equal(atual.body.finalizados, 0);
-    }
-  }
-});
-
-test("datas inválidas são rejeitadas nos dois endpoints em vez de consultar um dia diferente", async (t) => {
-  const f = await fixture(t);
+  await f.agenda("checkin");
   for (const endpoint of ["petsNoEstabelecimento", "indicadoresAtendimento"]) {
-    for (const data of [
-      "21/12/2026",
-      "2026-02-31",
-      "2026-13-01",
-      ["2026-12-21"],
-      "",
-    ]) {
-      const r = await f.request(endpoint, 1, { indicadores: "1", data });
-      assert.equal(r.statusCode, 400);
-      assert.match(r.body.erro, /Data inválida/);
-    }
+    const r = await f.request(endpoint, 1, {
+      indicadores: "1",
+      data: "2026-12-21",
+    });
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.body.data, "2026-12-28");
+    assert.equal(r.body.checkinSomente, 1);
+    assert.equal(r.body.emAtendimento, 0);
   }
 });
 
-test("data escolhida aparece no quadro e Hoje volta à data informada pelo servidor", async (t) => {
+test("a interface não envia data fixa e acompanha a data atual devolvida pelo servidor", async (t) => {
   const { app, w } = ui(t);
-  const marker =
-    "// Atualiza as contagens após mudanças da agenda em outra aba ou ao voltar ao Dashboard.";
-  const src = frontend.slice(
-    frontend.indexOf(marker),
-    frontend.indexOf(
-      "// ==========================================\n// USER PROFILE DROPDOWN",
-      frontend.indexOf(marker),
-    ),
-  );
-  vm.runInNewContext(src, {
-    document: w.document,
-    window: w,
-    location: w.location,
-    console,
-    DashboardApp: app,
-    setTimeout,
-    clearTimeout,
-  });
-  app.apiFetch = async (endpoint) =>
-    endpoint.includes("data=2026-12-21")
-      ? { data: "2026-12-21", emAtendimento: 1 }
-      : { data: "2026-12-28", agendados: 1 };
-  await app.loadIndicadores();
-  const input = w.document.getElementById("indicadoresData"),
-    periodo = w.document.getElementById("indicadoresPeriodo");
-  assert.equal(input.value, "2026-12-28");
-  assert.match(periodo.textContent, /hoje.*28\/12\/2026/);
-  input.value = "2026-12-21";
-  input.dispatchEvent(new w.Event("change"));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(w.document.getElementById("indEmAtendimento").textContent, "1");
-  assert.match(periodo.textContent, /21\/12\/2026/);
-  w.document.getElementById("indicadoresHoje").click();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(input.value, "2026-12-28");
-  assert.equal(w.document.getElementById("indEmAtendimento").textContent, "0");
-  assert.equal(w.document.getElementById("indAgendados").textContent, "1");
-});
-
-test("resposta atrasada de outra data não sobrescreve o dia que acabou de ser escolhido", async (t) => {
-  const { app, w } = ui(t);
-  let release,
-    calls = 0;
   app.indicadoresDataFixa = "2026-12-21";
-  app.apiFetch = async () => {
-    if (++calls === 1) {
-      await new Promise((resolve) => {
-        release = resolve;
-      });
-      return { data: "2026-12-21", emAtendimento: 1 };
-    }
-    return { data: "2026-12-28", agendados: 1 };
+  let now = "2026-12-28",
+    fallback = false;
+  app.apiFetch = async (endpoint) => {
+    assert.equal(endpoint.includes("data="), false);
+    if (fallback && endpoint.includes("pets-no")) throw Error("Falha simulada");
+    return { data: now, checkinSomente: now === "2026-12-28" ? 1 : 0 };
   };
-  const request = app.loadIndicadores();
-  app.indicadoresDataFixa = "2026-12-28";
   await app.loadIndicadores();
-  release();
-  await request;
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(calls, 2);
-  assert.equal(
-    w.document.getElementById("indicadoresData").value,
-    "2026-12-28",
+  assert.match(
+    w.document.getElementById("indicadoresPeriodo").textContent,
+    /hoje.*28\/12\/2026/,
   );
-  assert.equal(w.document.getElementById("indEmAtendimento").textContent, "0");
+  assert.equal(w.document.getElementById("indCheckin").textContent, "1");
+  now = "2026-12-29";
+  fallback = true;
+  await app.loadIndicadores();
+  assert.match(
+    w.document.getElementById("indicadoresPeriodo").textContent,
+    /hoje.*29\/12\/2026/,
+  );
+  assert.equal(w.document.getElementById("indCheckin").textContent, "0");
 });

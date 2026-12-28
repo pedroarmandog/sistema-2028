@@ -1858,34 +1858,6 @@ body {
 }
 
 /* Indicadores Grid */
-.indicadores-periodo {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-  font-size: 13px;
-  color: #52606d;
-}
-.indicadores-periodo-controles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.indicadores-periodo input,
-.indicadores-periodo button {
-  border: 1px solid #dbe2e8;
-  border-radius: 6px;
-  background: #fff;
-  color: #34495e;
-  padding: 7px 10px;
-  font: inherit;
-}
-.indicadores-periodo button {
-  cursor: pointer;
-}
-
 .indicadores-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

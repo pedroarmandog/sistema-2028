@@ -654,15 +654,11 @@ const DashboardApp = {
 
   // === INDICADORES DO ATENDIMENTO ===
   renderIndicadores(data) {
-    const dateInput = document.getElementById("indicadoresData");
     const periodo = document.getElementById("indicadoresPeriodo");
     if (data.data) {
-      if (dateInput) dateInput.value = data.data;
       const displayDate = data.data.split("-").reverse().join("/");
       if (periodo)
-        periodo.textContent = this.indicadoresDataFixa
-          ? "Situações em " + displayDate
-          : "Situações de hoje (" + displayDate + ")";
+        periodo.textContent = "Situações de hoje (" + displayDate + ")";
     }
     const valores = {
       indAgendados: data.agendados,
@@ -683,22 +679,14 @@ const DashboardApp = {
       return;
     }
     this.indicadoresLoading = true;
-    const selecionada = this.indicadoresDataFixa || null;
-    const query = selecionada ? "&data=" + encodeURIComponent(selecionada) : "";
     const errorEl = document.getElementById("indicadoresErro");
     const aplicar = (data) => {
-      if ((this.indicadoresDataFixa || null) !== selecionada) {
-        this.indicadoresRecarregar = true;
-        return;
-      }
-      if (selecionada && data.data !== selecionada)
-        throw Error("A resposta não corresponde à data selecionada.");
       this.renderIndicadores(data);
       if (errorEl) errorEl.hidden = true;
     };
     try {
       const data = await this.apiFetch(
-        "/dashboard/pets-no-estabelecimento?indicadores=1" + query,
+        "/dashboard/pets-no-estabelecimento?indicadores=1",
         { cache: "no-store" },
       );
       aplicar(data);
@@ -707,15 +695,14 @@ const DashboardApp = {
       // usa o endpoint secundário que também foi corrigido
       try {
         const data = await this.apiFetch(
-          "/dashboard/indicadores-atendimento" +
-            (selecionada ? "?data=" + encodeURIComponent(selecionada) : ""),
+          "/dashboard/indicadores-atendimento",
           { cache: "no-store" },
         );
         aplicar(data);
       } catch (err2) {
         console.error("Erro indicadores (ambos endpoints):", err2);
-        if (errorEl && (this.indicadoresDataFixa || null) === selecionada) {
-          errorEl.textContent = "Não foi possível atualizar os indicadores dessa data. Tente novamente.";
+        if (errorEl) {
+          errorEl.textContent = "Não foi possível atualizar os indicadores de hoje. Tente novamente.";
           errorEl.hidden = false;
         }
       }
@@ -2073,15 +2060,6 @@ function escapeHtml(text) {
 // Atualiza as contagens após mudanças da agenda em outra aba ou ao voltar ao Dashboard.
 (() => {
   if (!document.getElementById("indicadoresContent")) return;
-  const dateInput = document.getElementById("indicadoresData");
-  dateInput?.addEventListener("change", () => {
-    DashboardApp.indicadoresDataFixa = dateInput.value || null;
-    void DashboardApp.loadIndicadores();
-  });
-  document.getElementById("indicadoresHoje")?.addEventListener("click", () => {
-    DashboardApp.indicadoresDataFixa = null;
-    void DashboardApp.loadIndicadores();
-  });
   let timer;
   const atualizar = () => {
     if (document.hidden || document.body.dataset.dashboardWidgets === "off")
