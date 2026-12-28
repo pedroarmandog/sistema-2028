@@ -204,7 +204,11 @@ function sequencia(b) {
     throw erro("Use de 1 a 20 etapas.");
   return b.map((s, i) => ({
     ativo: s.ativo !== false,
-    aposHoras: inteiro(s.aposHoras ?? 24, 1, 8760),
+    aposHoras: inteiro(
+      s.aposHoras ?? (i === 0 ? 0 : 24),
+      i === 0 ? 0 : 1,
+      8760,
+    ),
     dias: s.dias?.map((v) => inteiro(v, 0, 6)),
     hora: s.hora ? hora(s.hora) : null,
     etapas: s.etapas?.filter((x) => etapas.includes(x)) || [],

@@ -849,7 +849,7 @@
             sequencia: [
               {
                 ativo: true,
-                aposHoras: 24,
+                aposHoras: 0,
                 conteudos: [
                   {
                     texto: "Olá, {{nome}}! Conseguiu avaliar o PetHub?",
@@ -863,6 +863,17 @@
       ),
       data = b.dados,
       body = E("div");
+    const immediateControl = check(
+      "Enviar a primeira mensagem ao iniciar, sem espera de 24 horas",
+      data.sequencia[0]?.aposHoras === 0,
+      (yes) => {
+        if (!data.sequencia[0]) return;
+        data.sequencia[0].aposHoras = yes ? 0 : 24;
+        if (yes) data.sequencia[0].hora = null;
+        void renderSteps();
+      },
+    );
+    const immediateInput = immediateControl.querySelector("input");
     body.append(
       grid(
         field("Nome", b.nome, (v) => (b.nome = v)),
@@ -871,6 +882,10 @@
       field("Descrição", b.descricao, (v) => (b.descricao = v), {
         type: "textarea",
       }),
+      immediateControl,
+      notice(
+        "Sem espera significa entrar na fila ao iniciar. Dias, horários, limite diário e intervalo entre envios continuam valendo.",
+      ),
       grid(
         field(
           "Início da campanha (ISO, opcional)",
@@ -958,12 +973,14 @@
       E("h3", "Sequência de follow-ups"),
       E(
         "p",
-        "Cada atraso é contado após o envio da etapa anterior; o primeiro é contado a partir da ativação. Uma resposta cancela a sequência.",
+        "A primeira etapa aceita 0 horas para entrar na fila ao iniciar. Os demais atrasos são contados após o envio da etapa anterior. Uma resposta cancela a sequência.",
         { class: "muted" },
       ),
     );
     const steps = E("div", null, { class: "steps" });
     async function renderSteps() {
+      immediateInput.checked = data.sequencia[0]?.aposHoras === 0;
+      immediateInput.disabled = !data.sequencia[0];
       steps.replaceChildren();
       for (const [i, st] of data.sequencia.entries()) {
         const n = E("div", null, { class: "step" });
@@ -982,9 +999,14 @@
           ),
           grid(
             field(
-              "Após quantas horas sem resposta?",
+              i === 0
+                ? "Espera antes da primeira mensagem (horas; 0 = imediato)"
+                : "Após quantas horas sem resposta?",
               st.aposHoras,
-              (v) => (st.aposHoras = Number(v)),
+              (v) => {
+                st.aposHoras = Number(v);
+                if (i === 0) immediateInput.checked = st.aposHoras === 0;
+              },
               { type: "number" },
             ),
             field(
@@ -1033,7 +1055,7 @@
         if (data.sequencia.length >= 20) throw Error("Máximo de 20 etapas.");
         data.sequencia.push({
           ativo: true,
-          aposHoras: 48,
+          aposHoras: data.sequencia.length === 0 ? 0 : 48,
           conteudos: [{ texto: "", intervaloSegundos: 30 }],
         });
         await renderSteps();
@@ -1077,30 +1099,46 @@
           c.dados.publico.length,
           bar(
             B("Editar", () => campaignEdit(c)),
-            ...["iniciar", "pausar", "retomar", "encerrar", "duplicar"].map(
-              (acao) =>
-                B(acao, async () => {
-                  if (!confirm("Confirmar " + acao + " desta campanha?"))
-                    return;
-                  try {
-                    await req("campanhas/" + c.id + "/acao", {
-                      acao,
-                      confirmar: true,
-                    });
-                    campaignFeedback = {
-                      error: false,
-                      text: ["iniciar", "retomar"].includes(acao)
-                        ? "Campanha ativa. Os envios seguem os atrasos, dias, horários e limites configurados."
-                        : "Ação da campanha concluída: " + acao + ".",
-                    };
-                    await show(4);
-                  } catch (error) {
-                    campaignFeedback = { error: true, text: error.message };
-                    feedback.hidden = false;
-                    feedback.className = "notice error";
-                    feedback.textContent = error.message;
-                  }
-                }),
+            ...[
+              "enviar_agora",
+              "iniciar",
+              "pausar",
+              "retomar",
+              "encerrar",
+              "duplicar",
+            ].map((acao) =>
+              B(acao === "enviar_agora" ? "Enviar agora" : acao, async () => {
+                if (
+                  !confirm(
+                    acao === "enviar_agora"
+                      ? "Colocar as primeiras mensagens pendentes na fila agora, mantendo dias, horários e limites configurados?"
+                      : "Confirmar " + acao + " desta campanha?",
+                  )
+                )
+                  return;
+                try {
+                  const result = await req("campanhas/" + c.id + "/acao", {
+                    acao,
+                    confirmar: true,
+                  });
+                  campaignFeedback = {
+                    error: false,
+                    text:
+                      acao === "enviar_agora"
+                        ? result.antecipados +
+                          " primeiras mensagens colocadas na fila sem a espera de 24 horas. O envio segue os dias, horários, limites e intervalos configurados."
+                        : ["iniciar", "retomar"].includes(acao)
+                          ? "Campanha ativa. Os envios seguem os atrasos, dias, horários e limites configurados."
+                          : "Ação da campanha concluída: " + acao + ".",
+                  };
+                  await show(4);
+                } catch (error) {
+                  campaignFeedback = { error: true, text: error.message };
+                  feedback.hidden = false;
+                  feedback.className = "notice error";
+                  feedback.textContent = error.message;
+                }
+              }),
             ),
           ),
         ]),

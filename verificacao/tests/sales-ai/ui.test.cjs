@@ -535,3 +535,52 @@ test("erro de ativação aparece em aviso persistente e a campanha permanece em 
   assert.equal(await f.m.Followup.count(), 0);
   assert.equal(f.sent.length, 0);
 });
+
+test("nova campanha começa com primeira mensagem sem atraso e Enviar agora antecipa a campanha antiga pela interface", async (t) => {
+  const { f, w } = await ui(t),
+    l = await f.lead();
+  f.setNow("2026-12-28T13:00:00Z");
+  const c = await f.campaign(l, {
+    sequencia: [{ aposHoras: 24, conteudos: [{ texto: "Teste imediato" }] }],
+  });
+  await f.s.estadoCampanha(c.id, "iniciar", true, 1);
+  btn(w, "Campanhas", w.document.getElementById("sa-nav")).click();
+  await wait(() => btn(w, "Enviar agora"));
+  btn(w, "Enviar agora").click();
+  await wait(() =>
+    w.document
+      .querySelector("[data-sa-campaign-feedback]")
+      ?.textContent.includes("1 primeiras mensagens"),
+  );
+  assert.equal(
+    (await f.m.Followup.findOne()).devido.toISOString(),
+    f.now().toISOString(),
+  );
+  assert.equal(await f.m.Followup.count(), 1);
+  assert.equal(f.sent.length, 0);
+  btn(w, "Nova campanha").click();
+  await wait(() => w.document.querySelector("dialog form"));
+  const d = w.document.querySelector("dialog");
+  const immediate = [...d.querySelectorAll("label.check")].find((n) =>
+    n.textContent.startsWith("Enviar a primeira mensagem ao iniciar"),
+  );
+  assert.equal(immediate.querySelector("input").checked, true);
+  immediate.querySelector("input").click();
+  await wait(
+    () =>
+      [...d.querySelectorAll(".step input[type=number]")][0]?.value === "24",
+  );
+  immediate.querySelector("input").click();
+  await wait(
+    () => [...d.querySelectorAll(".step input[type=number]")][0]?.value === "0",
+  );
+  fill(w, "Nome", "Sem atraso", d);
+  btn(w, "Selecionar todos", d).click();
+  d.querySelector("form").dispatchEvent(
+    new w.Event("submit", { bubbles: true, cancelable: true }),
+  );
+  await wait(() => !w.document.querySelector("dialog"));
+  const nova = await f.m.Campaign.findOne({ where: { nome: "Sem atraso" } });
+  assert.equal(nova.dados.sequencia[0].aposHoras, 0);
+  assert.equal(nova.estado, "rascunho");
+});

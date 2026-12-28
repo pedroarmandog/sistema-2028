@@ -695,17 +695,37 @@ function criarServico({
           },
           { transaction },
         );
-      if (!["iniciar", "pausar", "retomar", "encerrar"].includes(acao))
+      const imediato = acao === "enviar_agora";
+      const ativar = ["iniciar", "retomar", "enviar_agora"].includes(acao);
+      let antecipados = 0;
+      if (
+        !["iniciar", "pausar", "retomar", "encerrar", "enviar_agora"].includes(
+          acao,
+        )
+      )
         throw R.erro("Ação inválida.");
-      if (["iniciar", "retomar"].includes(acao) && confirmar !== true)
+      if (ativar && confirmar !== true)
         throw R.erro("Confirme explicitamente a ativação da campanha.");
       if (["encerrada"].includes(c.estado))
         throw R.erro("Campanha encerrada; duplique para criar outra.");
-      if (["iniciar", "retomar"].includes(acao)) {
+      if (ativar) {
         const cfg = await config();
         if (cfg.pausaGeral)
           throw R.erro("Desative a pausa geral antes de ativar a campanha.");
         if (!c.dados.publico.length) throw R.erro("Selecione o público.");
+        if (imediato) {
+          if (!c.dados.sequencia?.[0]?.ativo)
+            throw R.erro(
+              "Ative a primeira etapa para enviar a primeira mensagem agora.",
+            );
+          c.set("dados", {
+            ...c.dados,
+            iniciarEm: null,
+            sequencia: c.dados.sequencia.map((st, index) =>
+              index === 0 ? { ...st, aposHoras: 0, hora: null } : st,
+            ),
+          });
+        }
         const sequencia = R.sequencia(c.dados.sequencia);
         if (!sequencia.some((st) => st.ativo))
           throw R.erro(
@@ -783,8 +803,44 @@ function criarServico({
               })))
           )
             await agendar(c, e, l, 0, base, { transaction, cfg });
+          if (
+            imediato &&
+            e.estado === "ativo" &&
+            e.tentativas === 0 &&
+            e.revisao === l.revisao
+          ) {
+            const primeiras = await m.Followup.findAll({
+              where: {
+                enrollmentId: e.id,
+                campaignId: c.id,
+                revisao: l.revisao,
+                estado: "pendente",
+                cursor: 0,
+                dados: { indice: 0, versao: c.versao },
+              },
+              transaction,
+              lock: transaction.LOCK.UPDATE,
+            });
+            const devido = R.proxima(
+              agora(),
+              janela(c, c.dados.sequencia[0], cfg),
+            );
+            for (const tarefa of primeiras) {
+              await tarefa.update({ devido }, { transaction });
+              antecipados++;
+            }
+            if (primeiras.length)
+              await l.update({ proximoFollowup: devido }, { transaction });
+          }
         }
-        await c.update({ estado: "ativa" }, { transaction });
+        if (imediato && !antecipados)
+          throw R.erro(
+            "Não há primeiras mensagens pendentes para antecipar. Mensagens já enviadas ou com resultado incerto não serão repetidas.",
+          );
+        await c.update(
+          { estado: "ativa", ...(imediato ? { dados: c.dados } : {}) },
+          { transaction },
+        );
       } else {
         await c.update(
           { estado: acao === "pausar" ? "pausada" : "encerrada" },
@@ -801,8 +857,13 @@ function criarServico({
           );
         }
       }
-      await log("campanha_" + acao, id, { admin }, { transaction });
-      return c;
+      await log(
+        "campanha_" + acao,
+        id,
+        { admin, ...(imediato ? { antecipados } : {}) },
+        { transaction },
+      );
+      return imediato ? { ...plain(c), antecipados } : c;
     });
   }
   async function manual(id, conteudos, confirmar) {

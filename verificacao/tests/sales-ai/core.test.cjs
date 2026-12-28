@@ -173,8 +173,15 @@ test("variáveis ausentes bloqueiam envio, com alternativa configurável", () =>
 });
 test("limites de sequência e janelas comerciais são validados", () => {
   assert.throws(() => R.sequencia([]));
+  assert.equal(
+    R.sequencia([{ aposHoras: 0, conteudos: [{ texto: "a" }] }])[0].aposHoras,
+    0,
+  );
   assert.throws(() =>
-    R.sequencia([{ aposHoras: 0, conteudos: [{ texto: "a" }] }]),
+    R.sequencia([
+      { aposHoras: 0, conteudos: [{ texto: "a" }] },
+      { aposHoras: 0, conteudos: [{ texto: "b" }] },
+    ]),
   );
   assert.throws(() => R.validarConfig({ ...R.defaults, dias: [] }));
   assert.equal(
