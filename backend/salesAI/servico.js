@@ -14,12 +14,15 @@ function criarServico({
   fetchImpl,
   waFactory = require("./whatsapp").criarWhatsapp,
   waOptions = {},
+  workerTimers = { setTimeout, clearTimeout },
 }) {
   const dono = uid();
   let busy = false,
     timer,
     ready = false,
-    recuperado = false;
+    recuperado = false,
+    workerAtivo = false,
+    acordado = false;
   async function log(evento, referencia = "", dados = {}, options = {}) {
     if ((await m.Log.count(options)) >= 10000) {
       const antigos = await m.Log.findAll({
@@ -54,6 +57,7 @@ function criarServico({
     const c = R.validarConfig(b);
     await m.Settings.update({ dados: c }, { where: { id: "principal" } });
     await log("configuracao", String(admin));
+    acordarWorker();
     return c;
   }
   async function chaveGroq(v) {
@@ -579,6 +583,16 @@ function criarServico({
       },
     );
   }
+  function validarIntervaloCampanha(valor) {
+    if (
+      !["number", "string"].includes(typeof valor) ||
+      String(valor).trim() === ""
+    )
+      throw R.erro(
+        "Informe o intervalo entre disparos em segundos (1 a 86400).",
+      );
+    return R.inteiro(valor, 1, 86400);
+  }
   async function salvarCampanha(b, id) {
     const old = id ? await get(m.Campaign, id) : null;
     if (old?.estado === "ativa") throw R.erro("Pause a campanha para editar.");
@@ -590,6 +604,19 @@ function criarServico({
       sequencia: seq,
       limiteDiario: R.inteiro(d.limiteDiario || 20, 1, 200),
       maxTentativas: R.inteiro(d.maxTentativas || 5, 1, 20),
+      ...(d.intervaloEnvioSegundos !== undefined
+        ? {
+            intervaloEnvioSegundos: validarIntervaloCampanha(
+              d.intervaloEnvioSegundos,
+            ),
+          }
+        : old?.dados.intervaloEnvioSegundos !== undefined
+          ? {
+              intervaloEnvioSegundos: validarIntervaloCampanha(
+                old.dados.intervaloEnvioSegundos,
+              ),
+            }
+          : {}),
       dias: d.dias || c.dias,
       inicio: d.inicio || c.inicio,
       fim: d.fim || c.fim,
@@ -678,7 +705,7 @@ function criarServico({
     await lead.update({ proximoFollowup: dt }, { transaction });
   }
   async function estadoCampanha(id, acao, confirmar, admin) {
-    return db.transaction(async (transaction) => {
+    const resultado = await db.transaction(async (transaction) => {
       const c = await get(m.Campaign, id, {
         transaction,
         lock: transaction.LOCK.UPDATE,
@@ -865,6 +892,8 @@ function criarServico({
       );
       return imediato ? { ...plain(c), antecipados } : c;
     });
+    if (["iniciar", "retomar", "enviar_agora"].includes(acao)) acordarWorker();
+    return resultado;
   }
   async function manual(id, conteudos, confirmar) {
     if (confirmar !== true) throw R.erro("Confirme o envio manual.");
@@ -938,7 +967,7 @@ function criarServico({
     }
     return { l };
   }
-  async function processar(job, cfg) {
+  async function processar(job, cfg, antesDeEnviar) {
     let g;
     try {
       g = await guarda(job, cfg);
@@ -1140,6 +1169,8 @@ function criarServico({
     await job.update({ estado: "enviando" });
     try {
       await guarda(job, await config());
+      // Persiste a reserva do intervalo antes da chamada externa, inclusive se o resultado ficar incerto.
+      await antesDeEnviar?.(c);
       await whatsapp.enviar(jid, content, { messageId: mid });
       await msg.update({ estado: "enviado" });
       await l.update({
@@ -1168,58 +1199,203 @@ function criarServico({
       await log("envio_incerto", job.id, { codigo: err.status || 503 });
     }
   }
+  // Intervalos explícitos pertencem à campanha. O padrão global continua atendendo
+  // campanhas antigas, mensagens manuais e respostas da IA.
+  function esperaDisparo(campanha, dados, cfg) {
+    const agoraMs = agora().getTime(),
+      ultimoGlobal = Date.parse(dados?.ultimoEnvio || "");
+    const explicito = campanha?.dados?.intervaloEnvioSegundos !== undefined;
+    if (!explicito)
+      return Number.isFinite(ultimoGlobal)
+        ? Math.max(
+            0,
+            ultimoGlobal + cfg.intervaloEnvioSegundos * 1000 - agoraMs,
+          )
+        : 0;
+    const intervalo =
+      validarIntervaloCampanha(campanha.dados.intervaloEnvioSegundos) * 1000;
+    const ultimoCampanha = Date.parse(dados?.campanhas?.[campanha.id] || "");
+    // Um único socket continua serializado; campanhas diferentes não podem produzir rajadas no mesmo instante.
+    return Math.max(
+      0,
+      Number.isFinite(ultimoGlobal) ? ultimoGlobal + 1000 - agoraMs : 0,
+      Number.isFinite(ultimoCampanha)
+        ? ultimoCampanha + intervalo - agoraMs
+        : 0,
+    );
+  }
+  async function registrarDisparo(lock, campanha) {
+    const tempo = agora(),
+      corte = tempo.getTime() - 86400000;
+    const campanhas = Object.fromEntries(
+      Object.entries(lock.dados?.campanhas || {}).filter(
+        ([, data]) => Date.parse(data) >= corte,
+      ),
+    );
+    if (campanha) campanhas[campanha.id] = tempo.toISOString();
+    const dados = {
+      ...lock.dados,
+      ultimoEnvio: tempo.toISOString(),
+      campanhas,
+    };
+    const [n] = await m.Lease.update(
+      { dados, ate: new Date(tempo.getTime() + 120000) },
+      { where: { id: "worker", dono, ate: { [Op.gte]: tempo } } },
+    );
+    if (n !== 1)
+      throw R.erro(
+        "A fila mudou de responsável; o envio não foi iniciado.",
+        409,
+      );
+    lock.setDataValue("dados", dados);
+  }
+  const esperaWorker = (ms) =>
+    Number.isFinite(ms)
+      ? Math.max(1000, Math.min(15000, Math.ceil(ms)))
+      : 15000;
+  function agendarWorker(ms = 0) {
+    if (!workerAtivo) return;
+    workerTimers.clearTimeout(timer);
+    timer = workerTimers.setTimeout(
+      async () => {
+        timer = null;
+        acordado = false;
+        const espera = await tick();
+        if (workerAtivo) agendarWorker(acordado ? 0 : (espera ?? 15000));
+      },
+      Math.max(0, ms),
+    );
+    timer?.unref?.();
+  }
+  function acordarWorker() {
+    if (!workerAtivo) return;
+    if (busy) acordado = true;
+    else agendarWorker(0);
+  }
   async function tick() {
-    if (busy || !ready) return;
+    if (busy || !ready) return 15000;
     busy = true;
+    let espera = 15000;
     try {
-      if (!(await lease())) return;
+      if (!(await lease())) return 15000;
       if (!recuperado) {
         await recuperar();
         recuperado = true;
       }
       const cfg = await config();
-      if (cfg.pausaGeral || whatsapp.state().status !== "conectado") return;
-      const lock = await m.Lease.findByPk("worker");
-      if (
-        lock.dados?.ultimoEnvio &&
-        agora() - new Date(lock.dados.ultimoEnvio) <
-          cfg.intervaloEnvioSegundos * 1000
-      )
-        return;
-      const jobs = await m.Followup.findAll({
-        where: { estado: "pendente", devido: { [Op.lte]: agora() } },
-        order: [["devido", "ASC"]],
-        limit: 20,
-      });
-      for (const job of jobs) {
-        if (
-          job.dados.tipo === "ia" &&
-          agora() - new Date(job.devido) > 5 * 60000
-        ) {
-          await job.update({ estado: "cancelado" });
-          continue;
-        }
-        if (agora() - new Date(job.devido) > cfg.atrasoMinutos * 60000) {
-          await job.update({
-            devido: R.proxima(new Date(agora().getTime() + 120000), cfg),
+      if (cfg.pausaGeral || whatsapp.state().status !== "conectado")
+        return 15000;
+      const lock = await m.Lease.findByPk("worker"),
+        campanhas = new Map(),
+        bloqueadas = new Set(),
+        vistos = new Set();
+      let avulsasBloqueadas = false;
+      // Ao bloquear uma campanha, a consulta seguinte pula todas as suas tarefas.
+      // Assim uma fila grande com intervalo longo não impede outra campanha pronta.
+      for (let lote = 0; lote < 10; lote++) {
+        const filtros = [{ estado: "pendente" }];
+        if (vistos.size) filtros.push({ id: { [Op.notIn]: [...vistos] } });
+        if (bloqueadas.size)
+          filtros.push({
+            [Op.or]: [
+              { campaignId: null },
+              { campaignId: { [Op.notIn]: [...bloqueadas] } },
+            ],
           });
-          await log("tarefa_reagendada", job.id, {});
-          continue;
-        }
-        try {
-          await processar(job, cfg);
-        } catch (e) {
-          await job.update({
-            estado: e.status === 410 ? "cancelado" : "humano",
+        if (avulsasBloqueadas) filtros.push({ campaignId: { [Op.ne]: null } });
+        const base = { [Op.and]: filtros };
+        const jobs = await m.Followup.findAll({
+          where: { [Op.and]: [base, { devido: { [Op.lte]: agora() } }] },
+          order: [
+            ["devido", "ASC"],
+            ["id", "ASC"],
+          ],
+          limit: 20,
+        });
+        if (!jobs.length) {
+          const proxima = await m.Followup.findOne({
+            where: base,
+            attributes: ["devido"],
+            order: [["devido", "ASC"]],
           });
-          await m.Lead.update({ humano: true }, { where: { id: job.leadId } });
-          await log("tarefa_revisao", job.id, { codigo: e.status || 500 });
+          if (proxima?.devido)
+            espera = Math.min(espera, new Date(proxima.devido) - agora());
+          return esperaWorker(espera);
         }
-        await lock.update({ dados: { ultimoEnvio: agora().toISOString() } });
-        break;
+        for (const job of jobs) {
+          if (
+            job.campaignId ? bloqueadas.has(job.campaignId) : avulsasBloqueadas
+          )
+            continue;
+          vistos.add(job.id);
+          if (
+            job.dados.tipo === "ia" &&
+            agora() - new Date(job.devido) > 5 * 60000
+          ) {
+            await job.update({ estado: "cancelado" });
+            continue;
+          }
+          if (agora() - new Date(job.devido) > cfg.atrasoMinutos * 60000) {
+            await job.update({
+              devido: R.proxima(new Date(agora().getTime() + 120000), cfg),
+            });
+            await log("tarefa_reagendada", job.id, {});
+            continue;
+          }
+          let campanha = null;
+          if (job.campaignId) {
+            if (!campanhas.has(job.campaignId))
+              campanhas.set(
+                job.campaignId,
+                await m.Campaign.findByPk(job.campaignId),
+              );
+            campanha = campanhas.get(job.campaignId);
+          }
+          const restante = esperaDisparo(campanha, lock.dados, cfg);
+          if (restante > 0) {
+            if (campanha?.dados.intervaloEnvioSegundos !== undefined) {
+              const liberadoEm = new Date(agora().getTime() + restante);
+              // Espera planejada pelo intervalo não é acúmulo causado por servidor parado.
+              // Preserva datas posteriores (etapas futuras e intervalos entre conteúdos).
+              await m.Followup.update(
+                { devido: liberadoEm },
+                {
+                  where: {
+                    campaignId: campanha.id,
+                    estado: "pendente",
+                    devido: { [Op.lt]: liberadoEm },
+                  },
+                },
+              );
+            }
+            espera = Math.min(espera, restante);
+            if (job.campaignId) bloqueadas.add(job.campaignId);
+            else avulsasBloqueadas = true;
+            continue;
+          }
+          let reservado = false;
+          try {
+            await processar(job, cfg, async (c) => {
+              await registrarDisparo(lock, c);
+              reservado = true;
+            });
+          } catch (e) {
+            await job.update({
+              estado: e.status === 410 ? "cancelado" : "humano",
+            });
+            await m.Lead.update(
+              { humano: true },
+              { where: { id: job.leadId } },
+            );
+            await log("tarefa_revisao", job.id, { codigo: e.status || 500 });
+          }
+          if (reservado) return 1000;
+        }
       }
+      return 1000;
     } catch {
       await log("worker_falhou", "", {}).catch(() => {});
+      return 15000;
     } finally {
       await m.Lease.update(
         { ate: agora() },
@@ -1259,11 +1435,12 @@ function criarServico({
       void whatsapp
         .conectar()
         .catch(() => log("restauracao_whatsapp_falhou", "", {}));
-    timer = setInterval(() => void tick(), 15000);
-    timer.unref?.();
+    workerAtivo = true;
+    agendarWorker(0);
   }
   async function parar() {
-    clearInterval(timer);
+    workerAtivo = false;
+    workerTimers.clearTimeout(timer);
     ready = false;
     await whatsapp.parar();
     await m.Lease.update({ ate: agora() }, { where: { id: "worker", dono } });

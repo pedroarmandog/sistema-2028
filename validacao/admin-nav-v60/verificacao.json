@@ -1,0 +1,18 @@
+{
+  "data": "2026-12-29",
+  "status": "OK",
+  "arquivosAplicacao": [
+    "frontend/painel-admin/admin-dashboard.html",
+    "frontend/painel-admin/admin-dashboard.css"
+  ],
+  "checks": [
+    "HTML e CSS válidos no parser",
+    "Duas opções com ícones Font Awesome já usado no painel",
+    "Tipografia, preenchimento, altura, alinhamento e cores iguais às abas existentes",
+    "Links externos preservados e excluídos do seletor de alternância das abas",
+    "Demais seções HTML preservadas",
+    "JavaScript preservado",
+    "Regras responsivas e de foco de teclado presentes"
+  ],
+  "limite": "Geometria e aparência em navegador real não verificadas: instalação local do Chromium está incompleta. Font Awesome externo não foi carregado no ensaio isolado."
+}

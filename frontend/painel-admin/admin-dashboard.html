@@ -10,7 +10,7 @@
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
     />
-    <link rel="stylesheet" href="admin-dashboard.css" />
+    <link rel="stylesheet" href="admin-dashboard.css?v=20261229-nav60" />
   <link rel="stylesheet" href="/components/pethub-ia/estilos.css?v=3" data-ia-css="1">
   </head>
   <body>
@@ -62,8 +62,14 @@
         <button class="tab-btn" data-tab="acessos">
           <i class="fas fa-users-cog"></i> Acessos
         </button>
-        <a href="/painel-admin/sales-ai/" class="connect-admin-link" style="display:inline-flex;align-items:center;padding:12px 18px;color:inherit;text-decoration:none">PetHub Sales AI</a>
-        <a class="connect-admin-link" href="/integracoes/admin.html" style="display:inline-flex;align-items:center;padding:12px 18px;color:inherit;text-decoration:none">PetHub Connect — Integração MCP</a>
+        <a href="/painel-admin/sales-ai/" class="connect-admin-link admin-module-link admin-module-sales">
+          <i class="fas fa-bullhorn" aria-hidden="true"></i>
+          <span>PetHub Sales AI</span>
+        </a>
+        <a class="connect-admin-link admin-module-link admin-module-connect" href="/integracoes/admin.html">
+          <i class="fas fa-plug" aria-hidden="true"></i>
+          <span>PetHub Connect<small>Integração MCP</small></span>
+        </a>
       </nav>
 
       <!-- ═══════ TAB DASHBOARD ═══════ -->

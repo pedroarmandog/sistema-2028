@@ -154,7 +154,11 @@ test("recuperação de crash marca envio reservado como incerto e nunca reenvia 
   assert.equal(f.sent.length, 0);
 });
 test("variáveis ausentes bloqueiam envio, com alternativa configurável", () => {
-  assert.throws(() => R.variaveis("Oi {{nome}}", {}, R.defaults), /sem valor/);
+  assert.equal(R.variaveis("Olá, {{nome}}!", {}, R.defaults), "Olá, tudo bem!");
+  assert.throws(
+    () => R.variaveis("Empresa: {{empresa}}", {}, R.defaults),
+    /sem valor/,
+  );
   assert.equal(
     R.variaveis(
       "Oi {{nome}}",
@@ -169,8 +173,15 @@ test("variáveis ausentes bloqueiam envio, com alternativa configurável", () =>
 });
 test("limites de sequência e janelas comerciais são validados", () => {
   assert.throws(() => R.sequencia([]));
+  assert.equal(
+    R.sequencia([{ aposHoras: 0, conteudos: [{ texto: "a" }] }])[0].aposHoras,
+    0,
+  );
   assert.throws(() =>
-    R.sequencia([{ aposHoras: 0, conteudos: [{ texto: "a" }] }]),
+    R.sequencia([
+      { aposHoras: 0, conteudos: [{ texto: "a" }] },
+      { aposHoras: 0, conteudos: [{ texto: "b" }] },
+    ]),
   );
   assert.throws(() => R.validarConfig({ ...R.defaults, dias: [] }));
   assert.equal(

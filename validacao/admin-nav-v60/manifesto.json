@@ -1,0 +1,12 @@
+[
+  {
+    "path": "frontend/painel-admin/admin-dashboard.html",
+    "base": "b2b53fe3ada3e1ab650dd298c95dbb3568a4f140",
+    "sha256": "68a972617c51edc6976c3598ad40611ce559a6eede9d91dc65340c31592aa3b3"
+  },
+  {
+    "path": "frontend/painel-admin/admin-dashboard.css",
+    "base": "1eb7a021bbcd5b5481b33b8a216d6f5f9bb5f0ef",
+    "sha256": "5281af400e604d3148b66ff25020518d0c14689d4547be9cf23be1cfcdb1d005"
+  }
+]

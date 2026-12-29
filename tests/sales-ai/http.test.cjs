@@ -143,3 +143,25 @@ if (require.main === module) {
     assert.equal(r.body[0].texto, "Olá");
   });
 }
+if (require.main === module)
+  test("conectar responde 202 sem esperar socket, QR ou pareamento", async (t) => {
+    let resolve,
+      state = { status: "desconectado" };
+    const f = await servidor(t, {
+      waOptions: {
+        state: () => state,
+        conectar: async () => {
+          state = { status: "conectando", etapa: "carregando_baileys" };
+          await new Promise((r) => (resolve = r));
+          return state;
+        },
+      },
+    });
+    const response = await f.call("whatsapp/conectar", "POST", {
+      confirmar: true,
+    });
+    assert.equal(response.status, 202);
+    assert.equal(response.body.status, "conectando");
+    assert.equal(f.sent.length, 0);
+    resolve();
+  });

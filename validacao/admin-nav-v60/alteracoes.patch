@@ -1,0 +1,125 @@
+--- a/frontend/painel-admin/admin-dashboard.html
++++ b/frontend/painel-admin/admin-dashboard.html
+@@ -10,7 +10,7 @@
+       rel="stylesheet"
+       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+     />
+-    <link rel="stylesheet" href="admin-dashboard.css" />
++    <link rel="stylesheet" href="admin-dashboard.css?v=20261229-nav60" />
+   <link rel="stylesheet" href="/components/pethub-ia/estilos.css?v=3" data-ia-css="1">
+   </head>
+   <body>
+@@ -62,8 +62,14 @@
+         <button class="tab-btn" data-tab="acessos">
+           <i class="fas fa-users-cog"></i> Acessos
+         </button>
+-        <a href="/painel-admin/sales-ai/" class="connect-admin-link" style="display:inline-flex;align-items:center;padding:12px 18px;color:inherit;text-decoration:none">PetHub Sales AI</a>
+-        <a class="connect-admin-link" href="/integracoes/admin.html" style="display:inline-flex;align-items:center;padding:12px 18px;color:inherit;text-decoration:none">PetHub Connect — Integração MCP</a>
++        <a href="/painel-admin/sales-ai/" class="connect-admin-link admin-module-link admin-module-sales">
++          <i class="fas fa-bullhorn" aria-hidden="true"></i>
++          <span>PetHub Sales AI</span>
++        </a>
++        <a class="connect-admin-link admin-module-link admin-module-connect" href="/integracoes/admin.html">
++          <i class="fas fa-plug" aria-hidden="true"></i>
++          <span>PetHub Connect<small>Integração MCP</small></span>
++        </a>
+       </nav>
+ 
+       <!-- ═══════ TAB DASHBOARD ═══════ -->
+--- a/frontend/painel-admin/admin-dashboard.css
++++ b/frontend/painel-admin/admin-dashboard.css
+@@ -122,6 +122,8 @@
+ /* ── Tabs ───────────────────────────── */
+ .tabs-nav {
+   display: flex;
++  flex-wrap: wrap;
++  align-items: stretch;
+   gap: 4px;
+   margin-bottom: 24px;
+   background: #fff;
+@@ -129,15 +131,20 @@
+   padding: 6px;
+   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+ }
+-.tab-btn {
+-  flex: 1;
+-  padding: 12px 20px;
++.tab-btn,
++.tabs-nav > .admin-module-link {
++  flex: 1 1 110px;
++  min-width: 0;
++  min-height: 54px;
++  padding: 12px 14px;
+   border: none;
+   background: transparent;
+   border-radius: 8px;
++  font-family: inherit;
+   font-size: 14px;
+   font-weight: 600;
+-  color: #888;
++  line-height: 1.35;
++  color: #666;
+   cursor: pointer;
+   transition: all 0.25s;
+   display: flex;
+@@ -145,9 +152,44 @@
+   justify-content: center;
+   gap: 8px;
+ }
+-.tab-btn:hover {
++.tabs-nav > .admin-module-link {
++  text-decoration: none;
++  text-align: center;
++}
++.tabs-nav > .admin-module-sales {
++  flex: 1.15 1 130px;
++}
++.tabs-nav > .admin-module-connect {
++  flex: 1.5 1 170px;
++}
++.tabs-nav > .admin-module-link span {
++  min-width: 0;
++}
++.tabs-nav > .admin-module-link small {
++  display: block;
++  margin-top: 2px;
++  font-size: 12px;
++  font-weight: 500;
++}
++.tabs-nav > .tab-btn > i,
++.tabs-nav > .admin-module-link > i {
++  flex-shrink: 0;
++  width: 18px;
++  color: #667eea;
++  text-align: center;
++}
++.tabs-nav > .tab-btn.active > i {
++  color: inherit;
++}
++.tab-btn:hover,
++.tabs-nav > .admin-module-link:hover {
+   color: #667eea;
+   background: rgba(102, 126, 234, 0.06);
++}
++.tab-btn:focus-visible,
++.tabs-nav > .admin-module-link:focus-visible {
++  outline: 2px solid #667eea;
++  outline-offset: 2px;
+ }
+ .tab-btn.active {
+   background: linear-gradient(135deg, #667eea, #764ba2);
+@@ -1235,6 +1277,14 @@
+   .tabs-nav {
+     flex-direction: column;
+   }
++  .tabs-nav > .tab-btn,
++  .tabs-nav > .admin-module-link {
++    flex: 0 0 auto;
++    width: 100%;
++    min-height: 48px;
++    justify-content: flex-start;
++    text-align: left;
++  }
+   .toolbar {
+     flex-direction: column;
+   }

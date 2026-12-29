@@ -1030,6 +1030,7 @@
             fim: "18:00",
             limiteDiario: 20,
             maxTentativas: 5,
+            intervaloEnvioSegundos: estado.config.intervaloEnvioSegundos ?? 60,
             sequencia: [
               {
                 ativo: true,
@@ -1047,6 +1048,26 @@
       ),
       data = b.dados,
       body = E("div");
+    data.intervaloEnvioSegundos ??= estado.config.intervaloEnvioSegundos ?? 60;
+    const intervalControl = field(
+      "Intervalo entre disparos (segundos)",
+      data.intervaloEnvioSegundos,
+      (v) => (data.intervaloEnvioSegundos = Number(v)),
+      { type: "number", required: true },
+    );
+    const intervalInput = intervalControl.querySelector("input");
+    intervalInput.min = "1";
+    intervalInput.max = "86400";
+    intervalInput.step = "1";
+    intervalInput.setAttribute("data-sa-campaign-interval", "");
+    intervalInput.setAttribute("aria-describedby", "sa-campaign-interval-help");
+    intervalControl.append(
+      E(
+        "small",
+        "Tempo mínimo entre envios desta campanha. Ex.: 1, 5, 10, 60 ou 120 segundos. Os conteúdos da mesma etapa também respeitam o intervalo próprio.",
+        { id: "sa-campaign-interval-help" },
+      ),
+    );
     const immediateControl = check(
       "Enviar a primeira mensagem ao iniciar, sem espera de 24 horas",
       data.sequencia[0]?.aposHoras === 0,
@@ -1068,7 +1089,7 @@
       }),
       immediateControl,
       notice(
-        "Sem espera significa entrar na fila ao iniciar. Dias, horários, limite diário e intervalo entre envios continuam valendo.",
+        "A primeira mensagem entra na fila ao iniciar. Os próximos disparos seguem o intervalo desta campanha, respeitando dias, horários e limite diário.",
       ),
       grid(
         field(
@@ -1088,6 +1109,7 @@
           (v) => (data.maxTentativas = Number(v)),
           { type: "number" },
         ),
+        intervalControl,
         field("Enviar a partir de", data.inicio, (v) => (data.inicio = v), {
           type: "time",
         }),
@@ -1248,6 +1270,7 @@
     form(
       d,
       async () => {
+        if (!intervalInput.reportValidity()) return;
         await req(
           old ? "campanhas/" + old.id : "campanhas",
           b,
@@ -1340,7 +1363,7 @@
         B("Abrir campanhas", () => show(4)),
       ),
       notice(
-        "Envios incertos não são reenviados automaticamente. Confira a conversa no WhatsApp antes de enviar manualmente. Tarefas atrasadas são reagendadas, com no máximo uma mensagem por ciclo e intervalo global.",
+        "Envios incertos não são reenviados automaticamente. Confira a conversa no WhatsApp antes de enviar manualmente. Tarefas atrasadas são reagendadas e os disparos respeitam o intervalo configurado em cada campanha.",
       ),
     );
     const rows = await api("tarefas");
@@ -1819,7 +1842,7 @@
             "intervaloContatoHoras",
           ],
           [
-            "Intervalo global entre envios (segundos)",
+            "Intervalo padrão para campanhas antigas e envios avulsos (segundos)",
             "intervaloEnvioSegundos",
           ],
           ["Armazenamento comercial (MB, até 100)", "storageMB"],

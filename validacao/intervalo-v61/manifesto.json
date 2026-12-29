@@ -1,0 +1,21 @@
+{
+  "versao": "v61",
+  "data": "2026-12-29",
+  "arquivos": [
+    {
+      "path": "backend/salesAI/servico.js",
+      "antes_git_blob": "99ea7ab66437685dba331965e2c589e6d79af466",
+      "depois_sha256": "4fa741e7e4dc65761746365b680b311b975ac23c316c1a0003dc93f3f681b349"
+    },
+    {
+      "path": "frontend/painel-admin/sales-ai/app.js",
+      "antes_git_blob": "8f76da2bbc3fbf6ac4fcf19cb0a2491269919056",
+      "depois_sha256": "808df0f1811fd01b1d67db76aca864ffe285d6da982407df35ab4b488a299d99"
+    },
+    {
+      "path": "frontend/painel-admin/sales-ai/index.html",
+      "antes_git_blob": "70e120c8c85b5a5c7c7f2cfe657e6618fcc7bc1a",
+      "depois_sha256": "fae83d52a9b8f568ff2e8f7c4fd6b3568cb745900263b5ec2a081aaed11ca95e"
+    }
+  ]
+}

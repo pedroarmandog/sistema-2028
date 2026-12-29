@@ -3,7 +3,7 @@ const { Sequelize } = require("sequelize"),
 const { modelos } = require("../../backend/salesAI/modelos"),
   { cofre } = require("../../backend/salesAI/segredos"),
   { criarServico } = require("../../backend/salesAI/servico");
-async function fixture(t, { fetchImpl, waOptions } = {}) {
+async function fixture(t, { fetchImpl, waOptions, workerTimers } = {}) {
   const db = new Sequelize({
     dialect: "sqlite",
     storage: ":memory:",
@@ -59,6 +59,7 @@ async function fixture(t, { fetchImpl, waOptions } = {}) {
     env,
     agora: () => new Date(now),
     waFactory: () => wa,
+    ...(workerTimers ? { workerTimers } : {}),
     fetchImpl:
       fetchImpl ||
       (async () => {

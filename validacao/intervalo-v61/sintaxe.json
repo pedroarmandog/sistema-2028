@@ -1,0 +1,10 @@
+[
+  {
+    "arquivo": "backend/salesAI/servico.js",
+    "sintaxe": "OK"
+  },
+  {
+    "arquivo": "frontend/painel-admin/sales-ai/app.js",
+    "sintaxe": "OK"
+  }
+]
