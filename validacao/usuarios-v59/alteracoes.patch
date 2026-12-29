@@ -1,0 +1,4222 @@
+--- a/backend/controllers/empresaPainelController.js
++++ b/backend/controllers/empresaPainelController.js
+@@ -180,13 +180,11 @@
+     return res.json(dados);
+   } catch (e) {
+     console.warn("[admin/editar-empresa]", e.code || e.name);
+-    return res
+-      .status(e.status || 500)
+-      .json({
+-        error: e.status
+-          ? e.message
+-          : "Não foi possível salvar os dados da empresa. Nenhuma alteração foi confirmada.",
+-      });
++    return res.status(e.status || 500).json({
++      error: e.status
++        ? e.message
++        : "Não foi possível salvar os dados da empresa. Nenhuma alteração foi confirmada.",
++    });
+   }
+ }
+ async function opcoesVinculo(req, res) {
+@@ -200,13 +198,11 @@
+       ),
+     );
+   } catch (e) {
+-    return res
+-      .status(e.status || 500)
+-      .json({
+-        error: e.status
+-          ? e.message
+-          : "Não foi possível carregar o vínculo da empresa.",
+-      });
++    return res.status(e.status || 500).json({
++      error: e.status
++        ? e.message
++        : "Não foi possível carregar o vínculo da empresa.",
++    });
+   }
+ }
+ 
+@@ -725,12 +721,12 @@
+           "Campos obrigatórios do usuário: usuario_nome, usuario_email, usuario_senha",
+       });
+     }
+-    if (usuario_senha.length < 6) {
+-      await t.rollback();
+-      return res
+-        .status(400)
+-        .json({ error: "A senha deve ter no mínimo 6 caracteres" });
+-    }
++    const regrasUsuario = require("../services/usuariosEmpresa");
++    const loginInicial = regrasUsuario
++      .texto(usuario_email, "Login")
++      .toLowerCase();
++    const nomeInicial = regrasUsuario.texto(usuario_nome, "Nome");
++    regrasUsuario.senhaValida(usuario_senha);
+ 
+     const cnpjLimpo = cnpj.replace(/\D/g, "");
+     if (cnpjLimpo.length !== 14) {
+@@ -750,7 +746,10 @@
+ 
+     // Verificar email do usuario duplicado
+     const usuarioExistente = await Usuario.findOne({
+-      where: { usuario: usuario_email },
++      where: sequelize.where(
++        sequelize.fn("LOWER", sequelize.col("usuario")),
++        loginInicial.toLowerCase(),
++      ),
+       transaction: t,
+     });
+     if (usuarioExistente) {
+@@ -824,20 +823,16 @@
+     // 3. Criar usuário vinculado à empresa
+     const usuario = await Usuario.create(
+       {
+-        nome: usuario_nome,
+-        usuario: usuario_email,
++        nome: nomeInicial,
++        usuario: loginInicial,
+         senha: usuario_senha, // bcrypt hook vai hashear automaticamente
+-        grupoUsuario: "Usuario",
++        grupoUsuario: "Administradores",
+         ativo: true,
+         permissoes: [],
+         empresas: [empresaSistema.id],
+       },
+       { transaction: t },
+     );
+-
+-    // Garantir que o JWT inclua explicitamente a empresa criada (compatibilidade)
+-    const usuarioPayload = usuario.toJSON();
+-    usuarioPayload.empresa_id = usuarioPayload.empresa_id || empresaSistema.id;
+ 
+     // Atualizar coluna legada `usuarios.empresa_id` quando presente (compatibilidade)
+     try {
+@@ -858,84 +853,8 @@
+       );
+     }
+ 
+-    // Gerar token do usuário criado para facilitar teste/login imediato
+-    const token = gerarTokenUsuario(usuarioPayload);
+-
++    // Cadastro administrativo não inicia sessão do cliente nem altera cookies do proprietário.
+     await t.commit();
+-
+-    // Enviar cookie de sessão do aplicativo (`pethub_token`) para que o navegador possa usar
+-    try {
+-      const cookieDomain = process.env.COOKIE_DOMAIN || null;
+-      const cookieSecure = process.env.COOKIE_SECURE === "1";
+-      const jwtCookieOptions = {
+-        httpOnly: true,
+-        sameSite: process.env.COOKIE_SAMESITE || "Lax",
+-        maxAge: 8 * 60 * 60 * 1000,
+-        path: "/",
+-      };
+-      if (cookieDomain) jwtCookieOptions.domain = cookieDomain;
+-      if (cookieSecure) jwtCookieOptions.secure = true;
+-
+-      res.cookie("pethub_token", token, jwtCookieOptions);
+-    } catch (e) {
+-      console.warn(
+-        "[admin/empresas/completa] falha ao setar cookie pethub_token",
+-        e && e.message,
+-      );
+-    }
+-
+-    // Compatibilidade com frontend legado: setar cookies públicos para nome/id
+-    try {
+-      // cookies não-httpOnly para leitura pelo frontend
+-      const cookieDomain = process.env.COOKIE_DOMAIN || null;
+-      const cookieSecure = process.env.COOKIE_SECURE === "1";
+-      const legacyOpts = {
+-        maxAge: 30 * 24 * 60 * 60 * 1000,
+-        path: "/",
+-      };
+-      if (cookieDomain) legacyOpts.domain = cookieDomain;
+-      if (cookieSecure) legacyOpts.secure = true;
+-
+-      res.cookie("usuarioLogadoId", String(usuario.id), legacyOpts);
+-      res.cookie("usuarioLogadoNome", usuario.nome || "", legacyOpts);
+-    } catch (e) {
+-      console.warn(
+-        "[admin/empresas/completa] falha ao setar cookies legados:",
+-        e && e.message,
+-      );
+-    }
+-
+-    // Registrar sessão ativa no DB para que o frontend detecte sessão 'ativa'
+-    try {
+-      const crypto = require("crypto");
+-      const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+-      const { registrarSessao } = require("../controllers/acessosController");
+-      const clientIp =
+-        req.headers["x-forwarded-for"] ||
+-        req.connection?.remoteAddress ||
+-        req.ip ||
+-        "";
+-      const ip =
+-        typeof clientIp === "string" ? clientIp.split(",")[0].trim() : "";
+-      const userAgent = req.headers["user-agent"] || "";
+-
+-      // empresaPainel é o registro criado no painel admin (usado para controle de acessos)
+-      await registrarSessao(
+-        usuario.id,
+-        empresaPainel.id,
+-        tokenHash,
+-        ip,
+-        userAgent,
+-      );
+-      console.log(
+-        `[admin/empresas/completa] Sessão registrada usuario=${usuario.id} empresaPainel=${empresaPainel.id}`,
+-      );
+-    } catch (e) {
+-      console.warn(
+-        "[admin/empresas/completa] falha ao registrar sessão no DB:",
+-        e && e.message,
+-      );
+-    }
+ 
+     return res.status(201).json({
+       message: "Empresa e usuário criados com sucesso!",
+@@ -945,12 +864,16 @@
+         id: usuario.id,
+         nome: usuario.nome,
+         usuario: usuario.usuario,
+-        token,
++        grupoUsuario: usuario.grupoUsuario,
+       },
+     });
+   } catch (err) {
+-    await t.rollback();
+-    console.error("[admin/empresas/completa] Erro ao criar:", err);
++    if (!t.finished) await t.rollback();
++    console.error("[admin/empresas/completa] Erro ao criar:", err.name);
++    if (err.name === "SequelizeUniqueConstraintError")
++      return res
++        .status(409)
++        .json({ error: "CNPJ ou login já cadastrado. Confira os dados." });
+     return res
+       .status(err.status || 500)
+       .json({ error: err.publica ? err.message : "Erro interno do servidor" });
+--- a/backend/controllers/usuarioController.js
++++ b/backend/controllers/usuarioController.js
+@@ -18,7 +18,9 @@
+ exports.login = async (req, res) => {
+   res.set?.("Cache-Control", "private, no-store");
+   try {
+-    const { usuario, senha } = req.body;
++    const { senha } = req.body || {};
++    const usuario =
++      typeof req.body?.usuario === "string" ? req.body.usuario.trim() : "";
+     const deviceId = req.body.device_id || null;
+ 
+     console.log("🔐 Tentativa de login:", usuario);
+@@ -28,7 +30,7 @@
+     });
+ 
+     // Validar dados
+-    if (!usuario || !senha) {
++    if (!usuario || typeof senha !== "string" || !senha) {
+       console.log("⚠️  Dados incompletos na tentativa de login");
+       return res
+         .status(400)
+@@ -45,7 +47,10 @@
+       // Primeiro: buscar usuário diretamente pelo campo 'usuario' (email)
+       console.log("👤 Tentando login direto via email do usuário:", usuario);
+       usuarioEncontrado = await Usuario.findOne({
+-        where: { usuario: usuario },
++        where: sequelize.where(
++          sequelize.fn("LOWER", sequelize.col("usuario")),
++          usuario.toLowerCase(),
++        ),
+       });
+ 
+       // Fallback: buscar via email da empresa (fluxo legado)
+@@ -62,26 +67,14 @@
+           console.log("✅ Empresa encontrada:", empresa.nome);
+           // Encontrar usuário ativo vinculado especificamente a esta empresa (campo `empresas`)
+           const usuariosAtivos = await Usuario.findAll({
+-            where: { ativo: true },
+-            attributes: ["id", "nome", "usuario", "empresas", "senha", "ativo"],
++            where: {
++              [Op.and]: [{ ativo: true }, UEmpresa.filtro(Usuario, empresa.id)],
++            },
+             order: [["id", "ASC"]],
+-            limit: 2000,
+           });
+-          usuarioEncontrado = usuariosAtivos.find((u) => {
+-            const arr = Array.isArray(u.empresas) ? u.empresas : [];
+-            return arr.some((item) => {
+-              if (item == null) return false;
+-              if (typeof item === "number")
+-                return Number(item) === Number(empresa.id);
+-              if (typeof item === "string")
+-                return String(item) === String(empresa.id);
+-              if (typeof item === "object") {
+-                const raw = item.id !== undefined ? item.id : item.empresaId;
+-                return raw != null && Number(raw) === Number(empresa.id);
+-              }
+-              return false;
+-            });
+-          });
++          usuarioEncontrado = usuariosAtivos.find((u) =>
++            UEmpresa.membros(u).includes(Number(empresa.id)),
++          );
+ 
+           if (usuarioEncontrado) {
+             loginViaEmpresa = true;
+@@ -110,7 +103,10 @@
+       // Buscar usuário pelo nome de usuário
+       console.log("👤 Tentando login via nome de usuário:", usuario);
+       usuarioEncontrado = await Usuario.findOne({
+-        where: { usuario: usuario },
++        where: sequelize.where(
++          sequelize.fn("LOWER", sequelize.col("usuario")),
++          usuario.toLowerCase(),
++        ),
+       });
+     }
+ 
+@@ -207,6 +203,20 @@
+       });
+     }
+ 
++    // A conta inicial legada é recuperada após validar sua senha e a empresa.
++    // Novos usuários comuns usam o perfil plural "Usuários" e não entram nesta regra.
++    if (
++      /^(usuario|usuário)$/i.test(
++        String(usuarioEncontrado.grupoUsuario || "").trim(),
++      )
++    ) {
++      await UsuariosEmpresa.repararInicial(_empresaId);
++      const atualizado = await Usuario.findByPk(usuarioEncontrado.id, {
++        attributes: ["grupoUsuario"],
++      });
++      usuarioEncontrado.setDataValue("grupoUsuario", atualizado.grupoUsuario);
++    }
++
+     // Verificar limite de acessos simultâneos
+     const limiteCheck = await verificarLimiteAcessos(_empresaId);
+ 
+@@ -273,8 +283,7 @@
+     res.cookie("pethub_token", token, cookieOptions);
+ 
+     // Remover senha antes de retornar
+-    const usuarioData = usuarioEncontrado.toJSON();
+-    delete usuarioData.senha;
++    const usuarioData = UEmpresa.dto(usuarioEncontrado, empresaIdParaToken);
+ 
+     console.log("📤 Enviando resposta:", {
+       id: usuarioData.id,
+@@ -298,75 +307,40 @@
+   }
+ };
+ 
+-// Operações de usuários limitadas à empresa e à permissão administrativa local.
++// Operações da empresa; nenhuma credencial do Admin central é reutilizada aqui.
+ const UEmpresa = require("../services/multiempresa/usuarios"),
+-  Seg = require("../services/multiempresa/contexto");
++  Seg = require("../services/multiempresa/contexto"),
++  UsuariosEmpresa = require("../services/usuariosEmpresa");
+ const wrapUsuario = (fn) => async (req, res) => {
++  res.set("Cache-Control", "private, no-store");
+   try {
+     Seg.empresa(req);
+     await fn(req, res);
+   } catch (e) {
++    if (e.name === "SequelizeUniqueConstraintError")
++      return res
++        .status(409)
++        .json({ error: "Este login já está em uso. Escolha outro." });
+     Seg.resposta(res, e);
+   }
+ };
+-exports.listarUsuarios = wrapUsuario(async (req, res) => {
+-  await UEmpresa.gerenciar(req, Usuario);
+-  const emp = Seg.empresa(req),
+-    rows = await Usuario.findAll({
+-      where: UEmpresa.filtro(Usuario, emp),
+-      attributes: { exclude: ["senha"] },
+-      order: [["nome", "ASC"]],
+-    });
+-  res.json(
+-    rows
+-      .filter((u) => UEmpresa.membros(u).includes(emp))
+-      .map((u) => UEmpresa.dto(u, emp)),
+-  );
+-});
+-exports.buscarUsuario = wrapUsuario(async (req, res) => {
+-  // Ler o próprio perfil não concede permissão de gerenciar outros usuários.
+-  if (Number(req.params.id) !== Number(req.user.id))
+-    await UEmpresa.gerenciar(req, Usuario);
+-  res.set("Cache-Control", "private, no-store");
+-  res.json(UEmpresa.dto(await UEmpresa.alvo(req, Usuario), Seg.empresa(req)));
+-});
+-function dadosUsuario(body, emp) {
+-  const d = {};
+-  for (const k of [
+-    "nome",
+-    "usuario",
+-    "senha",
+-    "grupoUsuario",
+-    "funcionario",
+-    "ativo",
+-    "permissoes",
+-  ])
+-    if (body[k] !== undefined) d[k] = body[k];
+-  d.empresas = [emp];
+-  return d;
+-}
+-exports.criarUsuario = wrapUsuario(async (req, res) => {
+-  await UEmpresa.gerenciar(req, Usuario);
+-  const emp = Seg.empresa(req);
+-  const u = await Usuario.create(dadosUsuario(req.body, emp));
+-  res.status(201).json(UEmpresa.dto(u, emp));
+-});
+-exports.atualizarUsuario = wrapUsuario(async (req, res) => {
+-  await UEmpresa.gerenciar(req, Usuario);
+-  const u = await UEmpresa.alvo(req, Usuario, { mutacao: true }),
+-    d = dadosUsuario(req.body, Seg.empresa(req));
+-  if (!d.senha?.trim()) delete d.senha;
+-  await u.update(d);
+-  require("../middleware/authUser").invalidateUserCache(u.id);
+-  res.json(UEmpresa.dto(u, Seg.empresa(req)));
+-});
++exports.contextoUsuarios = wrapUsuario(async (req, res) =>
++  res.json(await UsuariosEmpresa.contexto(req)),
++);
++exports.listarUsuarios = wrapUsuario(async (req, res) =>
++  res.json(await UsuariosEmpresa.listar(req)),
++);
++exports.buscarUsuario = wrapUsuario(async (req, res) =>
++  res.json(await UsuariosEmpresa.buscar(req)),
++);
++exports.criarUsuario = wrapUsuario(async (req, res) =>
++  res.status(201).json(await UsuariosEmpresa.mutar(req, "criar")),
++);
++exports.atualizarUsuario = wrapUsuario(async (req, res) =>
++  res.json(await UsuariosEmpresa.mutar(req, "atualizar")),
++);
+ exports.deletarUsuario = wrapUsuario(async (req, res) => {
+-  await UEmpresa.gerenciar(req, Usuario);
+-  const u = await UEmpresa.alvo(req, Usuario, { mutacao: true });
+-  if (Number(u.id) === Number(req.user.id))
+-    throw Seg.falha("Não exclua seu próprio acesso nesta operação.", 409);
+-  await u.destroy();
+-  require("../middleware/authUser").invalidateUserCache(u.id);
++  await UsuariosEmpresa.mutar(req, "excluir");
+   res.json({ mensagem: "Usuário excluído." });
+ });
+ 
+--- a/backend/routes/usuarioRoutes.js
++++ b/backend/routes/usuarioRoutes.js
+@@ -178,6 +178,7 @@
+ });
+ 
+ // Rotas de usuários
++router.get("/contexto", authUser, usuarioController.contextoUsuarios);
+ router.get("/", authUser, usuarioController.listarUsuarios);
+ router.get("/:id", authUser, usuarioController.buscarUsuario);
+ router.post("/", authUser, usuarioController.criarUsuario);
+--- a/backend/services/multiempresa/usuarios.js
++++ b/backend/services/multiempresa/usuarios.js
+@@ -3,7 +3,7 @@
+   { Op } = require("sequelize");
+ function membros(u) {
+   let a = u?.empresas;
+-  if (typeof a === "string") {
++  for (let i = 0; i < 2 && typeof a === "string"; i++) {
+     try {
+       a = JSON.parse(a);
+     } catch {
+@@ -24,10 +24,19 @@
+ }
+ function filtro(Model, emp) {
+   const db = Model.sequelize;
+-  if (db.getDialect() === "sqlite")
++  const col = db.getQueryInterface().quoteIdentifier("empresas");
++  if (db.getDialect() === "sqlite") {
++    let json = col;
++    for (let i = 0; i < 2; i++)
++      json = `CASE WHEN json_valid(${json}) THEN CASE WHEN json_type(${json})='text' AND json_valid(json_extract(${json},'$')) THEN json_extract(${json},'$') ELSE ${json} END ELSE '[]' END`;
+     return db.literal(
+-      `EXISTS (SELECT 1 FROM json_each("${Model.name}"."empresas") j WHERE CAST(CASE WHEN j.type='object' THEN COALESCE(json_extract(j.value,'$.id'),json_extract(j.value,'$.empresaId')) ELSE j.value END AS INTEGER) = ${Number(emp)})`,
++      `EXISTS (SELECT 1 FROM json_each(${json}) j WHERE CAST(CASE WHEN j.type='object' THEN COALESCE(json_extract(j.value,'$.id'),json_extract(j.value,'$.empresaId')) ELSE j.value END AS INTEGER) = ${Number(emp)})`,
+     );
++  }
++  let source = col;
++  for (let i = 0; i < 2; i++)
++    source = `CASE WHEN JSON_TYPE(${source})='STRING' AND JSON_VALID(JSON_UNQUOTE(${source})) THEN JSON_UNQUOTE(${source}) ELSE ${source} END`;
++  const json = db.literal(source);
+   return {
+     [Op.or]: [
+       emp,
+@@ -36,12 +45,7 @@
+       { id: String(emp) },
+       { empresaId: emp },
+       { empresaId: String(emp) },
+-    ].map((v) =>
+-      db.where(
+-        db.fn("JSON_CONTAINS", db.col("empresas"), JSON.stringify(v)),
+-        1,
+-      ),
+-    ),
++    ].map((v) => db.where(db.fn("JSON_CONTAINS", json, JSON.stringify(v)), 1)),
+   };
+ }
+ async function gerenciar(req, Usuario) {
+@@ -50,28 +54,7 @@
+       attributes: ["id", "grupoUsuario", "permissoes", "empresas"],
+     });
+   if (!u || !membros(u).includes(emp)) throw S.falha("Acesso negado.", 403);
+-  let p = u.permissoes;
+-  if (typeof p === "string") {
+-    try {
+-      p = JSON.parse(p);
+-    } catch {
+-      p = [];
+-    }
+-  }
+-  const role = String(u.grupoUsuario || "").toLowerCase();
+-  if (
+-    !["admin", "master", "acesso total"].some((x) => role.includes(x)) &&
+-    !(
+-      Array.isArray(p) &&
+-      p.some((x) =>
+-        [
+-          "configuracao.usuario",
+-          "configuracao.usuarios",
+-          "usuario.gerenciar",
+-        ].includes(x),
+-      )
+-    )
+-  )
++  if (!require("../usuariosEmpresa").gerencia(u))
+     throw S.falha("Sem permissão para gerenciar usuários.", 403);
+   return u;
+ }
+@@ -88,9 +71,22 @@
+   return u;
+ }
+ function dto(u, emp) {
+-  const b = u.toJSON ? u.toJSON() : { ...u };
+-  delete b.senha;
++  const source = u.toJSON ? u.toJSON() : u,
++    b = {};
++  for (const k of [
++    "id",
++    "nome",
++    "usuario",
++    "grupoUsuario",
++    "profissionalId",
++    "ativo",
++    "permissoes",
++    "createdAt",
++    "updatedAt",
++  ])
++    if (source[k] !== undefined) b[k] = source[k];
+   b.empresas = [emp];
++  b.compartilhado = membros(u).length > 1;
+   return b;
+ }
+ module.exports = { membros, filtro, gerenciar, alvo, dto };
+--- a/frontend/configuracoes/usuario.html
++++ b/frontend/configuracoes/usuario.html
+@@ -800,7 +800,7 @@
+           </div>
+           
+           <div class="header-actions">
+-            <button class="btn-adicionar-usuario" onclick="window.location.href='./novo-usuario.html'">
++            <button class="btn-adicionar-usuario">
+               <i class="fas fa-plus"></i>
+               Adicionar Usuário
+             </button>
+@@ -814,7 +814,7 @@
+               </select>
+             </div>
+             
+-            <button class="btn-compartilhar">
++            <button class="btn-compartilhar" title="Exportar os usuários desta página em CSV">
+               <i class="fas fa-share-alt"></i>
+               Compartilhar
+             </button>
+@@ -828,30 +828,11 @@
+               <tr>
+                 <th>Código</th>
+                 <th>Nome</th>
+-                <th>Status</th>
++                <th>Login</th><th>Perfil de acesso</th><th>Status</th>
+                 <th>Ações</th>
+               </tr>
+             </thead>
+-            <tbody>
+-              <!-- Usuário LOGIN INICIAL já existente no sistema -->
+-              <tr>
+-                <td>2</td>
+-                <td>LOGIN INICIAL</td>
+-                <td>
+-                  <span class="status-badge active">
+-                    <i class="fas fa-check"></i>
+-                    Ativo
+-                  </span>
+-                </td>
+-                <td class="actions-column">
+-                  <button class="btn-action btn-edit" onclick="handleEditUsuario('2')" title="Editar">
+-                    <i class="fas fa-edit"></i>
+-                  </button>
+-                  <button class="btn-action btn-delete" onclick="handleDeleteUsuario('2')" title="Excluir">
+-                    <i class="fas fa-trash"></i>
+-                  </button>
+-                </td>
+-              </tr>
++            <tbody><tr><td colspan="6" role="status">Carregando usuários…</td></tr>
+             </tbody>
+           </table>
+         </div>
+@@ -859,7 +840,7 @@
+         <!-- Paginação -->
+         <div class="pagination-container">
+           <div class="pagination-info">
+-            Mostrando 1-1 de 1 usuários
++            Mostrando 0–0 de 0 usuários
+           </div>
+           
+           <div class="pagination-controls">
+@@ -874,7 +855,7 @@
+             </div>
+             
+             <div class="page-navigation">
+-              <span class="page-info">1 - 3 de 3</span>
++              <span class="page-info">0–0 de 0</span>
+               <button class="btn-page" disabled>
+                 <i class="fas fa-chevron-left"></i>
+               </button>
+@@ -888,13 +869,14 @@
+     </div>
+ 
+     <!-- Botão flutuante para adicionar usuário -->
+-    <button class="btn-floating-add" title="Adicionar Usuário" onclick="window.location.href='./novo-usuario.html'">
++    <button class="btn-floating-add" title="Adicionar Usuário">
+       <i class="fas fa-plus"></i>
+     </button>
+   </div>
+ 
+   <!-- Script do menu (copiar para sua página) -->
+-  <script src="./usuario.js"></script>
++  <script src="./usuarios-api.js?v=20261228-usuarios59"></script>
++  <script src="./usuario.js?v=20261228-usuarios59"></script>
+   <!-- Script global do calendário (copia do dashboard) -->
+   <script src="../novo-atendimento-global.js?v=20261127-codigos1"></script>
+ 
+--- a/frontend/configuracoes/usuario.js
++++ b/frontend/configuracoes/usuario.js
+@@ -433,450 +433,227 @@
+   }, 200);
+ });
+ 
+-// ==========================================
+-// USUÁRIOS - FUNCIONALIDADES
+-// ==========================================
+-
+-// Estado global dos usuários
+-let usuariosData = [];
+-let currentPage = 1;
+-const itemsPerPage = 10;
+-let filteredUsuarios = [];
+-
+-// Elementos da página
+-let searchInput,
+-  searchBtn,
+-  usuarioTable,
+-  paginationInfo,
+-  statusFilter,
+-  itemsPerPageSelect;
+-let btnAdicionarUsuario, btnCompartilhar, btnFloatingAdd;
+-
+-// Inicialização da página de usuários
+-function initializeUsuarios() {
+-  console.log("Inicializando página de usuários...");
+-
+-  // Obter elementos da página
+-  searchInput = document.querySelector("#searchUsuario");
+-  searchBtn = document.querySelector(".btn-pesquisar");
+-  usuarioTable = document.querySelector(".usuario-table tbody");
+-  paginationInfo = document.querySelector(".pagination-info");
+-  statusFilter = document.querySelector("#statusFilter");
+-  itemsPerPageSelect = document.querySelector("#itemsPerPage");
+-  btnAdicionarUsuario = document.querySelector(".btn-adicionar-usuario");
+-  btnCompartilhar = document.querySelector(".btn-compartilhar");
+-  btnFloatingAdd = document.querySelector(".btn-floating-add");
+-
+-  // Verificar se estamos na página de usuários
+-  if (!usuarioTable) {
+-    console.log("Não é a página de usuários, pulando inicialização");
+-    return;
+-  }
+-
+-  // Configurar eventos
+-  setupEventListeners();
+-
+-  // Carregar usuários do backend
+-  carregarUsuarios();
+-
+-  console.log("Página de usuários inicializada com sucesso");
+-}
+-
+-// Carregar usuários do backend
+-async function carregarUsuarios() {
+-  try {
+-    const API_BASE =
+-      (window.__API_BASE__ && window.__API_BASE__.toString()) ||
+-      window.location.origin;
+-    const response = await fetch(API_BASE + "/api/usuarios");
+-
+-    if (!response.ok) {
+-      throw new Error(`Erro HTTP: ${response.status}`);
+-    }
+-
+-    const usuarios = await response.json();
+-    console.log("Usuários carregados do backend:", usuarios);
+-
+-    // Mapear para o formato esperado pela UI
+-    usuariosData = usuarios.map((u) => ({
+-      id: u.id,
+-      codigo: u.id,
+-      nome: u.nome,
+-      usuario: u.usuario,
+-      grupoUsuario: u.grupoUsuario,
+-      status: u.ativo ? "ativo" : "inativo",
+-      dataCriacao: u.createdAt
+-        ? new Date(u.createdAt).toLocaleDateString("pt-BR")
+-        : "",
+-      ultimoLogin: u.updatedAt
+-        ? new Date(u.updatedAt).toLocaleDateString("pt-BR")
+-        : "",
+-    }));
+-
+-    // Renderizar usuários
+-    filteredUsuarios = [...usuariosData];
+-    renderUsuarios();
+-    updatePagination();
+-  } catch (error) {
+-    console.error("Erro ao carregar usuários:", error);
+-    // Em caso de erro, manter array vazio
+-    usuariosData = [];
+-    filteredUsuarios = [];
+-    renderUsuarios();
+-  }
+-}
+-
+-// Configurar eventos
+-function setupEventListeners() {
+-  // Pesquisa
+-  if (searchInput) {
+-    searchInput.addEventListener("input", debounce(handleSearch, 300));
+-    searchInput.addEventListener("keypress", (e) => {
++// Usuários: a lista e os totais vêm da mesma consulta autenticada.
++(() => {
++  "use strict";
++  const ready = async () => {
++    const $ = (s) => document.querySelector(s),
++      tbody = $(".usuario-table tbody");
++    if (!tbody) return;
++    const api = window.PetHubUsuariosAPI.request;
++    let ctx,
++      page = 1,
++      total = 0,
++      rows = [],
++      seq = 0,
++      loading = false;
++    const previous = $(".btn-page"),
++      next = document.querySelectorAll(".btn-page")[1];
++    previous.setAttribute("aria-label", "Página anterior");
++    next.setAttribute("aria-label", "Próxima página");
++    function counters() {
++      const size = Number($("#itemsPerPage").value),
++        start = total ? (page - 1) * size + 1 : 0,
++        end = Math.min(page * size, total);
++      $(".pagination-info").textContent =
++        `Mostrando ${start}–${end} de ${total} usuários`;
++      $(".page-info").textContent = `${start}–${end} de ${total}`;
++      previous.disabled = loading || page <= 1;
++      next.disabled = loading || page * size >= total;
++    }
++    function state(text, retry = false) {
++      tbody.replaceChildren();
++      const tr = document.createElement("tr"),
++        td = document.createElement("td");
++      td.colSpan = 6;
++      td.style.padding = "40px 20px";
++      td.setAttribute("role", "status");
++      td.textContent = text;
++      if (retry) {
++        const b = document.createElement("button");
++        b.type = "button";
++        b.className = "btn-pesquisar";
++        b.textContent = "Tentar novamente";
++        b.addEventListener("click", () => load());
++        td.append(document.createElement("br"), b);
++      }
++      tr.append(td);
++      tbody.append(tr);
++    }
++    function render() {
++      tbody.replaceChildren();
++      if (!rows.length)
++        return state("Nenhum usuário encontrado com os filtros informados.");
++      rows.forEach((u) => {
++        const tr = document.createElement("tr");
++        [
++          u.id,
++          `${u.nome}${u.id === ctx.usuario.id ? " (Você)" : ""}`,
++          u.usuario,
++          u.grupoUsuario || "Sem perfil",
++        ].forEach((v) => {
++          const td = document.createElement("td");
++          td.textContent = v;
++          tr.append(td);
++        });
++        const td = document.createElement("td"),
++          badge = document.createElement("span");
++        badge.className = "status-badge " + (u.ativo ? "active" : "inactive");
++        badge.textContent = u.ativo ? "Ativo" : "Inativo";
++        td.append(badge);
++        tr.append(td);
++        const actions = document.createElement("td");
++        actions.className = "actions-column";
++        const edit = document.createElement("a");
++        edit.className = "btn-action btn-edit";
++        edit.href = "./novo-usuario.html?id=" + encodeURIComponent(u.id);
++        edit.textContent = "Editar";
++        edit.setAttribute("aria-label", "Editar " + u.nome);
++        actions.append(edit);
++        if (ctx.podeGerenciar && u.id !== ctx.usuario.id) {
++          const del = document.createElement("button");
++          del.className = "btn-action btn-delete";
++          del.textContent = "Excluir";
++          del.type = "button";
++          del.addEventListener("click", async () => {
++            if (
++              !window.confirm(
++                `Excluir o usuário ${u.nome}? Para preservar o cadastro, você pode desativá-lo em Editar.`,
++              )
++            )
++              return;
++            del.disabled = true;
++            try {
++              await api("/" + u.id, { method: "DELETE" });
++              await load();
++            } catch (e) {
++              notice(e.message);
++              del.disabled = false;
++            }
++          });
++          actions.append(del);
++        }
++        tr.append(actions);
++        tbody.append(tr);
++      });
++    }
++    const alert = document.createElement("p");
++    alert.setAttribute("role", "alert");
++    alert.style.padding = "12px 20px";
++    alert.hidden = true;
++    $(".usuarios-container, .usuario-container, .table-container").before(
++      alert,
++    );
++    function notice(text) {
++      alert.textContent = text;
++      alert.hidden = false;
++    }
++    async function load() {
++      const n = ++seq;
++      loading = true;
++      total = 0;
++      rows = [];
++      counters();
++      state("Carregando usuários…");
++      alert.hidden = true;
++      try {
++        if (!ctx) ctx = await api("/contexto");
++        document
++          .querySelectorAll(".btn-adicionar-usuario,.btn-floating-add")
++          .forEach((b) => {
++            b.hidden = !ctx.podeGerenciar;
++            b.style.display = ctx.podeGerenciar ? "" : "none";
++          });
++        const params = new URLSearchParams({
++          paginado: "1",
++          pagina: String(page),
++          tamanho: $("#itemsPerPage").value,
++          busca: $("#searchUsuario").value.trim(),
++          status: $("#statusFilter").value,
++        });
++        const data = await api("/?" + params);
++        if (n !== seq) return;
++        rows = data.usuarios;
++        total = data.total;
++        page = data.pagina;
++        render();
++      } catch (e) {
++        if (n !== seq) return;
++        state("Falha ao consultar usuários: " + e.message, true);
++      } finally {
++        if (n === seq) {
++          loading = false;
++          counters();
++        }
++      }
++    }
++    $(".btn-pesquisar").addEventListener("click", () => {
++      page = 1;
++      load();
++    });
++    $("#searchUsuario").addEventListener("keydown", (e) => {
+       if (e.key === "Enter") {
+         e.preventDefault();
+-        handleSearch();
++        page = 1;
++        load();
+       }
+     });
+-  }
+-
+-  if (searchBtn) {
+-    searchBtn.addEventListener("click", handleSearch);
+-  }
+-
+-  // Filtro de status
+-  if (statusFilter) {
+-    statusFilter.addEventListener("change", handleStatusFilter);
+-  }
+-
+-  // Items por página
+-  if (itemsPerPageSelect) {
+-    itemsPerPageSelect.addEventListener("change", handleItemsPerPageChange);
+-  }
+-
+-  // Botões de ação
+-  if (btnAdicionarUsuario) {
+-    btnAdicionarUsuario.addEventListener("click", handleAddUsuario);
+-  }
+-
+-  if (btnCompartilhar) {
+-    btnCompartilhar.addEventListener("click", handleCompartilhar);
+-  }
+-
+-  if (btnFloatingAdd) {
+-    btnFloatingAdd.addEventListener("click", handleAddUsuario);
+-  }
+-}
+-
+-// Renderizar lista de usuários
+-function renderUsuarios() {
+-  if (!usuarioTable) return;
+-
+-  // Calcular paginação
+-  const startIndex = (currentPage - 1) * itemsPerPage;
+-  const endIndex = startIndex + itemsPerPage;
+-  const paginatedUsuarios = filteredUsuarios.slice(startIndex, endIndex);
+-
+-  // Limpar tabela
+-  usuarioTable.innerHTML = "";
+-
+-  if (paginatedUsuarios.length === 0) {
+-    // Mostrar estado vazio
+-    const emptyRow = document.createElement("tr");
+-    emptyRow.className = "empty-state";
+-    emptyRow.innerHTML = `
+-            <td colspan="4">
+-                <div class="empty-content">
+-                    <i class="fas fa-users"></i>
+-                    <h3>Nenhum usuário encontrado</h3>
+-                    <p>Não foram encontrados usuários com os critérios de pesquisa.</p>
+-                </div>
+-            </td>
+-        `;
+-    usuarioTable.appendChild(emptyRow);
+-  } else {
+-    // Renderizar usuários
+-    paginatedUsuarios.forEach((usuario) => {
+-      const row = createUsuarioRow(usuario);
+-      usuarioTable.appendChild(row);
+-    });
+-  }
+-
+-  // Atualizar informações de paginação
+-  updatePaginationInfo();
+-}
+-
+-// Criar linha da tabela para um usuário
+-function createUsuarioRow(usuario) {
+-  const row = document.createElement("tr");
+-
+-  const statusClass = usuario.status === "ativo" ? "active" : "inactive";
+-  const statusIcon = usuario.status === "ativo" ? "fa-check" : "fa-times";
+-  const statusText = usuario.status === "ativo" ? "Ativo" : "Inativo";
+-
+-  row.innerHTML = `
+-        <td>${usuario.codigo}</td>
+-        <td>${usuario.nome}</td>
+-        <td>
+-            <span class="status-badge ${statusClass}">
+-                <i class="fas ${statusIcon}"></i>
+-                ${statusText}
+-            </span>
+-        </td>
+-        <td class="actions-column">
+-            <button class="btn-action btn-edit" onclick="handleEditUsuario('${usuario.id}')" title="Editar">
+-                <i class="fas fa-edit"></i>
+-            </button>
+-            <button class="btn-action btn-delete" onclick="handleDeleteUsuario('${usuario.id}')" title="Excluir">
+-                <i class="fas fa-trash"></i>
+-            </button>
+-        </td>
+-    `;
+-  return row;
+-}
+-
+-// Manipular pesquisa
+-function handleSearch() {
+-  const searchTerm = searchInput ? searchInput.value.trim().toLowerCase() : "";
+-  console.log("Pesquisando por:", searchTerm);
+-
+-  // Filtrar usuários
+-  filteredUsuarios = usuariosData.filter((usuario) => {
+-    const matchesSearch =
+-      !searchTerm ||
+-      usuario.nome.toLowerCase().includes(searchTerm) ||
+-      usuario.codigo.toString().includes(searchTerm);
+-
+-    const selectedStatus = statusFilter ? statusFilter.value : "";
+-    const matchesStatus = !selectedStatus || usuario.status === selectedStatus;
+-
+-    return matchesSearch && matchesStatus;
+-  });
+-
+-  // Resetar para primeira página
+-  currentPage = 1;
+-
+-  // Renderizar resultados
+-  renderUsuarios();
+-  updatePagination();
+-
+-  // Feedback visual
+-  if (searchTerm) {
+-    showNotification(`Pesquisando por: "${searchTerm}"`, "info");
+-  }
+-}
+-
+-// Manipular filtro de status
+-function handleStatusFilter() {
+-  console.log("Filtro de status alterado:", statusFilter.value);
+-  handleSearch(); // Reutilizar lógica de pesquisa
+-}
+-
+-// Manipular mudança de itens por página
+-function handleItemsPerPageChange() {
+-  const newItemsPerPage = parseInt(itemsPerPageSelect.value);
+-  console.log("Itens por página alterado para:", newItemsPerPage);
+-
+-  // Atualizar itemsPerPage global
+-  window.itemsPerPage = newItemsPerPage;
+-  currentPage = 1;
+-
+-  renderUsuarios();
+-  updatePagination();
+-}
+-
+-// Manipular adição de usuário
+-function handleAddUsuario() {
+-  console.log("Adicionar novo usuário");
+-  showNotification("Funcionalidade de cadastro em desenvolvimento", "info");
+-
+-  // TODO: Implementar modal ou redirecionamento para formulário de cadastro
+-  // window.location.href = 'novo-usuario.html';
+-}
+-
+-// Manipular compartilhamento
+-function handleCompartilhar() {
+-  console.log("Compartilhar usuários");
+-  showNotification(
+-    "Funcionalidade de compartilhamento em desenvolvimento",
+-    "info",
+-  );
+-
+-  // TODO: Implementar funcionalidade de compartilhamento/exportação
+-}
+-
+-// Manipular edição de usuário
+-function handleEditUsuario(usuarioId) {
+-  console.log("Editar usuário:", usuarioId);
+-  window.location.href = `./novo-usuario.html?id=${usuarioId}`;
+-}
+-
+-// Manipular exclusão de usuário
+-async function handleDeleteUsuario(usuarioId) {
+-  console.log("Excluir usuário:", usuarioId);
+-  const usuario = usuariosData.find((u) => u.id === usuarioId);
+-
+-  if (usuario) {
+-    if (usuario.nome === "LOGIN INICIAL") {
+-      showNotification(
+-        "O usuário LOGIN INICIAL não pode ser excluído",
+-        "error",
++    ["#statusFilter", "#itemsPerPage"].forEach((s) =>
++      $(s).addEventListener("change", () => {
++        page = 1;
++        load();
++      }),
++    );
++    previous.addEventListener("click", () => {
++      if (page > 1) {
++        page--;
++        load();
++      }
++    });
++    next.addEventListener("click", () => {
++      page++;
++      load();
++    });
++    document
++      .querySelectorAll(".btn-adicionar-usuario,.btn-floating-add")
++      .forEach((b) =>
++        b.addEventListener("click", () => {
++          window.location.href = "./novo-usuario.html";
++        }),
+       );
+-      return;
+-    }
+-
+-    if (
+-      await confirmar(
+-        `Tem certeza que deseja excluir o usuário "${usuario.nome}"?`,
+-      )
+-    ) {
+-      // TODO: Implementar exclusão via API
+-      showNotification("Funcionalidade de exclusão em desenvolvimento", "info");
+-    }
+-  }
+-}
+-
+-// Atualizar paginação
+-function updatePagination() {
+-  const totalItems = filteredUsuarios.length;
+-  updatePaginationInfo();
+-  updatePaginationControls();
+-}
+-
+-// Atualizar informações de paginação
+-function updatePaginationInfo() {
+-  if (!paginationInfo) return;
+-
+-  const totalItems = filteredUsuarios.length;
+-  const startItem = totalItems > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0;
+-  const endItem = Math.min(currentPage * itemsPerPage, totalItems);
+-
+-  paginationInfo.textContent = `Mostrando ${startItem}-${endItem} de ${totalItems} usuários`;
+-}
+-
+-// Atualizar controles de paginação
+-function updatePaginationControls() {
+-  const totalPages = Math.ceil(filteredUsuarios.length / itemsPerPage);
+-  const pageNavigation = document.querySelector(".page-navigation");
+-
+-  if (pageNavigation) {
+-    const pageInfo = pageNavigation.querySelector(".page-info");
+-    const prevBtn = pageNavigation.querySelector(".btn-page:first-of-type");
+-    const nextBtn = pageNavigation.querySelector(".btn-page:last-of-type");
+-
+-    if (pageInfo) {
+-      pageInfo.textContent = `${currentPage} - ${totalPages} de ${totalPages}`;
+-    }
+-
+-    if (prevBtn) {
+-      prevBtn.disabled = currentPage === 1;
+-      prevBtn.onclick = () => changePage(currentPage - 1);
+-    }
+-
+-    if (nextBtn) {
+-      nextBtn.disabled = currentPage === totalPages || totalPages === 0;
+-      nextBtn.onclick = () => changePage(currentPage + 1);
+-    }
+-  }
+-}
+-
+-// Mudar página
+-function changePage(newPage) {
+-  const totalPages = Math.ceil(filteredUsuarios.length / itemsPerPage);
+-
+-  if (newPage >= 1 && newPage <= totalPages) {
+-    currentPage = newPage;
+-    renderUsuarios();
+-    updatePagination();
+-
+-    // Scroll para o topo da tabela
+-    const container = document.querySelector(".container");
+-    if (container) {
+-      container.scrollIntoView({ behavior: "smooth", block: "start" });
+-    }
+-  }
+-}
+-
+-// Função debounce para pesquisa
+-function debounce(func, wait) {
+-  let timeout;
+-  return function executedFunction(...args) {
+-    const later = () => {
+-      clearTimeout(timeout);
+-      func(...args);
+-    };
+-    clearTimeout(timeout);
+-    timeout = setTimeout(later, wait);
++    $(".btn-compartilhar").addEventListener("click", () => {
++      if (!rows.length)
++        return notice("Nenhum usuário na página para exportar.");
++      const cell = (v) =>
++        '"' +
++        String(v ?? "")
++          .replace(/^[=+@-]/, "'$&")
++          .replace(/"/g, '""') +
++        '"';
++      const csv = [
++        ["Código", "Nome", "Login", "Perfil", "Status"],
++        ...rows.map((u) => [
++          u.id,
++          u.nome,
++          u.usuario,
++          u.grupoUsuario,
++          u.ativo ? "Ativo" : "Inativo",
++        ]),
++      ]
++        .map((r) => r.map(cell).join(";"))
++        .join("\r\n");
++      const url = URL.createObjectURL(
++          new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }),
++        ),
++        a = document.createElement("a");
++      a.href = url;
++      a.download = "usuarios-pethub.csv";
++      a.click();
++      setTimeout(() => URL.revokeObjectURL(url), 1000);
++    });
++    await load();
+   };
+-}
+-
+-// Mostrar notificações
+-function showNotification(message, type = "success") {
+-  // Remover notificação existente
+-  const existingNotification = document.querySelector(".notification");
+-  if (existingNotification) {
+-    existingNotification.remove();
+-  }
+-
+-  // Criar nova notificação
+-  const notification = document.createElement("div");
+-  notification.className = `notification notification-${type}`;
+-  notification.innerHTML = `
+-        <div class="notification-content">
+-            <i class="fas ${type === "success" ? "fa-check-circle" : type === "error" ? "fa-exclamation-circle" : "fa-info-circle"}"></i>
+-            <span>${message}</span>
+-        </div>
+-        <button class="notification-close">
+-            <i class="fas fa-times"></i>
+-        </button>
+-    `;
+-
+-  // Adicionar estilos
+-  notification.style.cssText = `
+-        position: fixed;
+-        top: 20px;
+-        right: 20px;
+-        background: ${type === "success" ? "#4CAF50" : type === "error" ? "#f44336" : "#2196F3"};
+-        color: white;
+-        padding: 15px 20px;
+-        border-radius: 6px;
+-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+-        z-index: 10000;
+-        display: flex;
+-        align-items: center;
+-        gap: 15px;
+-        max-width: 400px;
+-        animation: slideInRight 0.3s ease;
+-    `;
+-
+-  // Adicionar ao DOM
+-  document.body.appendChild(notification);
+-
+-  // Configurar botão de fechar
+-  const closeBtn = notification.querySelector(".notification-close");
+-  if (closeBtn) {
+-    closeBtn.style.cssText = `
+-            background: none;
+-            border: none;
+-            color: white;
+-            cursor: pointer;
+-            padding: 0;
+-            font-size: 14px;
+-        `;
+-    closeBtn.addEventListener("click", () => notification.remove());
+-  }
+-
+-  // Remover automaticamente após 5 segundos
+-  setTimeout(() => {
+-    if (notification.parentNode) {
+-      notification.remove();
+-    }
+-  }, 5000);
+-}
+-
+-// Adicionar configuração dos usuários ao DOMContentLoaded
+-document.addEventListener("DOMContentLoaded", function () {
+-  // Aguardar um pouco para garantir que outros elementos carregaram
+-  setTimeout(() => {
+-    initializeUsuarios();
+-  }, 300);
+-});
++  if (document.readyState === "loading")
++    document.addEventListener("DOMContentLoaded", ready);
++  else ready();
++})();
+--- a/frontend/configuracoes/novo-usuario.html
++++ b/frontend/configuracoes/novo-usuario.html
+@@ -1151,270 +1151,34 @@
+ 
+       <!-- Formulário de Cadastro -->
+       <div class="form-container">
++        <p id="usuarioMensagem" role="status" aria-live="polite">Carregando dados do usuário…</p>
+         <form id="formUsuario">
+-          <!-- Primeira linha: Nome, Usuário, Senha, Confirmar Senha -->
+-          <div class="form-row">
+-            <div class="form-group">
+-              <label for="nomeUsuario"
+-                >Nome <span class="required">*</span></label
+-              >
+-              <input type="text" id="nomeUsuario" name="nome" required />
+-            </div>
+-
+-            <div class="form-group">
+-              <label for="usuario"
+-                >Usuário <span class="required">*</span></label
+-              >
+-              <input type="text" id="usuario" name="usuario" required />
+-            </div>
+-
+-            <div class="form-group">
+-              <label for="senha">Senha <span class="required">*</span></label>
+-              <input type="password" id="senha" name="senha" required />
+-            </div>
+-
+-            <div class="form-group">
+-              <label for="confirmarSenha"
+-                >Confirmar a Senha <span class="required">*</span></label
+-              >
+-              <input
+-                type="password"
+-                id="confirmarSenha"
+-                name="confirmarSenha"
+-                required
+-              />
+-            </div>
+-          </div>
+-
+-          <!-- Segunda linha: Grupo Usuário, Profissional, Ativo, Setor padrão -->
+-          <div class="form-row">
+-            <div class="form-group">
+-              <label for="grupoUsuario"
+-                >Grupo Usuário <span class="required">*</span></label
+-              >
+-              <div class="custom-dropdown-container">
+-                <input
+-                  type="text"
+-                  id="grupoUsuario"
+-                  name="grupoUsuario"
+-                  placeholder="Selecione um grupo"
+-                  autocomplete="off"
+-                  readonly
+-                  required
+-                />
+-                <input
+-                  type="hidden"
+-                  id="grupoUsuarioId"
+-                  name="grupoUsuarioId"
+-                />
+-                <i class="fas fa-chevron-down dropdown-icon"></i>
+-                <div class="custom-dropdown-menu" id="grupoUsuarioDropdown">
+-                  <div class="dropdown-search">
+-                    <i class="fas fa-search"></i>
+-                    <input
+-                      type="text"
+-                      id="grupoUsuarioSearch"
+-                      placeholder="Pesquisar grupo..."
+-                      autocomplete="off"
+-                    />
+-                  </div>
+-                  <div class="dropdown-items" id="grupoUsuarioItems">
+-                    <div class="dropdown-loading">
+-                      <i class="fas fa-spinner fa-spin"></i>
+-                      <span>Carregando grupos...</span>
+-                    </div>
+-                  </div>
+-                </div>
+-              </div>
+-            </div>
+-
+-            <div class="form-group">
+-              <label for="profissional">Profissional</label>
+-              <select id="profissional" name="profissional">
+-                <option value="">...</option>
+-              </select>
+-            </div>
+-
+-            <div class="form-group">
+-              <label for="ativo">Ativo <span class="required">*</span></label>
+-              <div class="radio-group">
+-                <label class="radio-label">
+-                  <input type="radio" name="ativo" value="sim" checked />
+-                  <span>Sim</span>
+-                </label>
+-              </div>
+-            </div>
+-
+-            <div class="form-group" style="display: none">
+-              <label for="setorPadrao">Setor padrão do atendimento</label>
+-              <div class="custom-dropdown-container">
+-                <input
+-                  type="text"
+-                  id="setorPadrao"
+-                  name="setorPadrao"
+-                  placeholder="Selecione um setor"
+-                  autocomplete="off"
+-                  readonly
+-                />
+-                <input type="hidden" id="setorPadraoId" name="setorPadraoId" />
+-                <i class="fas fa-chevron-down dropdown-icon"></i>
+-                <div class="custom-dropdown-menu" id="setorDropdown">
+-                  <div class="dropdown-search">
+-                    <i class="fas fa-search"></i>
+-                    <input
+-                      type="text"
+-                      id="setorSearch"
+-                      placeholder="Pesquisar setor..."
+-                      autocomplete="off"
+-                    />
+-                  </div>
+-                  <div class="dropdown-items" id="setorItems">
+-                    <div class="dropdown-loading">
+-                      <i class="fas fa-spinner fa-spin"></i>
+-                      <span>Carregando setores...</span>
+-                    </div>
+-                  </div>
+-                </div>
+-              </div>
+-            </div>
+-          </div>
+-
+-          <!-- Seção de Permissões e Empresas -->
+-          <div class="form-sections">
+-            <!-- Permissões (oculto por enquanto) -->
+-            <div class="section-left" style="display: none">
+-              <h3>Permissões</h3>
+-              <div class="permissions-list">
+-                <label class="checkbox-label">
+-                  <input
+-                    type="checkbox"
+-                    name="permissao"
+-                    value="operador_caixa"
+-                  />
+-                  <span>É operador de caixa</span>
+-                </label>
+-
+-                <label class="checkbox-label">
+-                  <input
+-                    type="checkbox"
+-                    name="permissao"
+-                    value="abrir_gaveta"
+-                  />
+-                  <span>Pode abrir a gaveta do caixa</span>
+-                </label>
+-
+-                <label class="checkbox-label">
+-                  <input type="checkbox" name="permissao" value="gerente" />
+-                  <span>É gerente</span>
+-                </label>
+-
+-                <label class="checkbox-label">
+-                  <input
+-                    type="checkbox"
+-                    name="permissao"
+-                    value="alterar_credito"
+-                  />
+-                  <span>Pode alterar limite de crédito de cliente</span>
+-                </label>
+-
+-                <label class="checkbox-label">
+-                  <input
+-                    type="checkbox"
+-                    name="permissao"
+-                    value="excluir_item"
+-                  />
+-                  <span
+-                    >Pode excluir item de venda sem permissão de um
+-                    gerente</span
+-                  >
+-                </label>
+-
+-                <label class="checkbox-label">
+-                  <input
+-                    type="checkbox"
+-                    name="permissao"
+-                    value="visualizar_atendimentos"
+-                  />
+-                  <span
+-                    >Irá visualizar todos os atendimentos, inclusive de outros
+-                    profissionais</span
+-                  >
+-                </label>
+-
+-                <label class="checkbox-label">
+-                  <input
+-                    type="checkbox"
+-                    name="permissao"
+-                    value="ajustar_estoque"
+-                  />
+-                  <span>Pode ajustar estoque dos produtos</span>
+-                </label>
+-
+-                <label class="checkbox-label">
+-                  <input
+-                    type="checkbox"
+-                    name="permissao"
+-                    value="restricao_ip"
+-                  />
+-                  <span>Usuário possui restrição de acesso por IP</span>
+-                </label>
+-              </div>
+-
+-              <div class="form-group mt-3">
+-                <label for="acessoValor"
+-                  >Acesso ao valor do atendimento
+-                  <span class="required">*</span></label
+-                >
+-                <input
+-                  type="text"
+-                  id="acessoValor"
+-                  name="acessoValor"
+-                  required
+-                />
+-              </div>
+-            </div>
+-
+-            <!-- Empresas -->
+-            <div class="section-right">
+-              <h3>Empresas</h3>
+-              <div class="empresas-list">
+-                <!-- Empresas serão carregadas dinamicamente via JavaScript -->
+-                <p style="color: #999; font-size: 14px; font-style: italic">
+-                  Carregando empresas...
+-                </p>
+-              </div>
+-            </div>
+-          </div>
+-
+-          <!-- Botões de Ação -->
+-          <div class="form-actions">
+-            <button
+-              type="button"
+-              class="btn-modal btn-salvar"
+-              onclick="salvarUsuario()"
+-            >
+-              Salvar
+-            </button>
+-            <button
+-              type="button"
+-              class="btn-modal btn-novo"
+-              onclick="limparFormulario()"
+-            >
+-              Novo
+-            </button>
+-            <button
+-              type="button"
+-              class="btn-modal btn-cancelar"
+-              onclick="voltarParaUsuarios()"
+-            >
+-              Cancelar
+-            </button>
+-          </div>
++          <fieldset id="usuarioCampos" disabled style="border:0;padding:0;min-width:0">
++            <div class="form-row">
++              <div class="form-group"><label for="nomeUsuario">Nome <span class="required">*</span></label><input id="nomeUsuario" name="nome" type="text" maxlength="255" autocomplete="name" required></div>
++              <div class="form-group"><label for="usuario">Login <span class="required">*</span></label><input id="usuario" name="usuario" type="text" maxlength="255" autocomplete="username" required></div>
++              <div class="form-group"><label for="senha">Nova senha</label><input id="senha" name="senha" type="password" minlength="6" autocomplete="new-password" aria-describedby="senhaAjuda"><small id="senhaAjuda">Ao editar, deixe em branco para manter a senha atual.</small></div>
++              <div class="form-group"><label for="confirmarSenha">Confirmar nova senha</label><input id="confirmarSenha" type="password" minlength="6" autocomplete="new-password"></div>
++            </div>
++            <div class="form-row">
++              <div class="form-group"><label for="grupoUsuario">Perfil de acesso <span class="required">*</span></label><select id="grupoUsuario" name="grupoUsuario" required></select><small>Administradores e Acesso Total gerenciam as contas desta empresa. Usuários não recebem essa permissão.</small></div>
++              <div class="form-group"><label for="profissional">Profissional</label><select id="profissional" name="profissionalId"><option value="">Sem vínculo profissional</option></select></div>
++              <div class="form-group"><label for="ativo">Status <span class="required">*</span></label><select id="ativo" name="ativo"><option value="true">Ativo</option><option value="false">Inativo</option></select></div>
++              <div class="form-group" id="senhaAtualGrupo" hidden><label for="senhaAtual">Senha atual</label><input id="senhaAtual" type="password" autocomplete="current-password"><small>Obrigatória somente para trocar sua própria senha.</small></div>
++            </div>
++            <section aria-labelledby="empresaTitulo" style="border-top:1px solid #ddd;padding:24px 0"><h3 id="empresaTitulo">Empresa</h3><p id="usuarioEmpresa" style="margin-top:12px"></p><p>Esta conta fica vinculada à empresa do acesso atual.</p></section>
++            <div class="form-actions">
++              <button type="submit" class="btn-modal btn-salvar">Salvar</button>
++              <a class="btn-modal btn-novo" id="novoUsuario" href="./novo-usuario.html">Novo</a>
++              <a class="btn-modal btn-cancelar" href="./usuario.html">Voltar para usuários</a>
++            </div>
++          </fieldset>
+         </form>
+       </div>
+     </div>
+ 
+-    <script src="./novo-usuario.js"></script>
++    <script src="./usuarios-api.js?v=20261228-usuarios59"></script>
++    <script src="./novo-usuario.js?v=20261228-usuarios59"></script>
+     <script src="../components/user-profile-dropdown.js"></script>
+   </body>
+ </html>
+--- a/frontend/configuracoes/novo-usuario.js
++++ b/frontend/configuracoes/novo-usuario.js
+@@ -1,2050 +1,142 @@
+-﻿// Dashboard JavaScript
+-/* ========================================
+-   DASHBOARD JS - PETHUB
+-   ======================================== */
+-
+-console.log("🚀 Dashboard.js carregado - versão debug");
+-console.log("📅 Timestamp:", new Date().toISOString());
+-console.log("🌐 Location:", window.location.href);
+-
+-// ==========================================
+-// DROPDOWN CUSTOMIZADO - SETOR PADRÃO
+-// ==========================================
+-
+-let setoresData = [];
+-let selectedSetorId = null;
+-let empresasData = [];
+-let gruposUsuarioData = [];
+-let selectedGrupoUsuarioId = null;
+-let modoEdicao = false;
+-let usuarioId = null;
+-
+-// Inicializar dropdown ao carregar a página
+-document.addEventListener("DOMContentLoaded", function () {
+-  console.log("=== DOMContentLoaded - Iniciando dropdown de setor ===");
+-
+-  // Verificar se está em modo de edição
+-  const urlParams = new URLSearchParams(window.location.search);
+-  usuarioId = urlParams.get("id");
+-  modoEdicao = !!usuarioId;
+-
+-  console.log("Modo de edição:", modoEdicao, "ID:", usuarioId);
+-
+-  // Verificar se os elementos existem
+-  const container = document.querySelector(".custom-dropdown-container");
+-  const input = document.getElementById("setorPadrao");
+-  const dropdown = document.getElementById("setorDropdown");
+-  const items = document.getElementById("setorItems");
+-
+-  console.log("Elementos encontrados:", {
+-    container: !!container,
+-    input: !!input,
+-    dropdown: !!dropdown,
+-    items: !!items,
+-  });
+-
+-  initSetorDropdown();
+-  initGrupoUsuarioDropdown();
+-  carregarSetores();
+-  carregarEmpresas();
+-  carregarGruposUsuario();
+-
+-  // Se for modo de edição, carregar dados do usuário
+-  if (modoEdicao) {
+-    carregarDadosUsuario(usuarioId);
+-  }
+-});
+-
+-// Inicializar eventos do dropdown
+-function initSetorDropdown() {
+-  const container = document.querySelector(".custom-dropdown-container");
+-  const input = document.getElementById("setorPadrao");
+-  const searchInput = document.getElementById("setorSearch");
+-
+-  if (!container || !input) return;
+-
+-  // Abrir/fechar dropdown ao clicar no input
+-  input.addEventListener("click", function (e) {
+-    e.stopPropagation();
+-    toggleDropdown();
+-  });
+-
+-  // Pesquisa no dropdown
+-  if (searchInput) {
+-    searchInput.addEventListener("input", function () {
+-      filtrarSetores(this.value);
+-    });
+-
+-    // Prevenir fechar dropdown ao clicar na pesquisa
+-    searchInput.addEventListener("click", function (e) {
+-      e.stopPropagation();
+-    });
+-  }
+-
+-  // Fechar dropdown ao clicar fora
+-  document.addEventListener("click", function (e) {
+-    if (!container.contains(e.target)) {
+-      fecharDropdown();
++/* Cadastro e edição reais, com empresa definida pela sessão no backend. */
++(() => {
++  "use strict";
++  async function ready() {
++    const $ = (id) => document.getElementById(id),
++      form = $("formUsuario");
++    if (!form) return;
++    const api = window.PetHubUsuariosAPI.request,
++      message = $("usuarioMensagem"),
++      fieldset = $("usuarioCampos");
++    const id = new URLSearchParams(location.search).get("id");
++    let ctx,
++      current,
++      saving = false;
++    function notice(text, error = false) {
++      message.textContent = text;
++      message.setAttribute("role", error ? "alert" : "status");
++      message.style.color = error ? "#b3261e" : "#355567";
+     }
+-  });
+-}
+-
+-// Toggle dropdown
+-function toggleDropdown() {
+-  const container = document.querySelector(".custom-dropdown-container");
+-  if (container) {
+-    container.classList.toggle("active");
+-
+-    // Focar no campo de pesquisa quando abrir
+-    if (container.classList.contains("active")) {
+-      setTimeout(() => {
+-        const searchInput = document.getElementById("setorSearch");
+-        if (searchInput) searchInput.focus();
+-      }, 100);
+-    }
+-  }
+-}
+-
+-// Fechar dropdown
+-function fecharDropdown() {
+-  const container = document.querySelector(".custom-dropdown-container");
+-  if (container) {
+-    container.classList.remove("active");
+-  }
+-}
+-
+-// Carregar setores da API
+-async function carregarSetores() {
+-  console.log("Carregando setores (centros) da API...");
+-
+-  try {
+-    // API base: tente usar variável global se definida, senão use a origem atual
+-    const API_BASE =
+-      (window.__API_BASE__ && window.__API_BASE__.toString()) ||
+-      window.location.origin;
+-
+-    // Buscar do endpoint correto (/api/centros)
+-    const response = await fetch(API_BASE + "/api/centros");
+-
+-    console.log("Status da resposta:", response.status);
+-
+-    if (!response.ok) {
+-      throw new Error(`Erro HTTP: ${response.status}`);
+-    }
+-
+-    const data = await response.json();
+-    console.log("Resposta da API (centros):", data);
+-
+-    // A API retorna array de centros com estrutura: {id, descricao, unidade, slug}
+-    // Precisamos mapear para {id, nome} que o dropdown espera
+-    const centros = Array.isArray(data) ? data : [];
+-
+-    setoresData = centros.map((centro) => ({
+-      id: centro.id || centro.slug,
+-      nome: centro.descricao || centro.nome || centro.unidade || "Sem nome",
+-    }));
+-
+-    console.log("Setores processados:", setoresData);
+-
+-    if (setoresData.length === 0) {
+-      console.warn("Nenhum setor encontrado na API");
+-      mostrarErroDropdown();
+-    } else {
+-      renderizarSetores(setoresData);
+-    }
+-  } catch (error) {
+-    console.error("Erro ao carregar setores:", error);
+-    console.error("Detalhes do erro:", error.message);
+-    mostrarErroDropdown();
+-  }
+-}
+-
+-// ==========================================
+-// DROPDOWN GRUPO DE USUÁRIO (carrega dados do arquivo `grupo-usuario.js`)
+-// ==========================================
+-
+-// Inicializar dropdown de Grupo de Usuário
+-function initGrupoUsuarioDropdown() {
+-  const container = document
+-    .querySelector("#grupoUsuarioDropdown")
+-    ?.closest(".custom-dropdown-container");
+-  const input = document.getElementById("grupoUsuario");
+-  const searchInput = document.getElementById("grupoUsuarioSearch");
+-
+-  if (!container || !input) return;
+-
+-  input.addEventListener("click", function (e) {
+-    e.stopPropagation();
+-    toggleGrupoUsuarioDropdown();
+-  });
+-
+-  if (searchInput) {
+-    searchInput.addEventListener("input", function () {
+-      filtrarGruposUsuario(this.value);
+-    });
+-    searchInput.addEventListener("click", function (e) {
+-      e.stopPropagation();
+-    });
+-  }
+-
+-  document.addEventListener("click", function (e) {
+-    if (!container.contains(e.target)) {
+-      fecharGrupoUsuarioDropdown();
+-    }
+-  });
+-}
+-
+-function toggleGrupoUsuarioDropdown() {
+-  const container = document
+-    .querySelector("#grupoUsuarioDropdown")
+-    ?.closest(".custom-dropdown-container");
+-  if (!container) return;
+-  // fechar outros dropdowns
+-  document
+-    .querySelectorAll(".custom-dropdown-container.active")
+-    .forEach((c) => {
+-      if (c !== container) c.classList.remove("active");
+-    });
+-  container.classList.toggle("active");
+-  if (container.classList.contains("active")) {
+-    setTimeout(() => {
+-      const si = document.getElementById("grupoUsuarioSearch");
+-      if (si) si.focus();
+-    }, 100);
+-  }
+-}
+-
+-function fecharGrupoUsuarioDropdown() {
+-  const container = document
+-    .querySelector("#grupoUsuarioDropdown")
+-    ?.closest(".custom-dropdown-container");
+-  if (container) container.classList.remove("active");
+-}
+-
+-async function carregarGruposUsuario() {
+-  console.log("Carregando grupos de usuário (do arquivo grupouser)...");
+-  try {
+-    // tentar carregar o JS que contém `gruposData` na pasta de configurações
+-    const resp = await fetch("./grupo-usuario.js");
+-    if (!resp.ok) throw new Error("Falha ao carregar arquivo de grupos");
+-    const txt = await resp.text();
+-    // extrair literal do array definido em: let gruposData = [ ... ];
+-    const m = txt.match(/let\s+gruposData\s*=\s*(\[([\s\S]*?)\]);/m);
+-    if (!m) {
+-      console.warn("Formato inesperado em grupo-usuario.js");
+-      mostrarErroDropdownGrupo();
+-      return;
+-    }
+-    const arrayLiteral = m[1];
+-    // avaliar o array de forma controlada
+-    let grupos = [];
+-    try {
+-      grupos = new Function("return " + arrayLiteral)();
+-    } catch (err) {
+-      console.error("Erro ao avaliar gruposData:", err);
+-      mostrarErroDropdownGrupo();
+-      return;
+-    }
+-    gruposUsuarioData = Array.isArray(grupos)
+-      ? grupos.map((g) => ({ id: g.id, descricao: g.descricao }))
+-      : [];
+-    if (gruposUsuarioData.length === 0) {
+-      mostrarErroDropdownGrupo();
+-    } else {
+-      renderizarGruposUsuario(gruposUsuarioData);
+-    }
+-  } catch (err) {
+-    console.error("Erro ao carregar grupos de usuário:", err);
+-    mostrarErroDropdownGrupo();
+-  }
+-}
+-
+-function renderizarGruposUsuario(grupos) {
+-  const container = document.getElementById("grupoUsuarioItems");
+-  if (!container) return;
+-  if (!grupos || grupos.length === 0) {
+-    container.innerHTML = `<div class="dropdown-empty"><i class="fas fa-inbox"></i><p>Nenhum grupo encontrado</p></div>`;
+-    return;
+-  }
+-  container.innerHTML = grupos
+-    .map(
+-      (g) => `
+-        <div class="dropdown-item-option ${selectedGrupoUsuarioId == g.id ? "selected" : ""}" data-id="${g.id}" data-descricao="${escapeHtml(g.descricao)}">
+-            <i class="fas fa-check"></i>
+-            <span>${escapeHtml(g.descricao)}</span>
+-        </div>
+-    `,
+-    )
+-    .join("");
+-  container.querySelectorAll(".dropdown-item-option").forEach((item) => {
+-    item.addEventListener("click", function (e) {
+-      e.stopPropagation();
+-      const id = this.getAttribute("data-id");
+-      const descricao = this.getAttribute("data-descricao");
+-      selecionarGrupoUsuario(id, descricao);
+-    });
+-  });
+-}
+-
+-function filtrarGruposUsuario(termo) {
+-  if (!termo || termo.trim() === "") {
+-    renderizarGruposUsuario(gruposUsuarioData);
+-    return;
+-  }
+-  const lower = termo.toLowerCase();
+-  const filtered = gruposUsuarioData.filter((g) =>
+-    (g.descricao || "").toLowerCase().includes(lower),
+-  );
+-  renderizarGruposUsuario(filtered);
+-}
+-
+-function selecionarGrupoUsuario(id, descricao) {
+-  selectedGrupoUsuarioId = id;
+-  const input = document.getElementById("grupoUsuario");
+-  if (input) input.value = descricao;
+-  const hidden = document.getElementById("grupoUsuarioId");
+-  if (hidden) hidden.value = id;
+-  document
+-    .querySelectorAll("#grupoUsuarioItems .dropdown-item-option")
+-    .forEach((i) => i.classList.remove("selected"));
+-  const sel = document.querySelector(
+-    `#grupoUsuarioItems .dropdown-item-option[data-id=\"${id}\"]`,
+-  );
+-  if (sel) sel.classList.add("selected");
+-  fecharGrupoUsuarioDropdown();
+-}
+-
+-function mostrarErroDropdownGrupo() {
+-  const container = document.getElementById("grupoUsuarioItems");
+-  if (!container) return;
+-  container.innerHTML = `\n        <div class="dropdown-empty">\n            <i class="fas fa-exclamation-triangle" style="color: #f44336;"></i>\n            <p>Erro ao carregar grupos</p>\n            <button class="btn-modal btn-novo" onclick="carregarGruposUsuario()" style="margin-top: 10px; padding: 6px 12px; font-size: 12px;">Tentar novamente</button>\n        </div>\n    `;
+-}
+-
+-// ==========================================
+-// CARREGAR DADOS DO USUÁRIO PARA EDIÇÃO
+-// ==========================================
+-async function carregarDadosUsuario(id) {
+-  console.log("Carregando dados do usuário ID:", id);
+-
+-  try {
+-    const API_BASE =
+-      (window.__API_BASE__ && window.__API_BASE__.toString()) ||
+-      window.location.origin;
+-    const response = await fetch(API_BASE + "/api/usuarios/" + id);
+-
+-    if (!response.ok) {
+-      throw new Error(`Erro HTTP: ${response.status}`);
+-    }
+-
+-    const usuario = await response.json();
+-    console.log("Dados do usuário carregados:", usuario);
+-
+-    // Preencher formulário
+-    preencherFormulario(usuario);
+-
+-    // Atualizar título da página
+-    const titulo = document.querySelector(".header-left h1");
+-    if (titulo) {
+-      titulo.textContent = "Editar Usuário";
+-    }
+-  } catch (error) {
+-    console.error("Erro ao carregar dados do usuário:", error);
+-    showNotification("Erro ao carregar dados do usuário", "error");
+-  }
+-}
+-
+-function preencherFormulario(usuario) {
+-  // Campos de texto
+-  if (usuario.nome) document.getElementById("nomeUsuario").value = usuario.nome;
+-  if (usuario.usuario)
+-    document.getElementById("usuario").value = usuario.usuario;
+-  if (usuario.grupoUsuario) {
+-    document.getElementById("grupoUsuario").value = usuario.grupoUsuario;
+-  }
+-  if (usuario.grupoUsuarioId) {
+-    selectedGrupoUsuarioId = usuario.grupoUsuarioId;
+-    const hidden = document.getElementById("grupoUsuarioId");
+-    if (hidden) hidden.value = usuario.grupoUsuarioId;
+-    // Se não veio o nome/descritivo do grupo, tentar preencher a partir dos dados já carregados
+-    if (!usuario.grupoUsuario) {
+-      const encontrado = gruposUsuarioData.find(
+-        (g) => String(g.id) === String(usuario.grupoUsuarioId),
+-      );
+-      if (encontrado) {
+-        const inputGrupo = document.getElementById("grupoUsuario");
+-        if (inputGrupo) inputGrupo.value = encontrado.descricao || "";
++    async function init() {
++      fieldset.disabled = true;
++      notice("Carregando dados do usuário…");
++      try {
++        ctx = await api("/contexto");
++        if (!id && !ctx.podeGerenciar)
++          throw new Error(
++            "Seu perfil permite editar a própria conta. O cadastro de outras contas exige autorização.",
++          );
++        current = id ? await api("/" + encodeURIComponent(id)) : null;
++        const own = current && Number(current.id) === Number(ctx.usuario.id);
++        $("grupoUsuario").replaceChildren();
++        const options = [...ctx.perfis];
++        if (current?.grupoUsuario && !options.includes(current.grupoUsuario))
++          options.push(current.grupoUsuario);
++        options.forEach((p) => $("grupoUsuario").add(new Option(p, p)));
++        $("grupoUsuario").value = current?.grupoUsuario || "Usuários";
++        $("grupoUsuario").disabled =
++          !ctx.podeAlterarPermissoes || current?.compartilhado;
++        $("profissional").replaceChildren(
++          new Option("Sem vínculo profissional", ""),
++        );
++        ctx.profissionais.forEach((p) =>
++          $("profissional").add(new Option(p.nome, String(p.id))),
++        );
++        if (
++          current?.profissionalId &&
++          !ctx.profissionais.some(
++            (p) => Number(p.id) === Number(current.profissionalId),
++          )
++        )
++          $("profissional").add(
++            new Option("Vínculo atual", String(current.profissionalId)),
++          );
++        $("profissional").value = current?.profissionalId || "";
++        $("profissional").disabled =
++          !ctx.podeGerenciar || current?.compartilhado;
++        $("nomeUsuario").value = current?.nome || "";
++        $("usuario").value = current?.usuario || "";
++        $("ativo").value = current?.ativo === false ? "false" : "true";
++        $("ativo").disabled = !ctx.podeGerenciar || current?.compartilhado;
++        $("senha").value = "";
++        $("confirmarSenha").value = "";
++        $("senhaAtual").value = "";
++        $("senha").required = !id;
++        $("confirmarSenha").required = !id;
++        $("senhaAtualGrupo").hidden = !own;
++        $("usuarioEmpresa").textContent =
++          ctx.empresa?.nome || "Empresa " + ctx.empresa?.id;
++        $("novoUsuario").hidden = !ctx.podeGerenciar;
++        const title = document.querySelector(
++          ".page-title, header h1, header h2",
++        );
++        if (title)
++          title.textContent = id ? "Editar usuário" : "Cadastro de Usuário";
++        fieldset.disabled = false;
++        notice(
++          id
++            ? "Altere os dados desejados. Deixe a nova senha em branco para manter a atual."
++            : "Preencha os dados. A senha deve ter pelo menos 6 caracteres.",
++        );
++      } catch (e) {
++        notice(e.message, true);
++        const retry = document.createElement("button");
++        retry.type = "button";
++        retry.className = "btn-modal";
++        retry.textContent = "Tentar novamente";
++        retry.addEventListener("click", init);
++        message.append(document.createElement("br"), retry);
+       }
+     }
+-    // Marcar visualmente o item selecionado no dropdown (se já foi renderizado)
+-    try {
+-      document
+-        .querySelectorAll("#grupoUsuarioItems .dropdown-item-option")
+-        .forEach((i) => i.classList.remove("selected"));
+-      const selItem = document.querySelector(
+-        `#grupoUsuarioItems .dropdown-item-option[data-id="${usuario.grupoUsuarioId}"]`,
+-      );
+-      if (selItem) selItem.classList.add("selected");
+-    } catch (e) {
+-      /* ignorar se o DOM ainda não existir */
+-    }
+-  }
+-  if (usuario.profissionalId)
+-    document.getElementById("profissional").value = usuario.profissionalId;
+-  if (usuario.acessoValor)
+-    document.getElementById("acessoValor").value = usuario.acessoValor;
+-
+-  // Campo Ativo (radio)
+-  const ativoValue = usuario.ativo ? "sim" : "nao";
+-  const radioAtivo = document.querySelector(
+-    `input[name="ativo"][value="${ativoValue}"]`,
+-  );
+-  if (radioAtivo) radioAtivo.checked = true;
+-
+-  // Setor padrão
+-  if (usuario.setorPadraoId && usuario.setorPadraoNome) {
+-    selectedSetorId = usuario.setorPadraoId;
+-    document.getElementById("setorPadrao").value = usuario.setorPadraoNome;
+-    document.getElementById("setorPadraoId").value = usuario.setorPadraoId;
+-  }
+-
+-  // Permissões
+-  if (usuario.permissoes && Array.isArray(usuario.permissoes)) {
+-    usuario.permissoes.forEach((permissao) => {
+-      const checkbox = document.querySelector(
+-        `input[name="permissao"][value="${permissao}"]`,
+-      );
+-      if (checkbox) checkbox.checked = true;
+-    });
+-  }
+-
+-  // Empresas
+-  if (usuario.empresas && Array.isArray(usuario.empresas)) {
+-    // Aguardar um pouco para garantir que as empresas foram carregadas
+-    setTimeout(() => {
+-      usuario.empresas.forEach((empresa) => {
+-        const empresaId = empresa.id || empresa;
+-        const checkbox = document.querySelector(
+-          `input[name="empresa"][value="${empresaId}"]`,
+-        );
+-        if (checkbox) checkbox.checked = true;
+-      });
+-    }, 500);
+-  }
+-}
+-
+-// ==========================================
+-// CARREGAR EMPRESAS DA API
+-// ==========================================
+-
+-async function carregarEmpresas() {
+-  console.log("Carregando empresas da API...");
+-
+-  try {
+-    const API_BASE =
+-      (window.__API_BASE__ && window.__API_BASE__.toString()) ||
+-      window.location.origin;
+-    const response = await fetch(API_BASE + "/api/empresas");
+-
+-    console.log("Status da resposta (empresas):", response.status);
+-
+-    if (!response.ok) {
+-      throw new Error(`Erro HTTP: ${response.status}`);
+-    }
+-
+-    const data = await response.json();
+-    console.log("Resposta da API (empresas):", data);
+-
+-    // Filtrar apenas empresas ativas
+-    empresasData = Array.isArray(data)
+-      ? data.filter((emp) => emp.ativa !== false)
+-      : [];
+-
+-    console.log("Empresas processadas:", empresasData);
+-
+-    renderizarEmpresas(empresasData);
+-  } catch (error) {
+-    console.error("Erro ao carregar empresas:", error);
+-    console.error("Detalhes do erro:", error.message);
+-
+-    // Se não houver empresas ou der erro, não mostra nada
+-    const container = document.querySelector(".empresas-list");
+-    if (container) {
+-      container.innerHTML =
+-        '<p style="color: #666; font-size: 14px; font-style: italic;">Nenhuma empresa cadastrada</p>';
+-    }
+-  }
+-}
+-
+-function renderizarEmpresas(empresas) {
+-  const container = document.querySelector(".empresas-list");
+-  if (!container) return;
+-
+-  if (!empresas || empresas.length === 0) {
+-    container.innerHTML =
+-      '<p style="color: #666; font-size: 14px; font-style: italic;">Nenhuma empresa cadastrada</p>';
+-    return;
+-  }
+-
+-  container.innerHTML = empresas
+-    .map(
+-      (empresa) => `
+-        <label class="checkbox-label">
+-            <input type="checkbox" name="empresa" value="${empresa.id}" data-nome="${escapeHtml(empresa.razaoSocial || empresa.nome)}">
+-            <span>${escapeHtml(empresa.razaoSocial || empresa.nome)}</span>
+-        </label>
+-    `,
+-    )
+-    .join("");
+-
+-  // Marcar a primeira empresa como selecionada por padrão (se houver)
+-  if (empresas.length > 0) {
+-    const firstCheckbox = container.querySelector('input[type="checkbox"]');
+-    if (firstCheckbox) {
+-      firstCheckbox.checked = true;
+-    }
+-  }
+-}
+-
+-// Renderizar lista de setores
+-function renderizarSetores(setores) {
+-  const container = document.getElementById("setorItems");
+-  if (!container) return;
+-
+-  if (!setores || setores.length === 0) {
+-    container.innerHTML = `
+-            <div class="dropdown-empty">
+-                <i class="fas fa-inbox"></i>
+-                <p>Nenhum setor encontrado</p>
+-            </div>
+-        `;
+-    return;
+-  }
+-
+-  container.innerHTML = setores
+-    .map(
+-      (setor) => `
+-        <div class="dropdown-item-option ${selectedSetorId === setor.id ? "selected" : ""}" 
+-             data-id="${setor.id}" 
+-             data-nome="${escapeHtml(setor.nome)}">
+-            <i class="fas fa-check"></i>
+-            <span>${escapeHtml(setor.nome)}</span>
+-        </div>
+-    `,
+-    )
+-    .join("");
+-
+-  // Adicionar event listeners para cada item
+-  container.querySelectorAll(".dropdown-item-option").forEach((item) => {
+-    item.addEventListener("click", function (e) {
+-      e.stopPropagation();
+-      const id = this.getAttribute("data-id");
+-      const nome = this.getAttribute("data-nome");
+-      selecionarSetor(id, nome);
+-    });
+-  });
+-}
+-
+-// Filtrar setores
+-function filtrarSetores(termo) {
+-  if (!termo || termo.trim() === "") {
+-    renderizarSetores(setoresData);
+-    return;
+-  }
+-
+-  const termoLower = termo.toLowerCase();
+-  const setoresFiltrados = setoresData.filter((setor) =>
+-    setor.nome.toLowerCase().includes(termoLower),
+-  );
+-
+-  renderizarSetores(setoresFiltrados);
+-}
+-
+-// Selecionar setor
+-function selecionarSetor(id, nome) {
+-  console.log("=== Função selecionarSetor chamada ===");
+-  console.log("ID recebido:", id, "Tipo:", typeof id);
+-  console.log("Nome recebido:", nome, "Tipo:", typeof nome);
+-
+-  selectedSetorId = id;
+-
+-  // Atualizar o input visível com o nome
+-  const input = document.getElementById("setorPadrao");
+-  console.log("Input setorPadrao encontrado:", !!input);
+-  if (input) {
+-    input.value = nome;
+-    console.log("Valor do input atualizado para:", input.value);
+-  }
+-
+-  // Atualizar o input hidden com o ID
+-  const hiddenInput = document.getElementById("setorPadraoId");
+-  console.log("Input setorPadraoId encontrado:", !!hiddenInput);
+-  if (hiddenInput) {
+-    hiddenInput.value = id;
+-    console.log("Valor do hidden input atualizado para:", hiddenInput.value);
+-  }
+-
+-  // Atualizar visual de seleção
+-  const allItems = document.querySelectorAll(".dropdown-item-option");
+-  console.log("Total de itens do dropdown:", allItems.length);
+-  allItems.forEach((item) => {
+-    item.classList.remove("selected");
+-  });
+-
+-  const selectedItem = document.querySelector(
+-    `.dropdown-item-option[data-id="${id}"]`,
+-  );
+-  console.log("Item selecionado encontrado:", !!selectedItem);
+-  if (selectedItem) {
+-    selectedItem.classList.add("selected");
+-    console.log('Classe "selected" adicionada ao item');
+-  }
+-
+-  // Fechar dropdown
+-  console.log("Fechando dropdown...");
+-  fecharDropdown();
+-  console.log("=== Fim da função selecionarSetor ===");
+-}
+-
+-// Mostrar erro no dropdown
+-function mostrarErroDropdown() {
+-  const container = document.getElementById("setorItems");
+-  if (!container) return;
+-
+-  container.innerHTML = `
+-        <div class="dropdown-empty">
+-            <i class="fas fa-exclamation-triangle" style="color: #f44336;"></i>
+-            <p>Erro ao carregar setores</p>
+-            <button class="btn-modal btn-novo" onclick="carregarSetores()" style="margin-top: 10px; padding: 6px 12px; font-size: 12px;">
+-                Tentar novamente
+-            </button>
+-        </div>
+-    `;
+-}
+-
+-// Função auxiliar para escapar HTML
+-function escapeHtml(text) {
+-  const div = document.createElement("div");
+-  div.textContent = text;
+-  return div.innerHTML;
+-}
+-
+-// ==========================================
+-// FUNÇÕES DO FORMULÁRIO DE USUÁRIO
+-// ==========================================
+-
+-// Limpar formulário
+-function limparFormulario() {
+-  console.log("Limpando formulário...");
+-  const form = document.getElementById("formUsuario");
+-  if (form) {
+-    form.reset();
+-
+-    // Marcar "Sim" como selecionado para o campo Ativo
+-    const radioSim = form.querySelector('input[name="ativo"][value="sim"]');
+-    if (radioSim) radioSim.checked = true;
+-
+-    // Marcar PET CRIA como selecionado
+-    const empresaPetCria = form.querySelector(
+-      'input[name="empresa"][value="pet_cria"]',
+-    );
+-    if (empresaPetCria) empresaPetCria.checked = true;
+-  }
+-}
+-
+-// Salvar usuário
+-async function salvarUsuario() {
+-  console.log("Salvando usuário...");
+-  const form = document.getElementById("formUsuario");
+-
+-  if (!form) return;
+-
+-  // Validar formulário
+-  if (!validarFormulario(form)) {
+-    return;
+-  }
+-
+-  // Coletar dados do formulário
+-  const formData = coletarDados(form);
+-
+-  console.log("Dados coletados:", formData);
+-
+-  try {
+-    const API_BASE =
+-      (window.__API_BASE__ && window.__API_BASE__.toString()) ||
+-      window.location.origin;
+-
+-    let url = API_BASE + "/api/usuarios";
+-    let method = "POST";
+-
+-    // Se for modo de edição, usar PUT
+-    if (modoEdicao && usuarioId) {
+-      url = API_BASE + "/api/usuarios/" + usuarioId;
+-      method = "PUT";
+-    }
+-
+-    const response = await fetch(url, {
+-      method: method,
+-      headers: {
+-        "Content-Type": "application/json",
+-      },
+-      body: JSON.stringify(formData),
+-    });
+-
+-    let data = null;
+-    try {
+-      data = await response.json();
+-    } catch (err) {
+-      // Corpo não-JSON ou vazio
+-      const txt = await response.text().catch(() => "");
+-      data = { erro: txt || `Resposta inválida (status ${response.status})` };
+-    }
+-
+-    if (!response.ok) {
+-      const serverMsg =
+-        (data && (data.erro || data.message || JSON.stringify(data))) ||
+-        `Status ${response.status}`;
+-      console.error("Resposta do servidor (erro):", response.status, serverMsg);
+-      throw new Error(serverMsg || "Erro ao salvar usuário");
+-    }
+-
+-    console.log("Usuário salvo com sucesso:", data);
+-    showNotification(
+-      modoEdicao
+-        ? "Usuário atualizado com sucesso!"
+-        : "Usuário criado com sucesso!",
+-      "success",
+-    );
+-
+-    // Redirecionar para lista de usuários após 1 segundo
+-    setTimeout(() => {
+-      window.location.href = "./usuario.html";
+-    }, 1000);
+-  } catch (error) {
+-    console.error("Erro ao salvar usuário:", error);
+-    showNotification(error.message || "Erro ao salvar usuário", "error");
+-  }
+-}
+-
+-// Validar formulário
+-function validarFormulario(form) {
+-  // Verificar campos obrigatórios
+-  const camposObrigatorios = [
+-    { id: "nomeUsuario", label: "Nome" },
+-    { id: "usuario", label: "Usuário" },
+-    { id: "grupoUsuario", label: "Grupo Usuário" },
+-  ];
+-
+-  // Senha obrigatória apenas em modo de criação
+-  if (!modoEdicao) {
+-    camposObrigatorios.push(
+-      { id: "senha", label: "Senha" },
+-      { id: "confirmarSenha", label: "Confirmar Senha" },
+-    );
+-  }
+-
+-  for (const campo of camposObrigatorios) {
+-    const input = document.getElementById(campo.id);
+-    if (!input || !input.value.trim()) {
+-      showNotification(`O campo "${campo.label}" é obrigatório`, "error");
+-      if (input) input.focus();
+-      return false;
+-    }
+-  }
+-
+-  // Verificar se as senhas coincidem (se foram preenchidas)
+-  const senhaEl = document.getElementById("senha");
+-  const confirmarSenhaEl = document.getElementById("confirmarSenha");
+-  const senha = senhaEl ? senhaEl.value : "";
+-  const confirmarSenha = confirmarSenhaEl ? confirmarSenhaEl.value : "";
+-
+-  if (senha || confirmarSenha) {
+-    if (senha !== confirmarSenha) {
+-      showNotification("As senhas não coincidem", "error");
+-      if (confirmarSenhaEl) confirmarSenhaEl.focus();
+-      return false;
+-    }
+-  }
+-
+-  // Verificar se pelo menos uma empresa está selecionada
+-  const empresasSelecionadas = form.querySelectorAll(
+-    'input[name="empresa"]:checked',
+-  );
+-  if (empresasSelecionadas.length === 0) {
+-    showNotification("Selecione pelo menos uma empresa", "error");
+-    return false;
+-  }
+-
+-  return true;
+-}
+-
+-// Coletar dados do formulário
+-function coletarDados(form) {
+-  const nomeEl = document.getElementById("nomeUsuario");
+-  const usuarioEl = document.getElementById("usuario");
+-  const grupoEl = document.getElementById("grupoUsuario");
+-  const grupoIdEl = document.getElementById("grupoUsuarioId");
+-  const profissionalEl = document.getElementById("profissional");
+-  const setorPadraoEl = document.getElementById("setorPadrao");
+-  const acessoValorEl = document.getElementById("acessoValor");
+-
+-  const formData = {
+-    nome: nomeEl ? nomeEl.value.trim() : "",
+-    usuario: usuarioEl ? usuarioEl.value.trim() : "",
+-    grupoUsuario: grupoEl ? grupoEl.value.trim() : "",
+-    grupoUsuarioId: grupoIdEl
+-      ? grupoIdEl.value || null
+-      : selectedGrupoUsuarioId || null,
+-    profissionalId:
+-      profissionalEl && profissionalEl.value
+-        ? parseInt(profissionalEl.value)
+-        : null,
+-    ativo: form.querySelector('input[name="ativo"]:checked')?.value === "sim",
+-    setorPadraoId: selectedSetorId ? parseInt(selectedSetorId) : null,
+-    setorPadraoNome: setorPadraoEl ? setorPadraoEl.value.trim() : "",
+-    acessoValor: acessoValorEl ? acessoValorEl.value.trim() : "",
+-    permissoes: [],
+-    empresas: [],
+-  };
+-
+-  // Incluir senha apenas se foi preenchida
+-  const senhaEl = document.getElementById("senha");
+-  const senha = senhaEl ? senhaEl.value : "";
+-  if (senha && senha.trim()) {
+-    formData.senha = senha.trim();
+-  }
+-
+-  // Coletar permissões selecionadas
+-  const permissoesSelecionadas = form.querySelectorAll(
+-    'input[name="permissao"]:checked',
+-  );
+-  permissoesSelecionadas.forEach((checkbox) => {
+-    formData.permissoes.push(checkbox.value);
+-  });
+-
+-  // Coletar empresas selecionadas (salvar como número para consistência)
+-  const empresasSelecionadas = form.querySelectorAll(
+-    'input[name="empresa"]:checked',
+-  );
+-  empresasSelecionadas.forEach((checkbox) => {
+-    formData.empresas.push(parseInt(checkbox.value) || checkbox.value);
+-  });
+-
+-  return formData;
+-}
+-
+-// Voltar para a página de usuários
+-function voltarParaUsuarios() {
+-  window.location.href = "./usuario.html";
+-}
+-
+-// Sistema de notificações
+-function showNotification(message, type = "info") {
+-  // Criar elemento de notificação
+-  const notification = document.createElement("div");
+-  notification.className = `notification notification-${type}`;
+-  notification.innerHTML = `
+-        <i class="fas ${getIconByType(type)}"></i>
+-        <span>${message}</span>
+-        <button onclick="this.parentElement.remove()">&times;</button>
+-    `;
+-
+-  // Adicionar estilos se não existirem
+-  if (!document.getElementById("notification-styles")) {
+-    const style = document.createElement("style");
+-    style.id = "notification-styles";
+-    style.textContent = `
+-            .notification {
+-                position: fixed;
+-                top: 20px;
+-                right: 20px;
+-                padding: 15px 20px;
+-                border-radius: 6px;
+-                color: white;
+-                display: flex;
+-                align-items: center;
+-                gap: 10px;
+-                z-index: 3000;
+-                animation: slideIn 0.3s ease;
+-                max-width: 400px;
+-            }
+-            
+-            .notification-success { background: #27ae60; }
+-            .notification-error { background: #e74c3c; }
+-            .notification-info { background: #3498db; }
+-            
+-            .notification button {
+-                background: none;
+-                border: none;
+-                color: white;
+-                font-size: 18px;
+-                cursor: pointer;
+-                margin-left: auto;
+-                padding: 0;
+-                width: 20px;
+-                height: 20px;
+-            }
+-            
+-            @keyframes slideIn {
+-                from { transform: translateX(100%); opacity: 0; }
+-                to { transform: translateX(0); opacity: 1; }
+-            }
+-        `;
+-    document.head.appendChild(style);
+-  }
+-
+-  document.body.appendChild(notification);
+-
+-  // Auto remover após 4 segundos
+-  setTimeout(() => {
+-    if (notification.parentElement) {
+-      notification.style.animation = "slideOut 0.3s ease forwards";
+-      setTimeout(() => notification.remove(), 300);
+-    }
+-  }, 4000);
+-}
+-
+-function getIconByType(type) {
+-  switch (type) {
+-    case "success":
+-      return "fa-check-circle";
+-    case "error":
+-      return "fa-exclamation-circle";
+-    case "info":
+-      return "fa-info-circle";
+-    default:
+-      return "fa-info-circle";
+-  }
+-}
+-
+-// Função de debug para detectar IDs duplicados
+-function detectarIDsDuplicados() {
+-  const idsParaVerificar = [
+-    "clienteMenuItem",
+-    "clienteSubmenu",
+-    "itemMenuItem",
+-    "itemSubmenu",
+-    "petMenuItem",
+-    "petSubmenu",
+-    "atendimentoMenuItem",
+-    "atendimentoSubmenu",
+-    "financeiroMenuItem",
+-    "financeiroSubmenu",
+-    "configuracaoMenuItem",
+-    "configuracaoSubmenu",
+-    "painelMenuItem",
+-    "painelSubmenu",
+-    "comprasMenuItem",
+-    "comprasSubmenu",
+-  ];
+-
+-  let problemas = [];
+-  idsParaVerificar.forEach((id) => {
+-    const elementos = document.querySelectorAll(`#${id}`);
+-    if (elementos.length > 1) {
+-      problemas.push(`ID '${id}' duplicado ${elementos.length} vezes`);
+-      console.warn(`⚠️  ID DUPLICADO: ${id} (${elementos.length} elementos)`);
+-    }
+-  });
+-
+-  if (problemas.length > 0) {
+-    console.error("🚨 PROBLEMAS DE IDs DUPLICADOS DETECTADOS:");
+-    problemas.forEach((p) => console.error(`   - ${p}`));
+-    return false;
+-  }
+-
+-  console.log("✅ Verificação de IDs: Nenhum duplicado encontrado");
+-  return true;
+-}
+-
+-document.addEventListener("DOMContentLoaded", function () {
+-  console.log("🎯 DOMContentLoaded disparado em dashboard.js");
+-  console.log("🚀 Inicializando Dashboard Pet Cria...");
+-  console.log("📍 URL atual:", window.location.pathname);
+-
+-  // Verificar IDs duplicados primeiro
+-  detectarIDsDuplicados();
+-  console.log("Dashboard JavaScript carregado");
+-
+-  // Limpar estado anterior para evitar conflitos
+-  limparEstadoSubmenus();
+-
+-  // Menu toggle para sidebar
+-  const menuToggle = document.querySelector(".menu-toggle");
+-  const sidebar = document.querySelector(".sidebar");
+-  const mainContent = document.querySelector(".main-content");
+-
+-  console.log("Elementos encontrados:", {
+-    menuToggle: !!menuToggle,
+-    sidebar: !!sidebar,
+-    mainContent: !!mainContent,
+-  });
+-
+-  if (menuToggle && sidebar && mainContent) {
+-    // Verificar se já tem listener para evitar duplicação
+-    if (!menuToggle.hasAttribute("data-toggle-configured")) {
+-      menuToggle.setAttribute("data-toggle-configured", "true");
+-
+-      menuToggle.addEventListener("click", function (e) {
+-        e.preventDefault();
+-        e.stopPropagation();
+-        sidebar.classList.toggle("collapsed");
+-        mainContent.classList.toggle("sidebar-collapsed");
+-      });
+-
+-      console.log("✅ Event listener do menu toggle configurado");
+-    } else {
+-      console.log("⚠️  Event listener do menu toggle já estava configurado");
+-    }
+-  } else {
+-    console.error("❌ Elementos não encontrados para o menu toggle:", {
+-      menuToggle: !!menuToggle,
+-      sidebar: !!sidebar,
+-      mainContent: !!mainContent,
+-    });
+-  }
+-
+-  // Fechar sidebar ao clicar fora (mobile)
+-  document.addEventListener("click", function (e) {
+-    if (window.innerWidth <= 768) {
+-      if (
+-        sidebar &&
+-        mainContent &&
+-        !sidebar.contains(e.target) &&
+-        !menuToggle.contains(e.target)
+-      ) {
+-        sidebar.classList.add("collapsed");
+-        mainContent.classList.add("sidebar-collapsed");
++    form.addEventListener("submit", async (e) => {
++      e.preventDefault();
++      if (saving || !form.reportValidity()) return;
++      const password = $("senha").value;
++      if (password !== $("confirmarSenha").value)
++        return notice("A confirmação da senha não confere.", true);
++      if (password && new TextEncoder().encode(password).length > 72)
++        return notice("A senha deve ter no máximo 72 bytes.", true);
++      const own = current && Number(current.id) === Number(ctx.usuario.id);
++      if (own && password && !$("senhaAtual").value)
++        return notice("Informe a senha atual para trocar sua senha.", true);
++      const body = {
++        nome: $("nomeUsuario").value.trim(),
++        usuario: $("usuario").value.trim(),
++      };
++      if ((ctx.podeAlterarPermissoes || !id) && !current?.compartilhado)
++        body.grupoUsuario = $("grupoUsuario").value;
++      if (ctx.podeGerenciar && !current?.compartilhado) {
++        body.ativo = $("ativo").value === "true";
++        body.profissionalId = $("profissional").value
++          ? Number($("profissional").value)
++          : null;
+       }
+-    }
+-  });
+-
+-  // Configurar dropdown "Início Rápido" apenas se não foi configurado ainda
+-  configurarDropdownInicioRapido();
+-
+-  // Configurar submenus com persistência
+-  configurarPersistenciaSubmenu("clienteMenuItem", "clienteSubmenu", "cliente");
+-  configurarPersistenciaSubmenu("itemMenuItem", "itemSubmenu", "item");
+-  configurarPersistenciaSubmenu("painelMenuItem", "painelSubmenu", "painel");
+-  configurarPersistenciaSubmenu("petMenuItem", "petSubmenu", "pet");
+-  configurarPersistenciaSubmenu(
+-    "atendimentoMenuItem",
+-    "atendimentoSubmenu",
+-    "atendimento",
+-  );
+-  configurarPersistenciaSubmenu(
+-    "financeiroMenuItem",
+-    "financeiroSubmenu",
+-    "financeiro",
+-  );
+-  configurarPersistenciaSubmenu(
+-    "configuracaoMenuItem",
+-    "configuracaoSubmenu",
+-    "configuracao",
+-  );
+-  configurarPersistenciaSubmenu("comprasMenuItem", "comprasSubmenu", "compras");
+-
+-  // Destacar seção ativa baseada na página atual
+-  destacarSecaoAtiva();
+-
+-  // Tabs funcionais
+-  const tabButtons = document.querySelectorAll(".tab-btn");
+-  tabButtons.forEach((button) => {
+-    button.addEventListener("click", function () {
+-      // Remove a classe ativa de todas as abas no mesmo grupo
+-      const parentTabs = this.parentElement;
+-      parentTabs.querySelectorAll(".tab-btn").forEach((tab) => {
+-        tab.classList.remove("active");
+-      });
+-
+-      // Adiciona a classe ativa à aba clicada
+-      this.classList.add("active");
+-
+-      // Aqui você pode adicionar lógica para mostrar/ocultar conteúdo com base na aba ativa
+-      handleTabChange(this);
+-    });
+-  });
+-
+-  // Simular carregamento de dados
+-  setTimeout(() => {
+-    loadDashboardData();
+-  }, 2000);
+-
+-  // Carregar estatísticas imediatamente
+-  updateStatistics();
+-
+-  // Atualizar dados a cada 30 segundos
+-  setInterval(() => {
+-    updateStatistics();
+-  }, 30000);
+-
+-  // Garantir que submenus abram por clique (painel lateral) mesmo que a função de persistência não exista
+-  try {
+-    setupSubmenuClickHandlers();
+-  } catch (e) {
+-    console.warn("setupSubmenuClickHandlers error", e);
+-  }
+-
+-  // Aplicar comportamento simples inspirado em testedrop.html para abrir submenus como painéis fixos
+-  try {
+-    applyTestedropBehavior();
+-  } catch (e) {
+-    console.warn("applyTestedropBehavior error", e);
+-  }
+-});
+-
+-function applyTestedropBehavior() {
+-  const containers = document.querySelectorAll(".nav-item-with-submenu");
+-  if (!containers || containers.length === 0) return;
+-  containers.forEach((container) => {
+-    if (container.dataset.testedrop === "true") return; // já configurado
+-    const menuItem = container.querySelector(".nav-item");
+-    const submenu = container.querySelector(".submenu");
+-    if (!menuItem || !submenu) return;
+-
+-    menuItem.addEventListener("click", function (e) {
+-      e.preventDefault();
+-      e.stopPropagation();
+-      // fecha qualquer outro aberto
+-      document.querySelectorAll(".submenu").forEach((s) => {
+-        if (s !== submenu) {
+-          s.style.display = "none";
+-          s.classList.remove("open");
+-          try {
+-            restoreSubmenu(s);
+-          } catch (e) {}
+-        }
+-      });
+-
+-      const isOpen =
+-        submenu.style.display === "flex" || submenu.classList.contains("open");
+-      if (isOpen) {
+-        submenu.style.display = "none";
+-        submenu.classList.remove("open");
+-        try {
+-          restoreSubmenu(submenu);
+-        } catch (e) {}
+-      } else {
+-        // mover para body e exibir como painel fixo (com estilo similar ao testedrop)
+-        try {
+-          moveSubmenuToBody(submenu);
+-        } catch (e) {
+-          console.warn("moveSubmenuToBody failed", e);
+-        }
+-        submenu.style.display = "flex";
+-        submenu.style.flexDirection = "column";
+-        submenu.classList.add("open");
++      if (password) {
++        body.senha = password;
++        if (own) body.senhaAtual = $("senhaAtual").value;
++      }
++      saving = true;
++      fieldset.disabled = true;
++      notice("Salvando usuário…");
++      try {
++        current = await api(id ? "/" + encodeURIComponent(id) : "", {
++          method: id ? "PUT" : "POST",
++          body: JSON.stringify(body),
++        });
++        $("senha").value = "";
++        $("confirmarSenha").value = "";
++        $("senhaAtual").value = "";
++        window.location.href = "./usuario.html";
++      } catch (error) {
++        notice(error.message, true);
++        fieldset.disabled = false;
++      } finally {
++        saving = false;
+       }
+     });
+-    container.dataset.testedrop = "true";
+-  });
+-
+-  // fechar ao clicar fora
+-  document.addEventListener("click", function (e) {
+-    if (!e.target.closest(".submenu") && !e.target.closest(".nav-item")) {
+-      document.querySelectorAll(".submenu.open").forEach((s) => {
+-        s.style.display = "none";
+-        s.classList.remove("open");
+-        try {
+-          restoreSubmenu(s);
+-        } catch (e) {}
+-      });
+-    }
+-  });
+-}
+-
+-// Abre/fecha submenus ao clicar, aplicando/removendo a classe .open no container e no submenu
+-function setupSubmenuClickHandlers() {
+-  const containers = document.querySelectorAll(".nav-item-with-submenu");
+-  if (!containers || containers.length === 0) return;
+-  containers.forEach((container) => {
+-    const menuItem = container.querySelector(".nav-item");
+-    const submenu = container.querySelector(".submenu");
+-    if (!menuItem || !submenu) return;
+-
+-    // impedir múltiplos listeners
+-    if (menuItem.getAttribute("data-submenu-listener") === "true") return;
+-    menuItem.setAttribute("data-submenu-listener", "true");
+-
+-    // --- NOVA LÓGICA: toggle igual testedrop ---
+-    menuItem.addEventListener("click", function (e) {
+-      e.preventDefault();
+-      e.stopPropagation();
+-      if (e.target.closest(".submenu")) return;
+-
+-      // Fecha todos os outros submenus abertos
+-      document
+-        .querySelectorAll(".nav-item-with-submenu .submenu.open")
+-        .forEach((s) => {
+-          if (s !== submenu) {
+-            s.classList.remove("open");
+-            try {
+-              restoreSubmenu(s);
+-            } catch (e) {}
+-          }
+-        });
+-
+-      // Toggle: se já está aberto, fecha; se está fechado, abre
+-      const isOpen = submenu.classList.contains("open");
+-      if (isOpen) {
+-        submenu.classList.remove("open");
+-        try {
+-          restoreSubmenu(submenu);
+-        } catch (e) {}
+-      } else {
+-        try {
+-          moveSubmenuToBody(submenu);
+-        } catch (e) {}
+-        submenu.classList.add("open");
+-      }
+-    });
+-  });
+-
+-  // Fechar ao clicar fora (igual testedrop)
+-  document.addEventListener("click", function (ev) {
+-    if (!ev.target.closest(".submenu") && !ev.target.closest(".nav-item")) {
+-      document
+-        .querySelectorAll(".nav-item-with-submenu .submenu.open")
+-        .forEach((s) => {
+-          s.classList.remove("open");
+-          try {
+-            restoreSubmenu(s);
+-          } catch (e) {}
+-        });
+-    }
+-  });
+-}
+-
+-// Funções do menu Início Rápido
+-function novoAtendimento() {
+-  console.log("Novo Atendimento");
+-  // Redirecionar para página de agendamentos
+-  // usar caminho absoluto para a pasta frontend para funcionar em páginas dentro de subpastas
+-  window.location.href = "/agendamentos-novo.html";
+-  closeDropdown();
+-}
+-
+-function novoPet() {
+-  console.log("Novo Pet");
+-  // Abrir modal de cadastro de pet ou redirecionar
+-  // direcionar para o cadastro de pet (pasta frontend/pets)
+-  window.location.href = "/pets/cadastro-pet.html";
+-  closeDropdown();
+-}
+-
+-function novoCliente() {
+-  console.log("Novo Cliente");
+-  // Redirecionar para página de clientes
+-  window.location.href = "/clientes.html";
+-  closeDropdown();
+-}
+-
+-function novoContrato() {
+-  console.log("Novo Contrato");
+-  window.location.href = "/contrato-novo.html";
+-  closeDropdown();
+-}
+-
+-function novaVenda() {
+-  console.log("Nova Venda");
+-  window.location.href = "/venda-nova.html";
+-  closeDropdown();
+-}
+-
+-function novaContaPagar() {
+-  console.log("Nova Conta a Pagar");
+-  window.location.href = "/contas-pagar-nova.html";
+-  closeDropdown();
+-}
+-
+-function closeDropdown() {
+-  const dropdown = document.querySelector(".dropdown");
+-  if (dropdown) {
+-    dropdown.classList.remove("open");
++    await init();
+   }
+-}
+-
+-// Sistema de notificações
+-function showNotification(message, type = "info") {
+-  // Criar elemento de notificação
+-  const notification = document.createElement("div");
+-  notification.className = `notification notification-${type}`;
+-  notification.innerHTML = `
+-        <i class="fas ${getIconByType(type)}"></i>
+-        <span>${message}</span>
+-        <button onclick="this.parentElement.remove()">&times;</button>
+-    `;
+-
+-  // Adicionar estilos se não existirem
+-  if (!document.getElementById("notification-styles")) {
+-    const style = document.createElement("style");
+-    style.id = "notification-styles";
+-    style.textContent = `
+-            .notification {
+-                position: fixed;
+-                top: 20px;
+-                right: 20px;
+-                padding: 15px 20px;
+-                border-radius: 6px;
+-                color: white;
+-                display: flex;
+-                align-items: center;
+-                gap: 10px;
+-                z-index: 3000;
+-                animation: slideIn 0.3s ease;
+-                max-width: 400px;
+-            }
+-            
+-            .notification-success { background: #27ae60; }
+-            .notification-error { background: #e74c3c; }
+-            .notification-info { background: #3498db; }
+-            
+-            .notification button {
+-                background: none;
+-                border: none;
+-                color: white;
+-                font-size: 18px;
+-                cursor: pointer;
+-                margin-left: auto;
+-                padding: 0;
+-                width: 20px;
+-                height: 20px;
+-            }
+-            
+-            @keyframes slideIn {
+-                from { transform: translateX(100%); opacity: 0; }
+-                to { transform: translateX(0); opacity: 1; }
+-            }
+-        `;
+-    document.head.appendChild(style);
+-  }
+-
+-  document.body.appendChild(notification);
+-
+-  // Auto remover após 4 segundos
+-  setTimeout(() => {
+-    if (notification.parentElement) {
+-      notification.style.animation = "slideOut 0.3s ease forwards";
+-      setTimeout(() => notification.remove(), 300);
+-    }
+-  }, 4000);
+-}
+-
+-function getIconByType(type) {
+-  switch (type) {
+-    case "success":
+-      return "fa-check-circle";
+-    case "error":
+-      return "fa-exclamation-circle";
+-    case "info":
+-      return "fa-info-circle";
+-    default:
+-      return "fa-info-circle";
+-  }
+-}
+-
+-// ============================================
+-// CONFIGURAÇÃO DO DROPDOWN "INÍCIO RÁPIDO"
+-// ============================================
+-
+-function configurarDropdownInicioRapido() {
+-  // Verificar se já foi configurado para evitar duplicação
+-  if (window.dropdownConfigurado) {
+-    console.log("Dropdown já configurado, pulando...");
+-    return;
+-  }
+-
+-  console.log("Configurando dropdown Início Rápido no Dashboard...");
+-
+-  const dropdownBtn = document.getElementById("inicioRapidoBtn");
+-  const dropdown = document.querySelector(".dropdown");
+-
+-  console.log("Elementos encontrados:", {
+-    dropdownBtn: !!dropdownBtn,
+-    dropdown: !!dropdown,
+-    dropdownClasses: dropdown ? dropdown.className : "N/A",
+-  });
+-
+-  if (dropdownBtn && dropdown) {
+-    dropdownBtn.addEventListener("click", function (e) {
+-      e.preventDefault();
+-      e.stopPropagation();
+-
+-      console.log("Clique no botão Início Rápido detectado! (Dashboard)");
+-
+-      const wasOpen = dropdown.classList.contains("open");
+-      dropdown.classList.toggle("open");
+-
+-      console.log("Estado anterior:", wasOpen ? "aberto" : "fechado");
+-      console.log(
+-        "Estado atual:",
+-        dropdown.classList.contains("open") ? "aberto" : "fechado",
+-      );
+-      console.log("Classes do dropdown:", dropdown.className);
+-    });
+-
+-    // Fechar dropdown ao clicar fora
+-    document.addEventListener("click", function (e) {
+-      if (!dropdown.contains(e.target)) {
+-        if (dropdown.classList.contains("open")) {
+-          console.log("Fechando dropdown (clique fora)");
+-          dropdown.classList.remove("open");
+-        }
+-      }
+-    });
+-
+-    // Marcar como configurado
+-    window.dropdownConfigurado = true;
+-    console.log("Dropdown Início Rápido configurado com sucesso no Dashboard");
+-  } else {
+-    console.error(
+-      "ERRO: Elementos do dropdown Início Rápido não encontrados no Dashboard:",
+-      {
+-        dropdownBtn: !!dropdownBtn,
+-        dropdown: !!dropdown,
+-      },
+-    );
+-  }
+-}
+-
+-// ============================================
+-// SISTEMA DE PERSISTÊNCIA DE SUBMENUS
+-// ============================================
+-
+-function salvarEstadoSubmenu(submenuId, isOpen) {
+-  try {
+-    const estadoSubmenus = JSON.parse(
+-      localStorage.getItem("estadoSubmenus") || "{}",
+-    );
+-    estadoSubmenus[submenuId] = isOpen;
+-    localStorage.setItem("estadoSubmenus", JSON.stringify(estadoSubmenus));
+-    console.log(`Estado do submenu ${submenuId} salvo:`, isOpen);
+-  } catch (error) {
+-    console.error("Erro ao salvar estado do submenu:", error);
+-  }
+-}
+-
+-function obterEstadoSubmenu(submenuId) {
+-  try {
+-    const estadoSubmenus = JSON.parse(
+-      localStorage.getItem("estadoSubmenus") || "{}",
+-    );
+-    return estadoSubmenus[submenuId] || false;
+-  } catch (error) {
+-    console.error("Erro ao obter estado do submenu:", error);
+-    return false;
+-  }
+-}
+-
+-function restaurarEstadoSubmenus() {
+-  console.log("Restaurando estado dos submenus...");
+-
+-  // Lista de submenus para restaurar
+-  const submenus = [
+-    { container: "clienteMenuItem", submenu: "clienteSubmenu", id: "cliente" },
+-    { container: "itemMenuItem", submenu: "itemSubmenu", id: "item" },
+-    { container: "petMenuItem", submenu: "petSubmenu", id: "pet" },
+-    {
+-      container: "atendimentoMenuItem",
+-      submenu: "atendimentoSubmenu",
+-      id: "atendimento",
+-    },
+-    {
+-      container: "financeiroMenuItem",
+-      submenu: "financeiroSubmenu",
+-      id: "financeiro",
+-    },
+-    {
+-      container: "configuracaoMenuItem",
+-      submenu: "configuracaoSubmenu",
+-      id: "configuracao",
+-    },
+-    { container: "painelMenuItem", submenu: "painelSubmenu", id: "painel" },
+-  ];
+-
+-  submenus.forEach(({ container, submenu, id }) => {
+-    const isOpen = obterEstadoSubmenu(id);
+-    if (isOpen) {
+-      // Aguardar um pouco para garantir que os elementos existam
+-      setTimeout(() => {
+-        const containerElement =
+-          document.getElementById(container)?.parentElement;
+-        const submenuElement = document.getElementById(submenu);
+-
+-        if (containerElement && submenuElement) {
+-          containerElement.classList.add("open");
+-          submenuElement.classList.add("open");
+-          console.log(`Submenu ${id} restaurado como aberto`);
+-        }
+-      }, 100);
+-    }
+-  });
+-}
+-
+-function configurarPersistenciaSubmenu(menuItemId, submenuId, submenuName) {
+-  // Verificar se há elementos duplicados e alertar
+-  const menuItems = document.querySelectorAll(`#${menuItemId}`);
+-  const submenus = document.querySelectorAll(`#${submenuId}`);
+-
+-  if (menuItems.length > 1) {
+-    console.warn(
+-      `⚠️  AVISO: Encontrados ${menuItems.length} elementos com ID '${menuItemId}'. IDs devem ser únicos!`,
+-    );
+-    // Remover elementos duplicados (manter apenas o primeiro)
+-    for (let i = 1; i < menuItems.length; i++) {
+-      const duplicateElement = menuItems[i].closest(".nav-item-with-submenu");
+-      if (duplicateElement) {
+-        console.log(
+-          `🗑️  Removendo elemento duplicado: ${menuItemId} (${i + 1})`,
+-        );
+-        duplicateElement.remove();
+-      }
+-    }
+-  }
+-
+-  if (submenus.length > 1) {
+-    console.warn(
+-      `⚠️  AVISO: Encontrados ${submenus.length} elementos com ID '${submenuId}'. IDs devem ser únicos!`,
+-    );
+-    // Remover submenus duplicados (manter apenas o primeiro)
+-    for (let i = 1; i < submenus.length; i++) {
+-      console.log(`🗑️  Removendo submenu duplicado: ${submenuId} (${i + 1})`);
+-      submenus[i].remove();
+-    }
+-  }
+-
+-  // Agora pegar o primeiro (e único) elemento
+-  const menuItem = document.getElementById(menuItemId);
+-  const submenu = document.getElementById(submenuId);
+-  const menuContainer = menuItem?.parentElement;
+-
+-  if (menuItem && submenu && menuContainer) {
+-    // Remover event listener existente se houver
+-    const existingListener = menuItem.getAttribute("data-listener-added");
+-    if (existingListener) {
+-      console.log(`ℹ️  Event listener já configurado para: ${submenuName}`);
+-      return;
+-    }
+-
+-    menuItem.addEventListener("click", function (e) {
+-      e.preventDefault();
+-      e.stopPropagation();
+-
+-      console.log(`Clique detectado no submenu: ${submenuName}`);
+-
+-      // Verificar se o clique foi no próprio item do menu, não em um submenu-item
+-      if (e.target.closest(".submenu-item")) {
+-        console.log("Clique em submenu-item detectado, ignorando toggle");
+-        return;
+-      }
+-
+-      // Verificar se há conflitos - fechar outros submenus abertos
+-      fecharOutrosSubmenus(submenuName);
+-
+-      // Toggle submenu atual
+-      const isCurrentlyOpen = menuContainer.classList.contains("open");
+-      menuContainer.classList.toggle("open");
+-      submenu.classList.toggle("open");
+-
+-      // Salvar estado
+-      const isNowOpen = menuContainer.classList.contains("open");
+-      salvarEstadoSubmenu(submenuName, isNowOpen);
+-
+-      // DEBUG: log de estilos computados após toggle para investigar visibilidade
+-      try {
+-        const cs = window.getComputedStyle(submenu);
+-        console.log("DEBUG submenu computed styles:", {
+-          id: submenu.id,
+-          display: cs.display,
+-          visibility: cs.visibility,
+-          opacity: cs.opacity,
+-          left: cs.left,
+-          top: cs.top,
+-          width: cs.width,
+-          height: cs.height,
+-          zIndex: cs.zIndex,
+-          background: cs.backgroundColor,
+-          offsetWidth: submenu.offsetWidth,
+-          offsetHeight: submenu.offsetHeight,
+-        });
+-      } catch (err) {
+-        console.warn("DEBUG: erro ao obter estilos do submenu", err);
+-      }
+-
+-      // DEBUG adicional: bounding rect, children count, snippet e element at point
+-      try {
+-        const rect = submenu.getBoundingClientRect();
+-        const childrenCount = submenu.children.length;
+-        const snippet = submenu.innerHTML
+-          ? submenu.innerHTML.trim().slice(0, 300)
+-          : "[empty]";
+-        // pick a point slightly inside the submenu (left + 10, top + 40)
+-        const testX = Math.round(rect.left + 10);
+-        const testY = Math.round(rect.top + 40);
+-        const elemsAtPoint = document
+-          .elementsFromPoint(testX, testY)
+-          .map((e) => ({
+-            tag: e.tagName,
+-            cls: e.className,
+-            id: e.id,
+-            z: window.getComputedStyle(e).zIndex || "auto",
+-          }));
+-        console.log("DEBUG submenu bbox:", {
+-          rect,
+-          childrenCount,
+-          snippet,
+-          testPoint: { x: testX, y: testY },
+-          elemsAtPoint,
+-        });
+-        try {
+-          console.log(
+-            "DEBUG elemsAtPoint (json):",
+-            JSON.stringify(elemsAtPoint),
+-          );
+-        } catch (e) {
+-          console.log("DEBUG elemsAtPoint stringify failed", e);
+-        }
+-      } catch (err) {
+-        console.warn("DEBUG adicional falhou", err);
+-      }
+-
+-      // Fallback automático: forçar posicionamento e z-index para garantir visibilidade
+-      try {
+-        const sidebarEl = document.querySelector(".sidebar");
+-        if (sidebarEl) {
+-          const sbRect = sidebarEl.getBoundingClientRect();
+-          // posicionar o submenu colado à direita da sidebar
+-          submenu.style.position = "fixed";
+-          submenu.style.left = Math.round(sbRect.right) + 0 + "px";
+-          submenu.style.top = "0px";
+-          submenu.style.zIndex = "99999";
+-          submenu.style.display = "block";
+-          submenu.style.visibility = "visible";
+-          submenu.style.pointerEvents = "auto";
+-          // usar o mesmo background (gradient) do sidebar para manter a aparência
+-          try {
+-            const sidebarStyle = window.getComputedStyle(sidebarEl);
+-            if (sidebarStyle && sidebarStyle.background)
+-              submenu.style.background = sidebarStyle.background;
+-            else submenu.style.background = "var(--bg-sidebar)";
+-          } catch (bgErr) {
+-            submenu.style.background = "var(--bg-sidebar)";
+-          }
+-
+-          // relogar elementos no ponto testado após aplicar mudanças
+-          const rect2 = submenu.getBoundingClientRect();
+-          const tx = Math.round(rect2.left + 10);
+-          const ty = Math.round(rect2.top + 40);
+-          const elems2 = document.elementsFromPoint(tx, ty).map((e) => ({
+-            tag: e.tagName,
+-            cls: e.className,
+-            id: e.id,
+-            z: window.getComputedStyle(e).zIndex || "auto",
+-          }));
+-          console.log("DEBUG pós-fallback - submenu bbox:", {
+-            rect: rect2,
+-            elemsAtPointAfterFallback: elems2,
+-          });
+-          try {
+-            console.log(
+-              "DEBUG elemsAtPointAfterFallback (json):",
+-              JSON.stringify(elems2),
+-            );
+-          } catch (e) {
+-            console.log("DEBUG elemsAtPointAfterFallback stringify failed", e);
+-          }
+-        }
+-      } catch (fbErr) {
+-        console.warn("DEBUG fallback falhou", fbErr);
+-      }
+-
+-      // remover qualquer outline de depuração (limpeza)
+-      try {
+-        submenu.style.outline = "";
+-      } catch (e) {}
+-
+-      console.log(`Submenu ${submenuName} ${isNowOpen ? "aberto" : "fechado"}`);
+-    });
+-
+-    // Adicionar event listeners para os itens do submenu para permitir navegação
+-    const submenuItems = submenu.querySelectorAll(".submenu-item[href]");
+-    submenuItems.forEach((item) => {
+-      item.addEventListener("click", function (e) {
+-        e.stopPropagation();
+-        console.log(`Navegando para: ${this.getAttribute("href")}`);
+-
+-        // Fechar o submenu após clique em um item
+-        setTimeout(() => {
+-          menuContainer.classList.remove("open");
+-          submenu.classList.remove("open");
+-          salvarEstadoSubmenu(submenuName, false);
+-          console.log(`Submenu ${submenuName} fechado após navegação`);
+-        }, 150); // Pequeno delay para permitir a navegação
+-
+-        // Permitir navegação normal
+-      });
+-    });
+-
+-    // Adicionar event listeners para itens sem href (que não navegam)
+-    const submenuItemsSemHref = submenu.querySelectorAll(
+-      ".submenu-item:not([href])",
+-    );
+-    submenuItemsSemHref.forEach((item) => {
+-      item.addEventListener("click", function (e) {
+-        e.stopPropagation();
+-        console.log(`Clique em item sem navegação: ${this.textContent.trim()}`);
+-
+-        // Fechar o submenu após clique
+-        menuContainer.classList.remove("open");
+-        submenu.classList.remove("open");
+-        salvarEstadoSubmenu(submenuName, false);
+-        console.log(`Submenu ${submenuName} fechado após clique em item`);
+-      });
+-    });
+-
+-    // Marcar como configurado
+-    menuItem.setAttribute("data-listener-added", "true");
+-    console.log(`Persistência configurada para submenu ${submenuName}`);
+-  }
+-}
+-
+-function fecharOutrosSubmenus(submenuAtual) {
+-  const todosSubmenus = [
+-    { container: "clienteMenuItem", submenu: "clienteSubmenu", id: "cliente" },
+-    { container: "itemMenuItem", submenu: "itemSubmenu", id: "item" },
+-    { container: "petMenuItem", submenu: "petSubmenu", id: "pet" },
+-    {
+-      container: "atendimentoMenuItem",
+-      submenu: "atendimentoSubmenu",
+-      id: "atendimento",
+-    },
+-    {
+-      container: "financeiroMenuItem",
+-      submenu: "financeiroSubmenu",
+-      id: "financeiro",
+-    },
+-    {
+-      container: "configuracaoMenuItem",
+-      submenu: "configuracaoSubmenu",
+-      id: "configuracao",
+-    },
+-    { container: "painelMenuItem", submenu: "painelSubmenu", id: "painel" },
+-    { container: "comprasMenuItem", submenu: "comprasSubmenu", id: "compras" },
+-  ];
+-
+-  todosSubmenus.forEach(({ container, submenu, id }) => {
+-    if (id !== submenuAtual) {
+-      const containerElement =
+-        document.getElementById(container)?.parentElement;
+-      const submenuElement = document.getElementById(submenu);
+-
+-      if (containerElement && submenuElement) {
+-        const wasOpen = containerElement.classList.contains("open");
+-        if (wasOpen) {
+-          containerElement.classList.remove("open");
+-          submenuElement.classList.remove("open");
+-          salvarEstadoSubmenu(id, false);
+-          console.log(`Submenu ${id} fechado para evitar conflito`);
+-        }
+-      }
+-    }
+-  });
+-}
+-
+-function limparEstadoSubmenus() {
+-  try {
+-    localStorage.removeItem("estadoSubmenus");
+-    console.log("Estado dos submenus limpo");
+-  } catch (error) {
+-    console.error("Erro ao limpar estado dos submenus:", error);
+-  }
+-}
+-
+-function detectarEAbrirSubmenuAtual() {
+-  const paginaAtual = window.location.pathname.split("/").pop() || "index.html";
+-  console.log("Página atual detectada:", paginaAtual);
+-
+-  // Mapeamento de páginas para submenus
+-  const mapeamentoPaginas = {
+-    // Páginas do Cliente
+-    "clientes.html": "cliente",
+-    "novo-cliente.html": "cliente",
+-    "grupos-clientes.html": "cliente",
+-    "meus-clientes.html": "cliente",
+-
+-    // Páginas do Atendimento
+-    "agendamentos-novo.html": "atendimento",
+-    "agendamentos.html": "atendimento",
+-    "minha-agenda.html": "atendimento",
+-
+-    // Páginas do Pet (futuras)
+-    "meus-pets.html": "pet",
+-    "novo-pet.html": "pet",
+-
+-    // Páginas do Painel
+-    "dashboard.html": "painel",
+-  };
+-
+-  const submenuParaAbrir = mapeamentoPaginas[paginaAtual];
+-
+-  if (submenuParaAbrir) {
+-    console.log(
+-      `Abrindo submenu ${submenuParaAbrir} para página ${paginaAtual}`,
+-    );
+-    setTimeout(() => {
+-      abrirSubmenuEspecifico(submenuParaAbrir);
+-    }, 100);
+-  }
+-}
+-
+-function abrirSubmenuEspecifico(submenuNome) {
+-  const submenuMap = {
+-    cliente: { container: "clienteMenuItem", submenu: "clienteSubmenu" },
+-    pet: { container: "petMenuItem", submenu: "petSubmenu" },
+-    atendimento: {
+-      container: "atendimentoMenuItem",
+-      submenu: "atendimentoSubmenu",
+-    },
+-    financeiro: {
+-      container: "financeiroMenuItem",
+-      submenu: "financeiroSubmenu",
+-    },
+-    configuracao: {
+-      container: "configuracaoMenuItem",
+-      submenu: "configuracaoSubmenu",
+-    },
+-    painel: { container: "painelMenuItem", submenu: "painelSubmenu" },
+-    compras: { container: "comprasMenuItem", submenu: "comprasSubmenu" },
+-  };
+-
+-  const config = submenuMap[submenuNome];
+-  if (config) {
+-    const containerElement = document.getElementById(
+-      config.container,
+-    )?.parentElement;
+-    const submenuElement = document.getElementById(config.submenu);
+-
+-    if (containerElement && submenuElement) {
+-      // Fechar outros submenus primeiro
+-      fecharOutrosSubmenus(submenuNome);
+-
+-      // Abrir o submenu atual
+-      containerElement.classList.add("open");
+-      submenuElement.classList.add("open");
+-
+-      // Salvar estado
+-      salvarEstadoSubmenu(submenuNome, true);
+-
+-      console.log(`Submenu ${submenuNome} aberto automaticamente`);
+-    }
+-  }
+-}
+-
+-function destacarSecaoAtiva() {
+-  const paginaAtual = window.location.pathname.split("/").pop() || "index.html";
+-  console.log("Destacando seção ativa para página:", paginaAtual);
+-
+-  // Mapeamento de páginas para itens de menu
+-  const mapeamentoPaginas = {
+-    // Páginas do Cliente
+-    "clientes.html": "clienteMenuItem",
+-    "novo-cliente.html": "clienteMenuItem",
+-    "grupos-clientes.html": "clienteMenuItem",
+-    "meus-clientes.html": "clienteMenuItem",
+-
+-    // Páginas do Atendimento
+-    "agendamentos-novo.html": "atendimentoMenuItem",
+-    "agendamentos.html": "atendimentoMenuItem",
+-    "minha-agenda.html": "atendimentoMenuItem",
+-
+-    // Páginas do Pet
+-    "meus-pets.html": "petMenuItem",
+-    "novo-pet.html": "petMenuItem",
+-
+-    // Dashboard
+-    "dashboard.html": "dashboard",
+-  };
+-
+-  const itemParaDestacar = mapeamentoPaginas[paginaAtual];
+-
+-  if (itemParaDestacar && itemParaDestacar !== "dashboard") {
+-    const menuItem = document.getElementById(itemParaDestacar);
+-    if (menuItem) {
+-      // Remover classe active de todos os itens de menu
+-      document.querySelectorAll(".nav-item").forEach((item) => {
+-        item.classList.remove("active");
+-      });
+-
+-      // Adicionar classe active ao item atual
+-      menuItem.classList.add("active");
+-      console.log(`Item ${itemParaDestacar} marcado como ativo`);
+-    }
+-  }
+-}
+-
+-// Helpers: mover submenu para body e restaurar ao seu lugar original
+-function moveSubmenuToBody(submenu) {
+-  if (!submenu) return;
+-  if (submenu.dataset.moved === "true") return;
+-  const originalParent = submenu.parentElement;
+-  const nextSibling = submenu.nextElementSibling;
+-  submenu.dataset.originalParentSelector = originalParent
+-    ? originalParent.getAttribute("data-submenu-container-id") || ""
+-    : "";
+-  submenu.dataset.originalParent = originalParent ? "" : "";
+-  submenu.dataset._orig_parent = ""; // marker (we won't serialize the element)
+-  // store reference via WeakMap would be ideal, but dataset suffices for this runtime
+-  submenu.dataset._stored_next = nextSibling ? "1" : "0";
+-  // move to body
+-  document.body.appendChild(submenu);
+-  // apply fixed positioning and position it right after sidebar
+-  const sidebarEl = document.querySelector(".sidebar");
+-  const sbRect = sidebarEl ? sidebarEl.getBoundingClientRect() : { right: 140 };
+-  submenu.classList.add("submenu-fixed");
+-  submenu.style.left = Math.round(sbRect.right) + "px";
+-  submenu.style.zIndex = "99999";
+-  submenu.style.display = "flex";
+-  submenu.style.visibility = "visible";
+-  submenu.style.pointerEvents = "auto";
+-  submenu.dataset.moved = "true";
+-
+-  // inserir cabeçalho com o título do menu (ex: 'Painel') para aparecer acima dos itens
+-  try {
+-    if (!submenu.querySelector(".submenu-fixed-header")) {
+-      const id = submenu.id || "";
+-      const menuItemId = id.replace("Submenu", "MenuItem");
+-      const menuItem = document.getElementById(menuItemId);
+-      let titleText = "";
+-      if (menuItem) {
+-        const span = menuItem.querySelector("span");
+-        titleText =
+-          span && span.textContent
+-            ? span.textContent.trim()
+-            : menuItem.textContent.trim();
+-      }
+-      if (!titleText) {
+-        titleText = id.replace(/Submenu$/i, "");
+-      }
+-      const header = document.createElement("div");
+-      header.className = "submenu-fixed-header";
+-      header.innerHTML = `<div class="submenu-fixed-header-title">${escapeHtml(titleText)}</div>`;
+-      submenu.insertBefore(header, submenu.firstChild);
+-    }
+-  } catch (e) {
+-    console.warn("Erro ao inserir header do submenu", e);
+-  }
+-}
+-
+-function restoreSubmenu(submenu) {
+-  if (!submenu) return;
+-  if (submenu.dataset.moved !== "true") return;
+-  // find the original container by id: submenu id is like painelSubmenu, find corresponding nav-item-with-submenu by matching child
+-  const id = submenu.id;
+-  const menuItemId = id.replace("Submenu", "MenuItem");
+-  const menuItem = document.getElementById(menuItemId);
+-  const menuContainer = menuItem ? menuItem.parentElement : null;
+-  if (menuContainer) {
+-    // append back into container
+-    menuContainer.appendChild(submenu);
+-  } else {
+-    // fallback: append to sidebar
+-    const sidebar = document.querySelector(".sidebar");
+-    if (sidebar) sidebar.appendChild(submenu);
+-  }
+-  // remove inline styles and class we added
+-  submenu.classList.remove("submenu-fixed");
+-  submenu.style.left = "";
+-  submenu.style.top = "";
+-  submenu.style.zIndex = "";
+-  submenu.style.display = "";
+-  submenu.style.visibility = "";
+-  submenu.style.pointerEvents = "";
+-  submenu.dataset.moved = "false";
+-  try {
+-    submenu.style.outline = "";
+-  } catch (e) {}
+-  // remover header se existir
+-  try {
+-    const hdr = submenu.querySelector(".submenu-fixed-header");
+-    if (hdr) hdr.remove();
+-  } catch (e) {}
+-}
+-
+-// util: escape text for safe insertion
+-function escapeHtml(text) {
+-  if (!text) return "";
+-  return text
+-    .replace(/&/g, "&amp;")
+-    .replace(/</g, "&lt;")
+-    .replace(/>/g, "&gt;")
+-    .replace(/"/g, "&quot;")
+-    .replace(/'/g, "&#39;");
+-}
+-
+-// Minimal 'Pedido de Venda' toast (lightweight, global)
+-(function () {
+-  if (window.__pedidoToastInstalled) return;
+-  window.__pedidoToastInstalled = true;
+-
+-  // inject styles if not present
+-  if (!document.getElementById("pedido-toast-styles")) {
+-    var s = document.createElement("style");
+-    s.id = "pedido-toast-styles";
+-    s.textContent =
+-      "\n.pedido-toast-container{position:fixed;top:18px;right:18px;display:flex;flex-direction:column;gap:8px;z-index:99999;pointer-events:none}\n.pedido-toast{pointer-events:auto;background:linear-gradient(180deg,#e8f6ff,#d3efff);color:#023047;padding:10px 14px;border-radius:8px;box-shadow:0 8px 24px rgba(2,16,26,0.12);min-width:220px;max-width:380px;font-weight:700;opacity:0;transform:translateY(-6px) scale(0.98);transition:opacity .18s,transform .18s}\n";
+-    document.head.appendChild(s);
+-  }
+-
+-  function showPedidoToast(message) {
+-    try {
+-      var c = document.querySelector(".pedido-toast-container");
+-      if (!c) {
+-        c = document.createElement("div");
+-        c.className = "pedido-toast-container";
+-        document.body.appendChild(c);
+-      }
+-      var t = document.createElement("div");
+-      t.className = "pedido-toast";
+-      t.textContent = message;
+-      c.appendChild(t);
+-      requestAnimationFrame(function () {
+-        t.style.opacity = "1";
+-        t.style.transform = "none";
+-      });
+-      setTimeout(function () {
+-        t.style.opacity = "0";
+-        t.style.transform = "translateY(-6px) scale(0.98)";
+-        setTimeout(function () {
+-          try {
+-            t.remove();
+-          } catch (e) {}
+-        }, 220);
+-      }, 5000);
+-    } catch (e) {
+-      /* silent */
+-    }
+-  }
+-
+-  document.addEventListener(
+-    "click",
+-    function (ev) {
+-      try {
+-        var el = ev.target;
+-        var a = el && el.closest ? el.closest("a") : null;
+-        var txt = "";
+-        if (a) txt = (a.textContent || "").trim();
+-        else txt = (el.textContent || "").trim();
+-
+-        var href = a && a.getAttribute ? a.getAttribute("href") || "" : "";
+-        if (
+-          txt === "Pedido de Venda" ||
+-          (href && href.indexOf("pedido-venda") !== -1)
+-        ) {
+-          ev.preventDefault();
+-          ev.stopPropagation();
+-          showPedidoToast("Pedido de Venda ainda está sendo desenvolvido");
+-        }
+-      } catch (e) {}
+-    },
+-    true,
+-  );
++  if (document.readyState === "loading")
++    document.addEventListener("DOMContentLoaded", ready);
++  else ready();
+ })();
+--- a/frontend/configuracoes/novo-usuario.css
++++ b/frontend/configuracoes/novo-usuario.css
+@@ -801,4 +801,9 @@
+ .user-menu i {
+     font-size: 24px;
+     color: #3498db;
+-}
+\ No newline at end of file
++}
++/* Campos condicionais e controles acessíveis do módulo Usuários. */
++.form-container [hidden] { display: none !important; }
++.form-container fieldset:disabled { opacity: .7; }
++.form-container small { margin-top: 6px; color: #666; line-height: 1.5; }
++.form-actions a.btn-modal { text-decoration: none; text-align: center; }
+--- /dev/null
++++ b/backend/services/usuariosEmpresa.js
+@@ -0,0 +1,403 @@
++"use strict";
++// Regras do módulo Usuários. O Admin da plataforma continua em /api/admin.
++const { Op } = require("sequelize");
++const bcrypt = require("bcryptjs");
++const S = require("./multiempresa/contexto");
++const U = require("./multiempresa/usuarios");
++const ERP = require("../models");
++const PERFIS = ["Acesso Total", "Administradores", "Usuários"];
++const normalizar = (v) =>
++  String(v ?? "")
++    .normalize("NFD")
++    .replace(/[\u0300-\u036f]/g, "")
++    .trim()
++    .toLowerCase();
++const administrador = (u) =>
++  [
++    "admin",
++    "administrador",
++    "administradores",
++    "master",
++    "acesso total",
++  ].includes(normalizar(u?.grupoUsuario));
++function permissoes(u) {
++  let p = u?.permissoes;
++  if (typeof p === "string") {
++    try {
++      p = JSON.parse(p);
++    } catch {
++      p = [];
++    }
++  }
++  return Array.isArray(p)
++    ? p
++    : p && typeof p === "object"
++      ? Object.keys(p).filter((k) => p[k] === true)
++      : [];
++}
++const gerencia = (u) =>
++  administrador(u) ||
++  permissoes(u).some((p) =>
++    [
++      "configuracao.usuario",
++      "configuracao.usuarios",
++      "usuario.gerenciar",
++    ].includes(p),
++  );
++const ativo = (u) =>
++  ![false, 0, "0", "false", null, undefined].includes(u?.ativo);
++const invalidar = (id) =>
++  require("../middleware/authUser").invalidateUserCache(id);
++async function usuarios(emp, transaction) {
++  return (
++    await ERP.Usuario.findAll({
++      where: U.filtro(ERP.Usuario, emp),
++      order: [["id", "ASC"]],
++      transaction,
++    })
++  ).filter((u) => U.membros(u).includes(emp));
++}
++async function bloquearEmpresa(emp, transaction) {
++  const e = await ERP.Empresa.findByPk(emp, {
++    transaction,
++    lock: transaction.LOCK.UPDATE,
++  });
++  if (!e) throw S.falha("Empresa não encontrada.", 404);
++  return e;
++}
++// Recupera apenas o primeiro cadastro legado identificável pelo instante de criação.
++// Não cria usuário, não muda senha e não promove contas compartilhadas ou personalizadas.
++async function repararInicial(emp) {
++  const promovido = await ERP.sequelize.transaction(async (transaction) => {
++    const e = await bloquearEmpresa(emp, transaction),
++      lista = await usuarios(emp, transaction);
++    if (lista.some((u) => ativo(u) && administrador(u))) return;
++    const primeiro = lista[0];
++    const intervalo = Math.abs(
++      new Date(primeiro?.createdAt).getTime() - new Date(e.createdAt).getTime(),
++    );
++    if (
++      primeiro &&
++      ativo(primeiro) &&
++      U.membros(primeiro).length === 1 &&
++      normalizar(primeiro.grupoUsuario) === "usuario" &&
++      permissoes(primeiro).length === 0 &&
++      Number.isFinite(intervalo) &&
++      intervalo <= 5 * 60 * 1000
++    ) {
++      await primeiro.update(
++        { grupoUsuario: "Administradores" },
++        { transaction },
++      );
++      return primeiro.id;
++    }
++  });
++  if (promovido) invalidar(promovido);
++}
++async function ator(req, transaction) {
++  const u = await ERP.Usuario.findByPk(req.user.id, { transaction });
++  if (!u || !ativo(u) || !U.membros(u).includes(S.empresa(req)))
++    throw S.falha("Acesso não autorizado.", 403);
++  return u;
++}
++async function contexto(req) {
++  const emp = S.empresa(req);
++  await repararInicial(emp);
++  const u = await ator(req),
++    empresa = await ERP.Empresa.findByPk(emp, { attributes: ["id", "nome"] });
++  const profissionais =
++    gerencia(u) && ERP.Profissional
++      ? await ERP.Profissional.findAll({
++          where: { empresa_id: emp },
++          attributes: ["id", "nome"],
++          order: [["nome", "ASC"]],
++        })
++      : [];
++  return {
++    usuario: U.dto(u, emp),
++    empresa,
++    podeGerenciar: gerencia(u),
++    podeAlterarPermissoes: administrador(u),
++    perfis: administrador(u) ? PERFIS : ["Usuários"],
++    profissionais,
++  };
++}
++async function listar(req) {
++  const ctx = await contexto(req),
++    emp = S.empresa(req);
++  let rows = ctx.podeGerenciar ? await usuarios(emp) : [await ator(req)];
++  const q = normalizar(req.query.busca).slice(0, 200),
++    status = req.query.status;
++  rows = rows.filter(
++    (u) =>
++      (!q ||
++        [u.id, u.nome, u.usuario, u.grupoUsuario].some((v) =>
++          normalizar(v).includes(q),
++        )) &&
++      (!status ||
++        (status === "ativo"
++          ? ativo(u)
++          : status === "inativo"
++            ? !ativo(u)
++            : false)),
++  );
++  rows.sort(
++    (a, b) =>
++      String(a.nome).localeCompare(String(b.nome), "pt-BR") || a.id - b.id,
++  );
++  if (req.query.paginado !== "1") return rows.map((u) => U.dto(u, emp));
++  const total = rows.length,
++    tamanho = [10, 25, 50, 100].includes(Number(req.query.tamanho))
++      ? Number(req.query.tamanho)
++      : 50;
++  const pagina = Math.min(
++    Math.max(1, parseInt(req.query.pagina, 10) || 1),
++    Math.max(1, Math.ceil(total / tamanho)),
++  );
++  return {
++    usuarios: rows
++      .slice((pagina - 1) * tamanho, pagina * tamanho)
++      .map((u) => U.dto(u, emp)),
++    total,
++    pagina,
++    tamanho,
++    podeGerenciar: ctx.podeGerenciar,
++  };
++}
++async function buscar(req) {
++  await repararInicial(S.empresa(req));
++  const a = await ator(req);
++  if (Number(req.params.id) !== Number(a.id) && !gerencia(a))
++    throw S.falha("Sem permissão para consultar outras contas.", 403);
++  return U.dto(await alvo(req), S.empresa(req));
++}
++async function alvo(req, transaction) {
++  const id = Number(req.params.id);
++  if (!Number.isSafeInteger(id) || id < 1)
++    throw S.falha("Usuário não encontrado.", 404);
++  const u = await ERP.Usuario.findByPk(id, { transaction });
++  if (!u || !U.membros(u).includes(S.empresa(req)))
++    throw S.falha("Usuário não encontrado.", 404);
++  return u;
++}
++function texto(v, campo) {
++  if (typeof v !== "string" || !v.trim() || v.trim().length > 255)
++    throw S.falha(`${campo} é obrigatório e deve ter até 255 caracteres.`);
++  return v.trim();
++}
++function senhaValida(v) {
++  if (
++    typeof v !== "string" ||
++    !v.trim() ||
++    v.length < 6 ||
++    Buffer.byteLength(v, "utf8") > 72
++  )
++    throw S.falha(
++      "A senha deve ter pelo menos 6 caracteres e no máximo 72 bytes.",
++    );
++  return v;
++}
++function perfil(v) {
++  const p = PERFIS.find((p) => normalizar(p) === normalizar(v));
++  if (!p) throw S.falha("Selecione um perfil de acesso válido.");
++  return p;
++}
++function status(v) {
++  if (v === true || v === 1 || v === "sim") return true;
++  if (v === false || v === 0 || v === "nao" || v === "não") return false;
++  throw S.falha("Informe um status válido.");
++}
++async function dados(req, a, u, transaction) {
++  const body = req.body || {},
++    emp = S.empresa(req),
++    novo = !u,
++    proprio = u && Number(a.id) === Number(u.id),
++    admin = administrador(a),
++    d = {};
++  if (!proprio && !gerencia(a))
++    throw S.falha("Sem permissão para gerenciar usuários.", 403);
++  if (u && U.membros(u).length > 1) {
++    if (!proprio)
++      throw S.falha(
++        "Conta compartilhada: a gestão de outra pessoa exige o Admin central.",
++        403,
++      );
++    if (
++      ["grupoUsuario", "ativo", "profissionalId", "permissoes"].some(
++        (k) => body[k] !== undefined,
++      )
++    )
++      throw S.falha(
++        "Esta conta tem acesso a mais de uma empresa. Edite seu nome, login ou senha; perfil e status exigem gestão central.",
++        403,
++      );
++  }
++  if (u && !admin && administrador(u) && !proprio)
++    throw S.falha(
++      "Somente um administrador pode alterar outra conta administrativa.",
++      403,
++    );
++  for (const k of ["nome", "usuario"])
++    if (novo || body[k] !== undefined)
++      d[k] = texto(body[k], k === "nome" ? "Nome" : "Login");
++  if (d.usuario) d.usuario = d.usuario.toLowerCase();
++  if (d.usuario) {
++    const where = ERP.sequelize.where(
++      ERP.sequelize.fn("LOWER", ERP.sequelize.col("usuario")),
++      d.usuario.toLowerCase(),
++    );
++    const existente = await ERP.Usuario.findOne({ where, transaction });
++    if (existente && Number(existente.id) !== Number(u?.id))
++      throw S.falha("Este login já está em uso. Escolha outro.", 409);
++  }
++  if (novo || body.grupoUsuario !== undefined) {
++    d.grupoUsuario =
++      u && body.grupoUsuario === u.grupoUsuario
++        ? u.grupoUsuario
++        : perfil(body.grupoUsuario ?? "Usuários");
++    if (
++      !admin &&
++      (novo
++        ? administrador(d)
++        : normalizar(d.grupoUsuario) !== normalizar(u.grupoUsuario))
++    )
++      throw S.falha(
++        "Somente um administrador pode alterar perfis de acesso.",
++        403,
++      );
++  }
++  if (novo || body.ativo !== undefined) {
++    d.ativo = status(body.ativo ?? true);
++    if (proprio && !gerencia(a) && d.ativo !== ativo(u))
++      throw S.falha("Sem permissão para alterar o status da conta.", 403);
++  }
++  if (body.permissoes !== undefined) {
++    if (!admin)
++      throw S.falha("Somente um administrador pode alterar permissões.", 403);
++    if (
++      !Array.isArray(body.permissoes) ||
++      body.permissoes.length > 500 ||
++      body.permissoes.some(
++        (p) => typeof p !== "string" || !/^[\w.:-]{1,120}$/.test(p),
++      )
++    )
++      throw S.falha("Permissões inválidas.");
++    d.permissoes = [...new Set(body.permissoes)];
++  } else if (novo) d.permissoes = [];
++  if (body.profissionalId !== undefined) {
++    if (!gerencia(a)) {
++      if (String(body.profissionalId || "") !== String(u?.profissionalId || ""))
++        throw S.falha(
++          "Sem permissão para alterar o vínculo profissional.",
++          403,
++        );
++    } else {
++      const id =
++        body.profissionalId === "" || body.profissionalId === null
++          ? null
++          : Number(body.profissionalId);
++      if (
++        id !== null &&
++        (!Number.isSafeInteger(id) ||
++          id < 1 ||
++          !(await ERP.Profissional.findOne({
++            where: { id, empresa_id: emp },
++            transaction,
++          })))
++      )
++        throw S.falha("Profissional não encontrado nesta empresa.");
++      d.profissionalId = id;
++    }
++  }
++  const novaSenha =
++    typeof body.senha === "string" && body.senha.trim() === ""
++      ? undefined
++      : body.senha;
++  if (novo || novaSenha !== undefined) {
++    d.senha = senhaValida(novaSenha);
++    if (
++      proprio &&
++      (typeof body.senhaAtual !== "string" ||
++        !(await bcrypt.compare(body.senhaAtual, u.senha)))
++    )
++      throw S.falha(
++        "Informe sua senha atual corretamente para definir uma nova senha.",
++        403,
++      );
++  }
++  if (novo) d.empresas = [emp]; // O navegador nunca escolhe a empresa da conta.
++  return d;
++}
++async function mutar(req, tipo) {
++  const emp = S.empresa(req);
++  await repararInicial(emp);
++  const result = await ERP.sequelize.transaction(async (transaction) => {
++    await bloquearEmpresa(emp, transaction); // Serializa a proteção do último administrador.
++    const a = await ator(req, transaction),
++      u = tipo === "criar" ? null : await alvo(req, transaction);
++    if (tipo === "excluir") {
++      if (!gerencia(a) || (!administrador(a) && administrador(u)))
++        throw S.falha("Sem permissão para excluir esta conta.", 403);
++      if (Number(u.id) === Number(a.id))
++        throw S.falha("Você não pode excluir seu próprio acesso.", 409);
++      if (U.membros(u).length > 1)
++        throw S.falha(
++          "Conta compartilhada deve ser gerenciada pelo Admin central.",
++          403,
++        );
++    }
++    const d = tipo === "excluir" ? null : await dados(req, a, u, transaction);
++    if (
++      u &&
++      ativo(u) &&
++      administrador(u) &&
++      (tipo === "excluir" ||
++        d.ativo === false ||
++        (d.grupoUsuario !== undefined && !administrador(d)))
++    ) {
++      const outros = (await usuarios(emp, transaction)).filter(
++        (x) => x.id !== u.id && ativo(x) && administrador(x),
++      );
++      if (!outros.length)
++        throw S.falha(
++          "A empresa precisa manter pelo menos um administrador ativo.",
++          409,
++        );
++    }
++    if (tipo === "excluir") {
++      await u.destroy({ transaction });
++      return { id: u.id, excluido: true };
++    }
++    const salvo = u
++      ? await u.update(d, { transaction })
++      : await ERP.Usuario.create(d, { transaction });
++    // Desativa sessões existentes ao bloquear uma conta; senha nova invalida outras sessões rastreadas.
++    if (ERP.SessaoAtiva && (d.ativo === false || d.senha !== undefined)) {
++      const where = { usuario_id: salvo.id, ativo: true };
++      if (
++        d.ativo !== false &&
++        Number(a.id) === Number(salvo.id) &&
++        req.user.tokenHash
++      )
++        where.token_hash = { [Op.ne]: req.user.tokenHash };
++      await ERP.SessaoAtiva.update(
++        { ativo: false, encerrado_em: new Date() },
++        { where, transaction },
++      );
++    }
++    return U.dto(salvo, emp);
++  });
++  invalidar(result.id);
++  return result;
++}
++module.exports = {
++  contexto,
++  listar,
++  buscar,
++  mutar,
++  repararInicial,
++  administrador,
++  gerencia,
++  senhaValida,
++  texto,
++};
+--- /dev/null
++++ b/frontend/configuracoes/usuarios-api.js
+@@ -0,0 +1,34 @@
++/* API autenticada compartilhada entre a listagem e o formulário. */
++(() => {
++  "use strict";
++  let base = String(window.__API_BASE__ || window.VPS_URL || "").replace(
++    /\/$/,
++    "",
++  );
++  if (!base.endsWith("/api")) base += "/api";
++  async function request(path, options = {}) {
++    const response = await fetch(base + "/usuarios" + path, {
++      credentials: "include",
++      cache: "no-store",
++      ...options,
++      headers: { "Content-Type": "application/json", ...options.headers },
++    });
++    let data;
++    try {
++      data = await response.json();
++    } catch {
++      throw new Error(
++        "O servidor retornou uma resposta inválida. Tente novamente.",
++      );
++    }
++    if (!response.ok)
++      throw new Error(
++        data.error ||
++          data.erro ||
++          data.mensagem ||
++          "Não foi possível concluir a operação.",
++      );
++    return data;
++  }
++  window.PetHubUsuariosAPI = { request };
++})();

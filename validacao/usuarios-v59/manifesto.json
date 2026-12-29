@@ -1,0 +1,72 @@
+{
+  "versao": "v59",
+  "data": "2026-12-28",
+  "arquivos": [
+    {
+      "arquivo": "backend/controllers/empresaPainelController.js",
+      "antes_git_blob": "75ded889ad8a20069220ac1a46c77f59b68ec07f",
+      "depois_sha256": "bb846009744b226d4065e25076a3fbf640f7d5f5ef18490738e026d869c54196",
+      "tipo": "modificado"
+    },
+    {
+      "arquivo": "backend/controllers/usuarioController.js",
+      "antes_git_blob": "2ff3e345f405c5144b1d56383e0bcde9ad3e4bbf",
+      "depois_sha256": "18b7f4c47c7521eb211fef3dc322d25c8f28cd8442f28bdba95f0348da3f9235",
+      "tipo": "modificado"
+    },
+    {
+      "arquivo": "backend/routes/usuarioRoutes.js",
+      "antes_git_blob": "e0f44bbf77e63e6fb0ebdb591a344f14d913b359",
+      "depois_sha256": "7cb9697a9f6e435037646c66a5e85473da4fd652ed1c2537254906520984b9bf",
+      "tipo": "modificado"
+    },
+    {
+      "arquivo": "backend/services/multiempresa/usuarios.js",
+      "antes_git_blob": "a4cad213c32ec3bd0fa38314fc59a5579debe0e4",
+      "depois_sha256": "9ed052523c269404757386a43e3e46b5289fac8b4a105f51dc4682c34c3706ac",
+      "tipo": "modificado"
+    },
+    {
+      "arquivo": "frontend/configuracoes/usuario.html",
+      "antes_git_blob": "2a0da67e5dc5efbbab52596287ec2b9970e69894",
+      "depois_sha256": "a33fd0a57363d8a24111e5c403d140c701b918d9d51364571a1d0f7a0be68049",
+      "tipo": "modificado"
+    },
+    {
+      "arquivo": "frontend/configuracoes/usuario.js",
+      "antes_git_blob": "a33d071570509ddbef6b26813f57720fdf52a156",
+      "depois_sha256": "8c13dd1cc04927bc4f52df2b355c034d8534cfccdf4f5a5c607e7952c3ccb9d4",
+      "tipo": "modificado"
+    },
+    {
+      "arquivo": "frontend/configuracoes/novo-usuario.html",
+      "antes_git_blob": "b6c20368f56ec2987d5450728f4801d061de75ac",
+      "depois_sha256": "fbecdabc4c662cf4fcc6136e7658b63b46127682f62105e3658509aee83cce7e",
+      "tipo": "modificado"
+    },
+    {
+      "arquivo": "frontend/configuracoes/novo-usuario.js",
+      "antes_git_blob": "029df9ca44b200a349255e42c7863f934e16a1a2",
+      "depois_sha256": "cc42bdc917b399110ba8de0a384a1a638622e44b309280d1bcc4a4de898a1004",
+      "tipo": "modificado"
+    },
+    {
+      "arquivo": "frontend/configuracoes/novo-usuario.css",
+      "antes_git_blob": "149eab21f65b9a4799b146cd4091af9e27912a2c",
+      "depois_sha256": "08ad7b8ce790caaba7c7aac0f04dc2fcf74995b110988f8a78ab2ab4cd5ac421",
+      "tipo": "modificado"
+    },
+    {
+      "arquivo": "backend/services/usuariosEmpresa.js",
+      "antes_git_blob": null,
+      "depois_sha256": "0db7e763d53abf3b91951104d1ff178c1ed1a23f714f93d164d6b44562a57669",
+      "tipo": "criado"
+    },
+    {
+      "arquivo": "frontend/configuracoes/usuarios-api.js",
+      "antes_git_blob": null,
+      "depois_sha256": "8e45a719e97271dd8be473c717893d5dce3161bde1a197a3d29cb50444f99099",
+      "tipo": "criado"
+    }
+  ]
+}

@@ -800,7 +800,7 @@
           </div>
           
           <div class="header-actions">
-            <button class="btn-adicionar-usuario" onclick="window.location.href='./novo-usuario.html'">
+            <button class="btn-adicionar-usuario">
               <i class="fas fa-plus"></i>
               Adicionar Usuário
             </button>
@@ -814,7 +814,7 @@
               </select>
             </div>
             
-            <button class="btn-compartilhar">
+            <button class="btn-compartilhar" title="Exportar os usuários desta página em CSV">
               <i class="fas fa-share-alt"></i>
               Compartilhar
             </button>
@@ -828,30 +828,11 @@
               <tr>
                 <th>Código</th>
                 <th>Nome</th>
-                <th>Status</th>
+                <th>Login</th><th>Perfil de acesso</th><th>Status</th>
                 <th>Ações</th>
               </tr>
             </thead>
-            <tbody>
-              <!-- Usuário LOGIN INICIAL já existente no sistema -->
-              <tr>
-                <td>2</td>
-                <td>LOGIN INICIAL</td>
-                <td>
-                  <span class="status-badge active">
-                    <i class="fas fa-check"></i>
-                    Ativo
-                  </span>
-                </td>
-                <td class="actions-column">
-                  <button class="btn-action btn-edit" onclick="handleEditUsuario('2')" title="Editar">
-                    <i class="fas fa-edit"></i>
-                  </button>
-                  <button class="btn-action btn-delete" onclick="handleDeleteUsuario('2')" title="Excluir">
-                    <i class="fas fa-trash"></i>
-                  </button>
-                </td>
-              </tr>
+            <tbody><tr><td colspan="6" role="status">Carregando usuários…</td></tr>
             </tbody>
           </table>
         </div>
@@ -859,7 +840,7 @@
         <!-- Paginação -->
         <div class="pagination-container">
           <div class="pagination-info">
-            Mostrando 1-1 de 1 usuários
+            Mostrando 0–0 de 0 usuários
           </div>
           
           <div class="pagination-controls">
@@ -874,7 +855,7 @@
             </div>
             
             <div class="page-navigation">
-              <span class="page-info">1 - 3 de 3</span>
+              <span class="page-info">0–0 de 0</span>
               <button class="btn-page" disabled>
                 <i class="fas fa-chevron-left"></i>
               </button>
@@ -888,13 +869,14 @@
     </div>
 
     <!-- Botão flutuante para adicionar usuário -->
-    <button class="btn-floating-add" title="Adicionar Usuário" onclick="window.location.href='./novo-usuario.html'">
+    <button class="btn-floating-add" title="Adicionar Usuário">
       <i class="fas fa-plus"></i>
     </button>
   </div>
 
   <!-- Script do menu (copiar para sua página) -->
-  <script src="./usuario.js"></script>
+  <script src="./usuarios-api.js?v=20261228-usuarios59"></script>
+  <script src="./usuario.js?v=20261228-usuarios59"></script>
   <!-- Script global do calendário (copia do dashboard) -->
   <script src="../novo-atendimento-global.js?v=20261127-codigos1"></script>
 

@@ -802,3 +802,8 @@ body {
     font-size: 24px;
     color: #3498db;
 }
+/* Campos condicionais e controles acessíveis do módulo Usuários. */
+.form-container [hidden] { display: none !important; }
+.form-container fieldset:disabled { opacity: .7; }
+.form-container small { margin-top: 6px; color: #666; line-height: 1.5; }
+.form-actions a.btn-modal { text-decoration: none; text-align: center; }

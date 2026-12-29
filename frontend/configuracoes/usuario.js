@@ -433,450 +433,227 @@ document.addEventListener("DOMContentLoaded", function () {
   }, 200);
 });
 
-// ==========================================
-// USUÁRIOS - FUNCIONALIDADES
-// ==========================================
-
-// Estado global dos usuários
-let usuariosData = [];
-let currentPage = 1;
-const itemsPerPage = 10;
-let filteredUsuarios = [];
-
-// Elementos da página
-let searchInput,
-  searchBtn,
-  usuarioTable,
-  paginationInfo,
-  statusFilter,
-  itemsPerPageSelect;
-let btnAdicionarUsuario, btnCompartilhar, btnFloatingAdd;
-
-// Inicialização da página de usuários
-function initializeUsuarios() {
-  console.log("Inicializando página de usuários...");
-
-  // Obter elementos da página
-  searchInput = document.querySelector("#searchUsuario");
-  searchBtn = document.querySelector(".btn-pesquisar");
-  usuarioTable = document.querySelector(".usuario-table tbody");
-  paginationInfo = document.querySelector(".pagination-info");
-  statusFilter = document.querySelector("#statusFilter");
-  itemsPerPageSelect = document.querySelector("#itemsPerPage");
-  btnAdicionarUsuario = document.querySelector(".btn-adicionar-usuario");
-  btnCompartilhar = document.querySelector(".btn-compartilhar");
-  btnFloatingAdd = document.querySelector(".btn-floating-add");
-
-  // Verificar se estamos na página de usuários
-  if (!usuarioTable) {
-    console.log("Não é a página de usuários, pulando inicialização");
-    return;
-  }
-
-  // Configurar eventos
-  setupEventListeners();
-
-  // Carregar usuários do backend
-  carregarUsuarios();
-
-  console.log("Página de usuários inicializada com sucesso");
-}
-
-// Carregar usuários do backend
-async function carregarUsuarios() {
-  try {
-    const API_BASE =
-      (window.__API_BASE__ && window.__API_BASE__.toString()) ||
-      window.location.origin;
-    const response = await fetch(API_BASE + "/api/usuarios");
-
-    if (!response.ok) {
-      throw new Error(`Erro HTTP: ${response.status}`);
+// Usuários: a lista e os totais vêm da mesma consulta autenticada.
+(() => {
+  "use strict";
+  const ready = async () => {
+    const $ = (s) => document.querySelector(s),
+      tbody = $(".usuario-table tbody");
+    if (!tbody) return;
+    const api = window.PetHubUsuariosAPI.request;
+    let ctx,
+      page = 1,
+      total = 0,
+      rows = [],
+      seq = 0,
+      loading = false;
+    const previous = $(".btn-page"),
+      next = document.querySelectorAll(".btn-page")[1];
+    previous.setAttribute("aria-label", "Página anterior");
+    next.setAttribute("aria-label", "Próxima página");
+    function counters() {
+      const size = Number($("#itemsPerPage").value),
+        start = total ? (page - 1) * size + 1 : 0,
+        end = Math.min(page * size, total);
+      $(".pagination-info").textContent =
+        `Mostrando ${start}–${end} de ${total} usuários`;
+      $(".page-info").textContent = `${start}–${end} de ${total}`;
+      previous.disabled = loading || page <= 1;
+      next.disabled = loading || page * size >= total;
     }
-
-    const usuarios = await response.json();
-    console.log("Usuários carregados do backend:", usuarios);
-
-    // Mapear para o formato esperado pela UI
-    usuariosData = usuarios.map((u) => ({
-      id: u.id,
-      codigo: u.id,
-      nome: u.nome,
-      usuario: u.usuario,
-      grupoUsuario: u.grupoUsuario,
-      status: u.ativo ? "ativo" : "inativo",
-      dataCriacao: u.createdAt
-        ? new Date(u.createdAt).toLocaleDateString("pt-BR")
-        : "",
-      ultimoLogin: u.updatedAt
-        ? new Date(u.updatedAt).toLocaleDateString("pt-BR")
-        : "",
-    }));
-
-    // Renderizar usuários
-    filteredUsuarios = [...usuariosData];
-    renderUsuarios();
-    updatePagination();
-  } catch (error) {
-    console.error("Erro ao carregar usuários:", error);
-    // Em caso de erro, manter array vazio
-    usuariosData = [];
-    filteredUsuarios = [];
-    renderUsuarios();
-  }
-}
-
-// Configurar eventos
-function setupEventListeners() {
-  // Pesquisa
-  if (searchInput) {
-    searchInput.addEventListener("input", debounce(handleSearch, 300));
-    searchInput.addEventListener("keypress", (e) => {
+    function state(text, retry = false) {
+      tbody.replaceChildren();
+      const tr = document.createElement("tr"),
+        td = document.createElement("td");
+      td.colSpan = 6;
+      td.style.padding = "40px 20px";
+      td.setAttribute("role", "status");
+      td.textContent = text;
+      if (retry) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn-pesquisar";
+        b.textContent = "Tentar novamente";
+        b.addEventListener("click", () => load());
+        td.append(document.createElement("br"), b);
+      }
+      tr.append(td);
+      tbody.append(tr);
+    }
+    function render() {
+      tbody.replaceChildren();
+      if (!rows.length)
+        return state("Nenhum usuário encontrado com os filtros informados.");
+      rows.forEach((u) => {
+        const tr = document.createElement("tr");
+        [
+          u.id,
+          `${u.nome}${u.id === ctx.usuario.id ? " (Você)" : ""}`,
+          u.usuario,
+          u.grupoUsuario || "Sem perfil",
+        ].forEach((v) => {
+          const td = document.createElement("td");
+          td.textContent = v;
+          tr.append(td);
+        });
+        const td = document.createElement("td"),
+          badge = document.createElement("span");
+        badge.className = "status-badge " + (u.ativo ? "active" : "inactive");
+        badge.textContent = u.ativo ? "Ativo" : "Inativo";
+        td.append(badge);
+        tr.append(td);
+        const actions = document.createElement("td");
+        actions.className = "actions-column";
+        const edit = document.createElement("a");
+        edit.className = "btn-action btn-edit";
+        edit.href = "./novo-usuario.html?id=" + encodeURIComponent(u.id);
+        edit.textContent = "Editar";
+        edit.setAttribute("aria-label", "Editar " + u.nome);
+        actions.append(edit);
+        if (ctx.podeGerenciar && u.id !== ctx.usuario.id) {
+          const del = document.createElement("button");
+          del.className = "btn-action btn-delete";
+          del.textContent = "Excluir";
+          del.type = "button";
+          del.addEventListener("click", async () => {
+            if (
+              !window.confirm(
+                `Excluir o usuário ${u.nome}? Para preservar o cadastro, você pode desativá-lo em Editar.`,
+              )
+            )
+              return;
+            del.disabled = true;
+            try {
+              await api("/" + u.id, { method: "DELETE" });
+              await load();
+            } catch (e) {
+              notice(e.message);
+              del.disabled = false;
+            }
+          });
+          actions.append(del);
+        }
+        tr.append(actions);
+        tbody.append(tr);
+      });
+    }
+    const alert = document.createElement("p");
+    alert.setAttribute("role", "alert");
+    alert.style.padding = "12px 20px";
+    alert.hidden = true;
+    $(".usuarios-container, .usuario-container, .table-container").before(
+      alert,
+    );
+    function notice(text) {
+      alert.textContent = text;
+      alert.hidden = false;
+    }
+    async function load() {
+      const n = ++seq;
+      loading = true;
+      total = 0;
+      rows = [];
+      counters();
+      state("Carregando usuários…");
+      alert.hidden = true;
+      try {
+        if (!ctx) ctx = await api("/contexto");
+        document
+          .querySelectorAll(".btn-adicionar-usuario,.btn-floating-add")
+          .forEach((b) => {
+            b.hidden = !ctx.podeGerenciar;
+            b.style.display = ctx.podeGerenciar ? "" : "none";
+          });
+        const params = new URLSearchParams({
+          paginado: "1",
+          pagina: String(page),
+          tamanho: $("#itemsPerPage").value,
+          busca: $("#searchUsuario").value.trim(),
+          status: $("#statusFilter").value,
+        });
+        const data = await api("/?" + params);
+        if (n !== seq) return;
+        rows = data.usuarios;
+        total = data.total;
+        page = data.pagina;
+        render();
+      } catch (e) {
+        if (n !== seq) return;
+        state("Falha ao consultar usuários: " + e.message, true);
+      } finally {
+        if (n === seq) {
+          loading = false;
+          counters();
+        }
+      }
+    }
+    $(".btn-pesquisar").addEventListener("click", () => {
+      page = 1;
+      load();
+    });
+    $("#searchUsuario").addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
-        handleSearch();
+        page = 1;
+        load();
       }
     });
-  }
-
-  if (searchBtn) {
-    searchBtn.addEventListener("click", handleSearch);
-  }
-
-  // Filtro de status
-  if (statusFilter) {
-    statusFilter.addEventListener("change", handleStatusFilter);
-  }
-
-  // Items por página
-  if (itemsPerPageSelect) {
-    itemsPerPageSelect.addEventListener("change", handleItemsPerPageChange);
-  }
-
-  // Botões de ação
-  if (btnAdicionarUsuario) {
-    btnAdicionarUsuario.addEventListener("click", handleAddUsuario);
-  }
-
-  if (btnCompartilhar) {
-    btnCompartilhar.addEventListener("click", handleCompartilhar);
-  }
-
-  if (btnFloatingAdd) {
-    btnFloatingAdd.addEventListener("click", handleAddUsuario);
-  }
-}
-
-// Renderizar lista de usuários
-function renderUsuarios() {
-  if (!usuarioTable) return;
-
-  // Calcular paginação
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const endIndex = startIndex + itemsPerPage;
-  const paginatedUsuarios = filteredUsuarios.slice(startIndex, endIndex);
-
-  // Limpar tabela
-  usuarioTable.innerHTML = "";
-
-  if (paginatedUsuarios.length === 0) {
-    // Mostrar estado vazio
-    const emptyRow = document.createElement("tr");
-    emptyRow.className = "empty-state";
-    emptyRow.innerHTML = `
-            <td colspan="4">
-                <div class="empty-content">
-                    <i class="fas fa-users"></i>
-                    <h3>Nenhum usuário encontrado</h3>
-                    <p>Não foram encontrados usuários com os critérios de pesquisa.</p>
-                </div>
-            </td>
-        `;
-    usuarioTable.appendChild(emptyRow);
-  } else {
-    // Renderizar usuários
-    paginatedUsuarios.forEach((usuario) => {
-      const row = createUsuarioRow(usuario);
-      usuarioTable.appendChild(row);
+    ["#statusFilter", "#itemsPerPage"].forEach((s) =>
+      $(s).addEventListener("change", () => {
+        page = 1;
+        load();
+      }),
+    );
+    previous.addEventListener("click", () => {
+      if (page > 1) {
+        page--;
+        load();
+      }
     });
-  }
-
-  // Atualizar informações de paginação
-  updatePaginationInfo();
-}
-
-// Criar linha da tabela para um usuário
-function createUsuarioRow(usuario) {
-  const row = document.createElement("tr");
-
-  const statusClass = usuario.status === "ativo" ? "active" : "inactive";
-  const statusIcon = usuario.status === "ativo" ? "fa-check" : "fa-times";
-  const statusText = usuario.status === "ativo" ? "Ativo" : "Inativo";
-
-  row.innerHTML = `
-        <td>${usuario.codigo}</td>
-        <td>${usuario.nome}</td>
-        <td>
-            <span class="status-badge ${statusClass}">
-                <i class="fas ${statusIcon}"></i>
-                ${statusText}
-            </span>
-        </td>
-        <td class="actions-column">
-            <button class="btn-action btn-edit" onclick="handleEditUsuario('${usuario.id}')" title="Editar">
-                <i class="fas fa-edit"></i>
-            </button>
-            <button class="btn-action btn-delete" onclick="handleDeleteUsuario('${usuario.id}')" title="Excluir">
-                <i class="fas fa-trash"></i>
-            </button>
-        </td>
-    `;
-  return row;
-}
-
-// Manipular pesquisa
-function handleSearch() {
-  const searchTerm = searchInput ? searchInput.value.trim().toLowerCase() : "";
-  console.log("Pesquisando por:", searchTerm);
-
-  // Filtrar usuários
-  filteredUsuarios = usuariosData.filter((usuario) => {
-    const matchesSearch =
-      !searchTerm ||
-      usuario.nome.toLowerCase().includes(searchTerm) ||
-      usuario.codigo.toString().includes(searchTerm);
-
-    const selectedStatus = statusFilter ? statusFilter.value : "";
-    const matchesStatus = !selectedStatus || usuario.status === selectedStatus;
-
-    return matchesSearch && matchesStatus;
-  });
-
-  // Resetar para primeira página
-  currentPage = 1;
-
-  // Renderizar resultados
-  renderUsuarios();
-  updatePagination();
-
-  // Feedback visual
-  if (searchTerm) {
-    showNotification(`Pesquisando por: "${searchTerm}"`, "info");
-  }
-}
-
-// Manipular filtro de status
-function handleStatusFilter() {
-  console.log("Filtro de status alterado:", statusFilter.value);
-  handleSearch(); // Reutilizar lógica de pesquisa
-}
-
-// Manipular mudança de itens por página
-function handleItemsPerPageChange() {
-  const newItemsPerPage = parseInt(itemsPerPageSelect.value);
-  console.log("Itens por página alterado para:", newItemsPerPage);
-
-  // Atualizar itemsPerPage global
-  window.itemsPerPage = newItemsPerPage;
-  currentPage = 1;
-
-  renderUsuarios();
-  updatePagination();
-}
-
-// Manipular adição de usuário
-function handleAddUsuario() {
-  console.log("Adicionar novo usuário");
-  showNotification("Funcionalidade de cadastro em desenvolvimento", "info");
-
-  // TODO: Implementar modal ou redirecionamento para formulário de cadastro
-  // window.location.href = 'novo-usuario.html';
-}
-
-// Manipular compartilhamento
-function handleCompartilhar() {
-  console.log("Compartilhar usuários");
-  showNotification(
-    "Funcionalidade de compartilhamento em desenvolvimento",
-    "info",
-  );
-
-  // TODO: Implementar funcionalidade de compartilhamento/exportação
-}
-
-// Manipular edição de usuário
-function handleEditUsuario(usuarioId) {
-  console.log("Editar usuário:", usuarioId);
-  window.location.href = `./novo-usuario.html?id=${usuarioId}`;
-}
-
-// Manipular exclusão de usuário
-async function handleDeleteUsuario(usuarioId) {
-  console.log("Excluir usuário:", usuarioId);
-  const usuario = usuariosData.find((u) => u.id === usuarioId);
-
-  if (usuario) {
-    if (usuario.nome === "LOGIN INICIAL") {
-      showNotification(
-        "O usuário LOGIN INICIAL não pode ser excluído",
-        "error",
+    next.addEventListener("click", () => {
+      page++;
+      load();
+    });
+    document
+      .querySelectorAll(".btn-adicionar-usuario,.btn-floating-add")
+      .forEach((b) =>
+        b.addEventListener("click", () => {
+          window.location.href = "./novo-usuario.html";
+        }),
       );
-      return;
-    }
-
-    if (
-      await confirmar(
-        `Tem certeza que deseja excluir o usuário "${usuario.nome}"?`,
-      )
-    ) {
-      // TODO: Implementar exclusão via API
-      showNotification("Funcionalidade de exclusão em desenvolvimento", "info");
-    }
-  }
-}
-
-// Atualizar paginação
-function updatePagination() {
-  const totalItems = filteredUsuarios.length;
-  updatePaginationInfo();
-  updatePaginationControls();
-}
-
-// Atualizar informações de paginação
-function updatePaginationInfo() {
-  if (!paginationInfo) return;
-
-  const totalItems = filteredUsuarios.length;
-  const startItem = totalItems > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0;
-  const endItem = Math.min(currentPage * itemsPerPage, totalItems);
-
-  paginationInfo.textContent = `Mostrando ${startItem}-${endItem} de ${totalItems} usuários`;
-}
-
-// Atualizar controles de paginação
-function updatePaginationControls() {
-  const totalPages = Math.ceil(filteredUsuarios.length / itemsPerPage);
-  const pageNavigation = document.querySelector(".page-navigation");
-
-  if (pageNavigation) {
-    const pageInfo = pageNavigation.querySelector(".page-info");
-    const prevBtn = pageNavigation.querySelector(".btn-page:first-of-type");
-    const nextBtn = pageNavigation.querySelector(".btn-page:last-of-type");
-
-    if (pageInfo) {
-      pageInfo.textContent = `${currentPage} - ${totalPages} de ${totalPages}`;
-    }
-
-    if (prevBtn) {
-      prevBtn.disabled = currentPage === 1;
-      prevBtn.onclick = () => changePage(currentPage - 1);
-    }
-
-    if (nextBtn) {
-      nextBtn.disabled = currentPage === totalPages || totalPages === 0;
-      nextBtn.onclick = () => changePage(currentPage + 1);
-    }
-  }
-}
-
-// Mudar página
-function changePage(newPage) {
-  const totalPages = Math.ceil(filteredUsuarios.length / itemsPerPage);
-
-  if (newPage >= 1 && newPage <= totalPages) {
-    currentPage = newPage;
-    renderUsuarios();
-    updatePagination();
-
-    // Scroll para o topo da tabela
-    const container = document.querySelector(".container");
-    if (container) {
-      container.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  }
-}
-
-// Função debounce para pesquisa
-function debounce(func, wait) {
-  let timeout;
-  return function executedFunction(...args) {
-    const later = () => {
-      clearTimeout(timeout);
-      func(...args);
-    };
-    clearTimeout(timeout);
-    timeout = setTimeout(later, wait);
+    $(".btn-compartilhar").addEventListener("click", () => {
+      if (!rows.length)
+        return notice("Nenhum usuário na página para exportar.");
+      const cell = (v) =>
+        '"' +
+        String(v ?? "")
+          .replace(/^[=+@-]/, "'$&")
+          .replace(/"/g, '""') +
+        '"';
+      const csv = [
+        ["Código", "Nome", "Login", "Perfil", "Status"],
+        ...rows.map((u) => [
+          u.id,
+          u.nome,
+          u.usuario,
+          u.grupoUsuario,
+          u.ativo ? "Ativo" : "Inativo",
+        ]),
+      ]
+        .map((r) => r.map(cell).join(";"))
+        .join("\r\n");
+      const url = URL.createObjectURL(
+          new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }),
+        ),
+        a = document.createElement("a");
+      a.href = url;
+      a.download = "usuarios-pethub.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    await load();
   };
-}
-
-// Mostrar notificações
-function showNotification(message, type = "success") {
-  // Remover notificação existente
-  const existingNotification = document.querySelector(".notification");
-  if (existingNotification) {
-    existingNotification.remove();
-  }
-
-  // Criar nova notificação
-  const notification = document.createElement("div");
-  notification.className = `notification notification-${type}`;
-  notification.innerHTML = `
-        <div class="notification-content">
-            <i class="fas ${type === "success" ? "fa-check-circle" : type === "error" ? "fa-exclamation-circle" : "fa-info-circle"}"></i>
-            <span>${message}</span>
-        </div>
-        <button class="notification-close">
-            <i class="fas fa-times"></i>
-        </button>
-    `;
-
-  // Adicionar estilos
-  notification.style.cssText = `
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        background: ${type === "success" ? "#4CAF50" : type === "error" ? "#f44336" : "#2196F3"};
-        color: white;
-        padding: 15px 20px;
-        border-radius: 6px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-        z-index: 10000;
-        display: flex;
-        align-items: center;
-        gap: 15px;
-        max-width: 400px;
-        animation: slideInRight 0.3s ease;
-    `;
-
-  // Adicionar ao DOM
-  document.body.appendChild(notification);
-
-  // Configurar botão de fechar
-  const closeBtn = notification.querySelector(".notification-close");
-  if (closeBtn) {
-    closeBtn.style.cssText = `
-            background: none;
-            border: none;
-            color: white;
-            cursor: pointer;
-            padding: 0;
-            font-size: 14px;
-        `;
-    closeBtn.addEventListener("click", () => notification.remove());
-  }
-
-  // Remover automaticamente após 5 segundos
-  setTimeout(() => {
-    if (notification.parentNode) {
-      notification.remove();
-    }
-  }, 5000);
-}
-
-// Adicionar configuração dos usuários ao DOMContentLoaded
-document.addEventListener("DOMContentLoaded", function () {
-  // Aguardar um pouco para garantir que outros elementos carregaram
-  setTimeout(() => {
-    initializeUsuarios();
-  }, 300);
-});
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", ready);
+  else ready();
+})();

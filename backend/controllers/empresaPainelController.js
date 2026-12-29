@@ -180,13 +180,11 @@ async function atualizar(req, res) {
     return res.json(dados);
   } catch (e) {
     console.warn("[admin/editar-empresa]", e.code || e.name);
-    return res
-      .status(e.status || 500)
-      .json({
-        error: e.status
-          ? e.message
-          : "Não foi possível salvar os dados da empresa. Nenhuma alteração foi confirmada.",
-      });
+    return res.status(e.status || 500).json({
+      error: e.status
+        ? e.message
+        : "Não foi possível salvar os dados da empresa. Nenhuma alteração foi confirmada.",
+    });
   }
 }
 async function opcoesVinculo(req, res) {
@@ -200,13 +198,11 @@ async function opcoesVinculo(req, res) {
       ),
     );
   } catch (e) {
-    return res
-      .status(e.status || 500)
-      .json({
-        error: e.status
-          ? e.message
-          : "Não foi possível carregar o vínculo da empresa.",
-      });
+    return res.status(e.status || 500).json({
+      error: e.status
+        ? e.message
+        : "Não foi possível carregar o vínculo da empresa.",
+    });
   }
 }
 
@@ -725,12 +721,12 @@ async function criarCompleta(req, res) {
           "Campos obrigatórios do usuário: usuario_nome, usuario_email, usuario_senha",
       });
     }
-    if (usuario_senha.length < 6) {
-      await t.rollback();
-      return res
-        .status(400)
-        .json({ error: "A senha deve ter no mínimo 6 caracteres" });
-    }
+    const regrasUsuario = require("../services/usuariosEmpresa");
+    const loginInicial = regrasUsuario
+      .texto(usuario_email, "Login")
+      .toLowerCase();
+    const nomeInicial = regrasUsuario.texto(usuario_nome, "Nome");
+    regrasUsuario.senhaValida(usuario_senha);
 
     const cnpjLimpo = cnpj.replace(/\D/g, "");
     if (cnpjLimpo.length !== 14) {
@@ -750,7 +746,10 @@ async function criarCompleta(req, res) {
 
     // Verificar email do usuario duplicado
     const usuarioExistente = await Usuario.findOne({
-      where: { usuario: usuario_email },
+      where: sequelize.where(
+        sequelize.fn("LOWER", sequelize.col("usuario")),
+        loginInicial.toLowerCase(),
+      ),
       transaction: t,
     });
     if (usuarioExistente) {
@@ -824,20 +823,16 @@ async function criarCompleta(req, res) {
     // 3. Criar usuário vinculado à empresa
     const usuario = await Usuario.create(
       {
-        nome: usuario_nome,
-        usuario: usuario_email,
+        nome: nomeInicial,
+        usuario: loginInicial,
         senha: usuario_senha, // bcrypt hook vai hashear automaticamente
-        grupoUsuario: "Usuario",
+        grupoUsuario: "Administradores",
         ativo: true,
         permissoes: [],
         empresas: [empresaSistema.id],
       },
       { transaction: t },
     );
-
-    // Garantir que o JWT inclua explicitamente a empresa criada (compatibilidade)
-    const usuarioPayload = usuario.toJSON();
-    usuarioPayload.empresa_id = usuarioPayload.empresa_id || empresaSistema.id;
 
     // Atualizar coluna legada `usuarios.empresa_id` quando presente (compatibilidade)
     try {
@@ -858,84 +853,8 @@ async function criarCompleta(req, res) {
       );
     }
 
-    // Gerar token do usuário criado para facilitar teste/login imediato
-    const token = gerarTokenUsuario(usuarioPayload);
-
+    // Cadastro administrativo não inicia sessão do cliente nem altera cookies do proprietário.
     await t.commit();
-
-    // Enviar cookie de sessão do aplicativo (`pethub_token`) para que o navegador possa usar
-    try {
-      const cookieDomain = process.env.COOKIE_DOMAIN || null;
-      const cookieSecure = process.env.COOKIE_SECURE === "1";
-      const jwtCookieOptions = {
-        httpOnly: true,
-        sameSite: process.env.COOKIE_SAMESITE || "Lax",
-        maxAge: 8 * 60 * 60 * 1000,
-        path: "/",
-      };
-      if (cookieDomain) jwtCookieOptions.domain = cookieDomain;
-      if (cookieSecure) jwtCookieOptions.secure = true;
-
-      res.cookie("pethub_token", token, jwtCookieOptions);
-    } catch (e) {
-      console.warn(
-        "[admin/empresas/completa] falha ao setar cookie pethub_token",
-        e && e.message,
-      );
-    }
-
-    // Compatibilidade com frontend legado: setar cookies públicos para nome/id
-    try {
-      // cookies não-httpOnly para leitura pelo frontend
-      const cookieDomain = process.env.COOKIE_DOMAIN || null;
-      const cookieSecure = process.env.COOKIE_SECURE === "1";
-      const legacyOpts = {
-        maxAge: 30 * 24 * 60 * 60 * 1000,
-        path: "/",
-      };
-      if (cookieDomain) legacyOpts.domain = cookieDomain;
-      if (cookieSecure) legacyOpts.secure = true;
-
-      res.cookie("usuarioLogadoId", String(usuario.id), legacyOpts);
-      res.cookie("usuarioLogadoNome", usuario.nome || "", legacyOpts);
-    } catch (e) {
-      console.warn(
-        "[admin/empresas/completa] falha ao setar cookies legados:",
-        e && e.message,
-      );
-    }
-
-    // Registrar sessão ativa no DB para que o frontend detecte sessão 'ativa'
-    try {
-      const crypto = require("crypto");
-      const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
-      const { registrarSessao } = require("../controllers/acessosController");
-      const clientIp =
-        req.headers["x-forwarded-for"] ||
-        req.connection?.remoteAddress ||
-        req.ip ||
-        "";
-      const ip =
-        typeof clientIp === "string" ? clientIp.split(",")[0].trim() : "";
-      const userAgent = req.headers["user-agent"] || "";
-
-      // empresaPainel é o registro criado no painel admin (usado para controle de acessos)
-      await registrarSessao(
-        usuario.id,
-        empresaPainel.id,
-        tokenHash,
-        ip,
-        userAgent,
-      );
-      console.log(
-        `[admin/empresas/completa] Sessão registrada usuario=${usuario.id} empresaPainel=${empresaPainel.id}`,
-      );
-    } catch (e) {
-      console.warn(
-        "[admin/empresas/completa] falha ao registrar sessão no DB:",
-        e && e.message,
-      );
-    }
 
     return res.status(201).json({
       message: "Empresa e usuário criados com sucesso!",
@@ -945,12 +864,16 @@ async function criarCompleta(req, res) {
         id: usuario.id,
         nome: usuario.nome,
         usuario: usuario.usuario,
-        token,
+        grupoUsuario: usuario.grupoUsuario,
       },
     });
   } catch (err) {
-    await t.rollback();
-    console.error("[admin/empresas/completa] Erro ao criar:", err);
+    if (!t.finished) await t.rollback();
+    console.error("[admin/empresas/completa] Erro ao criar:", err.name);
+    if (err.name === "SequelizeUniqueConstraintError")
+      return res
+        .status(409)
+        .json({ error: "CNPJ ou login já cadastrado. Confira os dados." });
     return res
       .status(err.status || 500)
       .json({ error: err.publica ? err.message : "Erro interno do servidor" });

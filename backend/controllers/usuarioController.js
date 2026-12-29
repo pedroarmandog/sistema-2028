@@ -18,7 +18,9 @@ const {
 exports.login = async (req, res) => {
   res.set?.("Cache-Control", "private, no-store");
   try {
-    const { usuario, senha } = req.body;
+    const { senha } = req.body || {};
+    const usuario =
+      typeof req.body?.usuario === "string" ? req.body.usuario.trim() : "";
     const deviceId = req.body.device_id || null;
 
     console.log("🔐 Tentativa de login:", usuario);
@@ -28,7 +30,7 @@ exports.login = async (req, res) => {
     });
 
     // Validar dados
-    if (!usuario || !senha) {
+    if (!usuario || typeof senha !== "string" || !senha) {
       console.log("⚠️  Dados incompletos na tentativa de login");
       return res
         .status(400)
@@ -45,7 +47,10 @@ exports.login = async (req, res) => {
       // Primeiro: buscar usuário diretamente pelo campo 'usuario' (email)
       console.log("👤 Tentando login direto via email do usuário:", usuario);
       usuarioEncontrado = await Usuario.findOne({
-        where: { usuario: usuario },
+        where: sequelize.where(
+          sequelize.fn("LOWER", sequelize.col("usuario")),
+          usuario.toLowerCase(),
+        ),
       });
 
       // Fallback: buscar via email da empresa (fluxo legado)
@@ -62,26 +67,14 @@ exports.login = async (req, res) => {
           console.log("✅ Empresa encontrada:", empresa.nome);
           // Encontrar usuário ativo vinculado especificamente a esta empresa (campo `empresas`)
           const usuariosAtivos = await Usuario.findAll({
-            where: { ativo: true },
-            attributes: ["id", "nome", "usuario", "empresas", "senha", "ativo"],
+            where: {
+              [Op.and]: [{ ativo: true }, UEmpresa.filtro(Usuario, empresa.id)],
+            },
             order: [["id", "ASC"]],
-            limit: 2000,
           });
-          usuarioEncontrado = usuariosAtivos.find((u) => {
-            const arr = Array.isArray(u.empresas) ? u.empresas : [];
-            return arr.some((item) => {
-              if (item == null) return false;
-              if (typeof item === "number")
-                return Number(item) === Number(empresa.id);
-              if (typeof item === "string")
-                return String(item) === String(empresa.id);
-              if (typeof item === "object") {
-                const raw = item.id !== undefined ? item.id : item.empresaId;
-                return raw != null && Number(raw) === Number(empresa.id);
-              }
-              return false;
-            });
-          });
+          usuarioEncontrado = usuariosAtivos.find((u) =>
+            UEmpresa.membros(u).includes(Number(empresa.id)),
+          );
 
           if (usuarioEncontrado) {
             loginViaEmpresa = true;
@@ -110,7 +103,10 @@ exports.login = async (req, res) => {
       // Buscar usuário pelo nome de usuário
       console.log("👤 Tentando login via nome de usuário:", usuario);
       usuarioEncontrado = await Usuario.findOne({
-        where: { usuario: usuario },
+        where: sequelize.where(
+          sequelize.fn("LOWER", sequelize.col("usuario")),
+          usuario.toLowerCase(),
+        ),
       });
     }
 
@@ -207,6 +203,20 @@ exports.login = async (req, res) => {
       });
     }
 
+    // A conta inicial legada é recuperada após validar sua senha e a empresa.
+    // Novos usuários comuns usam o perfil plural "Usuários" e não entram nesta regra.
+    if (
+      /^(usuario|usuário)$/i.test(
+        String(usuarioEncontrado.grupoUsuario || "").trim(),
+      )
+    ) {
+      await UsuariosEmpresa.repararInicial(_empresaId);
+      const atualizado = await Usuario.findByPk(usuarioEncontrado.id, {
+        attributes: ["grupoUsuario"],
+      });
+      usuarioEncontrado.setDataValue("grupoUsuario", atualizado.grupoUsuario);
+    }
+
     // Verificar limite de acessos simultâneos
     const limiteCheck = await verificarLimiteAcessos(_empresaId);
 
@@ -273,8 +283,7 @@ exports.login = async (req, res) => {
     res.cookie("pethub_token", token, cookieOptions);
 
     // Remover senha antes de retornar
-    const usuarioData = usuarioEncontrado.toJSON();
-    delete usuarioData.senha;
+    const usuarioData = UEmpresa.dto(usuarioEncontrado, empresaIdParaToken);
 
     console.log("📤 Enviando resposta:", {
       id: usuarioData.id,
@@ -298,75 +307,40 @@ exports.login = async (req, res) => {
   }
 };
 
-// Operações de usuários limitadas à empresa e à permissão administrativa local.
+// Operações da empresa; nenhuma credencial do Admin central é reutilizada aqui.
 const UEmpresa = require("../services/multiempresa/usuarios"),
-  Seg = require("../services/multiempresa/contexto");
+  Seg = require("../services/multiempresa/contexto"),
+  UsuariosEmpresa = require("../services/usuariosEmpresa");
 const wrapUsuario = (fn) => async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   try {
     Seg.empresa(req);
     await fn(req, res);
   } catch (e) {
+    if (e.name === "SequelizeUniqueConstraintError")
+      return res
+        .status(409)
+        .json({ error: "Este login já está em uso. Escolha outro." });
     Seg.resposta(res, e);
   }
 };
-exports.listarUsuarios = wrapUsuario(async (req, res) => {
-  await UEmpresa.gerenciar(req, Usuario);
-  const emp = Seg.empresa(req),
-    rows = await Usuario.findAll({
-      where: UEmpresa.filtro(Usuario, emp),
-      attributes: { exclude: ["senha"] },
-      order: [["nome", "ASC"]],
-    });
-  res.json(
-    rows
-      .filter((u) => UEmpresa.membros(u).includes(emp))
-      .map((u) => UEmpresa.dto(u, emp)),
-  );
-});
-exports.buscarUsuario = wrapUsuario(async (req, res) => {
-  // Ler o próprio perfil não concede permissão de gerenciar outros usuários.
-  if (Number(req.params.id) !== Number(req.user.id))
-    await UEmpresa.gerenciar(req, Usuario);
-  res.set("Cache-Control", "private, no-store");
-  res.json(UEmpresa.dto(await UEmpresa.alvo(req, Usuario), Seg.empresa(req)));
-});
-function dadosUsuario(body, emp) {
-  const d = {};
-  for (const k of [
-    "nome",
-    "usuario",
-    "senha",
-    "grupoUsuario",
-    "funcionario",
-    "ativo",
-    "permissoes",
-  ])
-    if (body[k] !== undefined) d[k] = body[k];
-  d.empresas = [emp];
-  return d;
-}
-exports.criarUsuario = wrapUsuario(async (req, res) => {
-  await UEmpresa.gerenciar(req, Usuario);
-  const emp = Seg.empresa(req);
-  const u = await Usuario.create(dadosUsuario(req.body, emp));
-  res.status(201).json(UEmpresa.dto(u, emp));
-});
-exports.atualizarUsuario = wrapUsuario(async (req, res) => {
-  await UEmpresa.gerenciar(req, Usuario);
-  const u = await UEmpresa.alvo(req, Usuario, { mutacao: true }),
-    d = dadosUsuario(req.body, Seg.empresa(req));
-  if (!d.senha?.trim()) delete d.senha;
-  await u.update(d);
-  require("../middleware/authUser").invalidateUserCache(u.id);
-  res.json(UEmpresa.dto(u, Seg.empresa(req)));
-});
+exports.contextoUsuarios = wrapUsuario(async (req, res) =>
+  res.json(await UsuariosEmpresa.contexto(req)),
+);
+exports.listarUsuarios = wrapUsuario(async (req, res) =>
+  res.json(await UsuariosEmpresa.listar(req)),
+);
+exports.buscarUsuario = wrapUsuario(async (req, res) =>
+  res.json(await UsuariosEmpresa.buscar(req)),
+);
+exports.criarUsuario = wrapUsuario(async (req, res) =>
+  res.status(201).json(await UsuariosEmpresa.mutar(req, "criar")),
+);
+exports.atualizarUsuario = wrapUsuario(async (req, res) =>
+  res.json(await UsuariosEmpresa.mutar(req, "atualizar")),
+);
 exports.deletarUsuario = wrapUsuario(async (req, res) => {
-  await UEmpresa.gerenciar(req, Usuario);
-  const u = await UEmpresa.alvo(req, Usuario, { mutacao: true });
-  if (Number(u.id) === Number(req.user.id))
-    throw Seg.falha("Não exclua seu próprio acesso nesta operação.", 409);
-  await u.destroy();
-  require("../middleware/authUser").invalidateUserCache(u.id);
+  await UsuariosEmpresa.mutar(req, "excluir");
   res.json({ mensagem: "Usuário excluído." });
 });
 

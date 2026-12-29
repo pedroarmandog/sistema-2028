@@ -1,0 +1,34 @@
+[
+  {
+    "arquivo": "backend/controllers/empresaPainelController.js",
+    "resultado": "OK"
+  },
+  {
+    "arquivo": "backend/controllers/usuarioController.js",
+    "resultado": "OK"
+  },
+  {
+    "arquivo": "backend/routes/usuarioRoutes.js",
+    "resultado": "OK"
+  },
+  {
+    "arquivo": "backend/services/multiempresa/usuarios.js",
+    "resultado": "OK"
+  },
+  {
+    "arquivo": "frontend/configuracoes/usuario.js",
+    "resultado": "OK"
+  },
+  {
+    "arquivo": "frontend/configuracoes/novo-usuario.js",
+    "resultado": "OK"
+  },
+  {
+    "arquivo": "backend/services/usuariosEmpresa.js",
+    "resultado": "OK"
+  },
+  {
+    "arquivo": "frontend/configuracoes/usuarios-api.js",
+    "resultado": "OK"
+  }
+]

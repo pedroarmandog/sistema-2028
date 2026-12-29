@@ -178,6 +178,7 @@ router.get("/me", authUser, async (req, res) => {
 });
 
 // Rotas de usuários
+router.get("/contexto", authUser, usuarioController.contextoUsuarios);
 router.get("/", authUser, usuarioController.listarUsuarios);
 router.get("/:id", authUser, usuarioController.buscarUsuario);
 router.post("/", authUser, usuarioController.criarUsuario);

@@ -1151,270 +1151,34 @@
 
       <!-- Formulário de Cadastro -->
       <div class="form-container">
+        <p id="usuarioMensagem" role="status" aria-live="polite">Carregando dados do usuário…</p>
         <form id="formUsuario">
-          <!-- Primeira linha: Nome, Usuário, Senha, Confirmar Senha -->
-          <div class="form-row">
-            <div class="form-group">
-              <label for="nomeUsuario"
-                >Nome <span class="required">*</span></label
-              >
-              <input type="text" id="nomeUsuario" name="nome" required />
+          <fieldset id="usuarioCampos" disabled style="border:0;padding:0;min-width:0">
+            <div class="form-row">
+              <div class="form-group"><label for="nomeUsuario">Nome <span class="required">*</span></label><input id="nomeUsuario" name="nome" type="text" maxlength="255" autocomplete="name" required></div>
+              <div class="form-group"><label for="usuario">Login <span class="required">*</span></label><input id="usuario" name="usuario" type="text" maxlength="255" autocomplete="username" required></div>
+              <div class="form-group"><label for="senha">Nova senha</label><input id="senha" name="senha" type="password" minlength="6" autocomplete="new-password" aria-describedby="senhaAjuda"><small id="senhaAjuda">Ao editar, deixe em branco para manter a senha atual.</small></div>
+              <div class="form-group"><label for="confirmarSenha">Confirmar nova senha</label><input id="confirmarSenha" type="password" minlength="6" autocomplete="new-password"></div>
             </div>
-
-            <div class="form-group">
-              <label for="usuario"
-                >Usuário <span class="required">*</span></label
-              >
-              <input type="text" id="usuario" name="usuario" required />
+            <div class="form-row">
+              <div class="form-group"><label for="grupoUsuario">Perfil de acesso <span class="required">*</span></label><select id="grupoUsuario" name="grupoUsuario" required></select><small>Administradores e Acesso Total gerenciam as contas desta empresa. Usuários não recebem essa permissão.</small></div>
+              <div class="form-group"><label for="profissional">Profissional</label><select id="profissional" name="profissionalId"><option value="">Sem vínculo profissional</option></select></div>
+              <div class="form-group"><label for="ativo">Status <span class="required">*</span></label><select id="ativo" name="ativo"><option value="true">Ativo</option><option value="false">Inativo</option></select></div>
+              <div class="form-group" id="senhaAtualGrupo" hidden><label for="senhaAtual">Senha atual</label><input id="senhaAtual" type="password" autocomplete="current-password"><small>Obrigatória somente para trocar sua própria senha.</small></div>
             </div>
-
-            <div class="form-group">
-              <label for="senha">Senha <span class="required">*</span></label>
-              <input type="password" id="senha" name="senha" required />
+            <section aria-labelledby="empresaTitulo" style="border-top:1px solid #ddd;padding:24px 0"><h3 id="empresaTitulo">Empresa</h3><p id="usuarioEmpresa" style="margin-top:12px"></p><p>Esta conta fica vinculada à empresa do acesso atual.</p></section>
+            <div class="form-actions">
+              <button type="submit" class="btn-modal btn-salvar">Salvar</button>
+              <a class="btn-modal btn-novo" id="novoUsuario" href="./novo-usuario.html">Novo</a>
+              <a class="btn-modal btn-cancelar" href="./usuario.html">Voltar para usuários</a>
             </div>
-
-            <div class="form-group">
-              <label for="confirmarSenha"
-                >Confirmar a Senha <span class="required">*</span></label
-              >
-              <input
-                type="password"
-                id="confirmarSenha"
-                name="confirmarSenha"
-                required
-              />
-            </div>
-          </div>
-
-          <!-- Segunda linha: Grupo Usuário, Profissional, Ativo, Setor padrão -->
-          <div class="form-row">
-            <div class="form-group">
-              <label for="grupoUsuario"
-                >Grupo Usuário <span class="required">*</span></label
-              >
-              <div class="custom-dropdown-container">
-                <input
-                  type="text"
-                  id="grupoUsuario"
-                  name="grupoUsuario"
-                  placeholder="Selecione um grupo"
-                  autocomplete="off"
-                  readonly
-                  required
-                />
-                <input
-                  type="hidden"
-                  id="grupoUsuarioId"
-                  name="grupoUsuarioId"
-                />
-                <i class="fas fa-chevron-down dropdown-icon"></i>
-                <div class="custom-dropdown-menu" id="grupoUsuarioDropdown">
-                  <div class="dropdown-search">
-                    <i class="fas fa-search"></i>
-                    <input
-                      type="text"
-                      id="grupoUsuarioSearch"
-                      placeholder="Pesquisar grupo..."
-                      autocomplete="off"
-                    />
-                  </div>
-                  <div class="dropdown-items" id="grupoUsuarioItems">
-                    <div class="dropdown-loading">
-                      <i class="fas fa-spinner fa-spin"></i>
-                      <span>Carregando grupos...</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="form-group">
-              <label for="profissional">Profissional</label>
-              <select id="profissional" name="profissional">
-                <option value="">...</option>
-              </select>
-            </div>
-
-            <div class="form-group">
-              <label for="ativo">Ativo <span class="required">*</span></label>
-              <div class="radio-group">
-                <label class="radio-label">
-                  <input type="radio" name="ativo" value="sim" checked />
-                  <span>Sim</span>
-                </label>
-              </div>
-            </div>
-
-            <div class="form-group" style="display: none">
-              <label for="setorPadrao">Setor padrão do atendimento</label>
-              <div class="custom-dropdown-container">
-                <input
-                  type="text"
-                  id="setorPadrao"
-                  name="setorPadrao"
-                  placeholder="Selecione um setor"
-                  autocomplete="off"
-                  readonly
-                />
-                <input type="hidden" id="setorPadraoId" name="setorPadraoId" />
-                <i class="fas fa-chevron-down dropdown-icon"></i>
-                <div class="custom-dropdown-menu" id="setorDropdown">
-                  <div class="dropdown-search">
-                    <i class="fas fa-search"></i>
-                    <input
-                      type="text"
-                      id="setorSearch"
-                      placeholder="Pesquisar setor..."
-                      autocomplete="off"
-                    />
-                  </div>
-                  <div class="dropdown-items" id="setorItems">
-                    <div class="dropdown-loading">
-                      <i class="fas fa-spinner fa-spin"></i>
-                      <span>Carregando setores...</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Seção de Permissões e Empresas -->
-          <div class="form-sections">
-            <!-- Permissões (oculto por enquanto) -->
-            <div class="section-left" style="display: none">
-              <h3>Permissões</h3>
-              <div class="permissions-list">
-                <label class="checkbox-label">
-                  <input
-                    type="checkbox"
-                    name="permissao"
-                    value="operador_caixa"
-                  />
-                  <span>É operador de caixa</span>
-                </label>
-
-                <label class="checkbox-label">
-                  <input
-                    type="checkbox"
-                    name="permissao"
-                    value="abrir_gaveta"
-                  />
-                  <span>Pode abrir a gaveta do caixa</span>
-                </label>
-
-                <label class="checkbox-label">
-                  <input type="checkbox" name="permissao" value="gerente" />
-                  <span>É gerente</span>
-                </label>
-
-                <label class="checkbox-label">
-                  <input
-                    type="checkbox"
-                    name="permissao"
-                    value="alterar_credito"
-                  />
-                  <span>Pode alterar limite de crédito de cliente</span>
-                </label>
-
-                <label class="checkbox-label">
-                  <input
-                    type="checkbox"
-                    name="permissao"
-                    value="excluir_item"
-                  />
-                  <span
-                    >Pode excluir item de venda sem permissão de um
-                    gerente</span
-                  >
-                </label>
-
-                <label class="checkbox-label">
-                  <input
-                    type="checkbox"
-                    name="permissao"
-                    value="visualizar_atendimentos"
-                  />
-                  <span
-                    >Irá visualizar todos os atendimentos, inclusive de outros
-                    profissionais</span
-                  >
-                </label>
-
-                <label class="checkbox-label">
-                  <input
-                    type="checkbox"
-                    name="permissao"
-                    value="ajustar_estoque"
-                  />
-                  <span>Pode ajustar estoque dos produtos</span>
-                </label>
-
-                <label class="checkbox-label">
-                  <input
-                    type="checkbox"
-                    name="permissao"
-                    value="restricao_ip"
-                  />
-                  <span>Usuário possui restrição de acesso por IP</span>
-                </label>
-              </div>
-
-              <div class="form-group mt-3">
-                <label for="acessoValor"
-                  >Acesso ao valor do atendimento
-                  <span class="required">*</span></label
-                >
-                <input
-                  type="text"
-                  id="acessoValor"
-                  name="acessoValor"
-                  required
-                />
-              </div>
-            </div>
-
-            <!-- Empresas -->
-            <div class="section-right">
-              <h3>Empresas</h3>
-              <div class="empresas-list">
-                <!-- Empresas serão carregadas dinamicamente via JavaScript -->
-                <p style="color: #999; font-size: 14px; font-style: italic">
-                  Carregando empresas...
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <!-- Botões de Ação -->
-          <div class="form-actions">
-            <button
-              type="button"
-              class="btn-modal btn-salvar"
-              onclick="salvarUsuario()"
-            >
-              Salvar
-            </button>
-            <button
-              type="button"
-              class="btn-modal btn-novo"
-              onclick="limparFormulario()"
-            >
-              Novo
-            </button>
-            <button
-              type="button"
-              class="btn-modal btn-cancelar"
-              onclick="voltarParaUsuarios()"
-            >
-              Cancelar
-            </button>
-          </div>
+          </fieldset>
         </form>
       </div>
     </div>
 
-    <script src="./novo-usuario.js"></script>
+    <script src="./usuarios-api.js?v=20261228-usuarios59"></script>
+    <script src="./novo-usuario.js?v=20261228-usuarios59"></script>
     <script src="../components/user-profile-dropdown.js"></script>
   </body>
 </html>

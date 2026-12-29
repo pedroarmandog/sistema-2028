@@ -3,7 +3,7 @@ const S = require("./contexto"),
   { Op } = require("sequelize");
 function membros(u) {
   let a = u?.empresas;
-  if (typeof a === "string") {
+  for (let i = 0; i < 2 && typeof a === "string"; i++) {
     try {
       a = JSON.parse(a);
     } catch {
@@ -24,10 +24,19 @@ function membros(u) {
 }
 function filtro(Model, emp) {
   const db = Model.sequelize;
-  if (db.getDialect() === "sqlite")
+  const col = db.getQueryInterface().quoteIdentifier("empresas");
+  if (db.getDialect() === "sqlite") {
+    let json = col;
+    for (let i = 0; i < 2; i++)
+      json = `CASE WHEN json_valid(${json}) THEN CASE WHEN json_type(${json})='text' AND json_valid(json_extract(${json},'$')) THEN json_extract(${json},'$') ELSE ${json} END ELSE '[]' END`;
     return db.literal(
-      `EXISTS (SELECT 1 FROM json_each("${Model.name}"."empresas") j WHERE CAST(CASE WHEN j.type='object' THEN COALESCE(json_extract(j.value,'$.id'),json_extract(j.value,'$.empresaId')) ELSE j.value END AS INTEGER) = ${Number(emp)})`,
+      `EXISTS (SELECT 1 FROM json_each(${json}) j WHERE CAST(CASE WHEN j.type='object' THEN COALESCE(json_extract(j.value,'$.id'),json_extract(j.value,'$.empresaId')) ELSE j.value END AS INTEGER) = ${Number(emp)})`,
     );
+  }
+  let source = col;
+  for (let i = 0; i < 2; i++)
+    source = `CASE WHEN JSON_TYPE(${source})='STRING' AND JSON_VALID(JSON_UNQUOTE(${source})) THEN JSON_UNQUOTE(${source}) ELSE ${source} END`;
+  const json = db.literal(source);
   return {
     [Op.or]: [
       emp,
@@ -36,12 +45,7 @@ function filtro(Model, emp) {
       { id: String(emp) },
       { empresaId: emp },
       { empresaId: String(emp) },
-    ].map((v) =>
-      db.where(
-        db.fn("JSON_CONTAINS", db.col("empresas"), JSON.stringify(v)),
-        1,
-      ),
-    ),
+    ].map((v) => db.where(db.fn("JSON_CONTAINS", json, JSON.stringify(v)), 1)),
   };
 }
 async function gerenciar(req, Usuario) {
@@ -50,28 +54,7 @@ async function gerenciar(req, Usuario) {
       attributes: ["id", "grupoUsuario", "permissoes", "empresas"],
     });
   if (!u || !membros(u).includes(emp)) throw S.falha("Acesso negado.", 403);
-  let p = u.permissoes;
-  if (typeof p === "string") {
-    try {
-      p = JSON.parse(p);
-    } catch {
-      p = [];
-    }
-  }
-  const role = String(u.grupoUsuario || "").toLowerCase();
-  if (
-    !["admin", "master", "acesso total"].some((x) => role.includes(x)) &&
-    !(
-      Array.isArray(p) &&
-      p.some((x) =>
-        [
-          "configuracao.usuario",
-          "configuracao.usuarios",
-          "usuario.gerenciar",
-        ].includes(x),
-      )
-    )
-  )
+  if (!require("../usuariosEmpresa").gerencia(u))
     throw S.falha("Sem permissão para gerenciar usuários.", 403);
   return u;
 }
@@ -88,9 +71,22 @@ async function alvo(req, Usuario, { mutacao = false } = {}) {
   return u;
 }
 function dto(u, emp) {
-  const b = u.toJSON ? u.toJSON() : { ...u };
-  delete b.senha;
+  const source = u.toJSON ? u.toJSON() : u,
+    b = {};
+  for (const k of [
+    "id",
+    "nome",
+    "usuario",
+    "grupoUsuario",
+    "profissionalId",
+    "ativo",
+    "permissoes",
+    "createdAt",
+    "updatedAt",
+  ])
+    if (source[k] !== undefined) b[k] = source[k];
   b.empresas = [emp];
+  b.compartilhado = membros(u).length > 1;
   return b;
 }
 module.exports = { membros, filtro, gerenciar, alvo, dto };
