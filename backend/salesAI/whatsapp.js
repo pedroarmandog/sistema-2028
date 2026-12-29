@@ -5,6 +5,7 @@ const crypto = require("node:crypto"),
   QRCode = require("qrcode");
 const { erro } = require("./regras");
 const identidade = require("./identidade");
+const C = require("./confirmacao");
 function criarWhatsapp({
   m,
   cofre,
@@ -12,6 +13,8 @@ function criarWhatsapp({
   onMessage,
   onChat,
   onReceipt,
+  onStatus = async () => {},
+  onOutbound = async () => {},
   onSync = async () => {},
   agora = () => new Date(),
   carregar = () => import("@whiskeysockets/baileys"),
@@ -43,7 +46,8 @@ function criarWhatsapp({
   };
   const dono = crypto.randomUUID(),
     jidPhones = new Map(),
-    nomes = new Map();
+    nomes = new Map(),
+    destinosEnvio = new Map();
   let sync = {
     estado: "aguardando",
     conversasRecebidas: 0,
@@ -463,9 +467,17 @@ function criarWhatsapp({
             key.remoteJid,
             ...(info?.aliases || []),
           ]);
-          const r = await m.Message.findOne({
+          let r = await m.Message.findOne({
             where: { chave: ids.map((jid) => "wa:" + jid + ":" + key.id) },
           });
+          if (!r && /^[A-Z0-9_-]{1,100}$/i.test(key.id || "")) {
+            const rows = await m.Message.findAll({
+              where: { direcao: "saida", chave: { [Op.like]: "%:" + key.id } },
+            });
+            r = rows.find(
+              (x) => x.dados?.jobId && ids.includes(x.dados?.whatsappJid),
+            );
+          }
           if (!r?.dados?.raw) return undefined;
           return JSON.parse(cofre.abrir(r.dados.raw), lib.BufferJSON.reviver)
             .message;
@@ -575,12 +587,54 @@ function criarWhatsapp({
             await mensagem(raw, e.type !== "notify");
         }),
       );
+      // Baileys emite rejeições em messages.update, mas ACKs positivos de
+      // servidor chegam no socket. Nunca inferir aceitação do Promise sendMessage.
+      atual.ws?.on("CB:ack,class:message", (node) =>
+        executar(async () => {
+          if (gen !== epoca || !node?.attrs?.id) return;
+          const destino = destinosEnvio.get(node.attrs.id);
+          if (!destino) return;
+          await onStatus(
+            { id: node.attrs.id, remoteJid: destino, fromMe: true },
+            {
+              status: node.attrs.error ? 0 : 2,
+              codigo: C.codigoSeguro(node.attrs.error),
+            },
+          );
+        }),
+      );
+      atual.ev.on("messages.update", (items) =>
+        executar(async () => {
+          if (gen !== epoca) return;
+          for (const item of items || []) {
+            if (!Number.isInteger(item.update?.status)) continue;
+            const info = await resolverIdentidade(item.key?.remoteJid);
+            await onStatus(
+              { ...item.key, aliases: info?.aliases || [] },
+              {
+                status: item.update.status,
+                codigo: C.codigoSeguro(
+                  item.update.messageStubParameters?.[0] || "WHATSAPP_REJEITOU",
+                ),
+              },
+            );
+          }
+        }),
+      );
       atual.ev.on("message-receipt.update", (items) =>
         executar(async () => {
           if (gen === epoca)
             for (const item of items)
-              if (item.receipt?.receiptTimestamp || item.receipt?.readTimestamp)
-                await onReceipt(item.key);
+              if (
+                item.receipt?.receiptTimestamp ||
+                item.receipt?.readTimestamp
+              ) {
+                const info = await resolverIdentidade(item.key?.remoteJid);
+                await onReceipt(
+                  { ...item.key, aliases: info?.aliases || [] },
+                  { lido: !!item.receipt?.readTimestamp },
+                );
+              }
         }),
       );
       atual.ev.on("connection.update", (u) =>
@@ -697,11 +751,50 @@ function criarWhatsapp({
     await log("whatsapp_desconectado_admin", "", { apagar });
     return state();
   }
-  async function enviar(jid, content, { messageId } = {}) {
+  async function enviar(
+    jid,
+    content,
+    { messageId, antesDeTransmitir = async () => {} } = {},
+  ) {
     if (!socket || status !== "conectado" || !(await vivo()))
       throw erro("WhatsApp comercial desconectado.", 409);
-    if (!normalizarJid(jid)) throw erro("Destino comercial inválido.");
-    return socket.sendMessage(jid, content, { messageId });
+    const atual = socket;
+    let destino = normalizarJid(jid);
+    if (!destino || !messageId) throw erro("Destino comercial inválido.");
+    // Consulta o endereço canônico informado pelo WhatsApp, inclusive números BR
+    // que usam a forma antiga sem o nono dígito. Nunca inferir telefone de um LID.
+    const registros = await atual.onWhatsApp(destino);
+    const registro = registros?.find((r) => r.exists && identidade.pn(r.jid));
+    if (!registro)
+      throw Object.assign(erro("Número não localizado no WhatsApp.", 422), {
+        salesCode: "DESTINO_SEM_WHATSAPP",
+        antesDoEnvio: true,
+      });
+    destino = identidade.pn(registro.jid);
+    await onOutbound(messageId, { destino });
+    if (socket !== atual || status !== "conectado" || !(await vivo()))
+      throw Object.assign(erro("A conexão mudou antes do envio.", 409), {
+        salesCode: "CONEXAO_MUDOU",
+        antesDoEnvio: true,
+      });
+    try {
+      await antesDeTransmitir();
+    } catch (e) {
+      e.antesDoEnvio = true;
+      throw e;
+    }
+    destinosEnvio.set(messageId, destino);
+    if (destinosEnvio.size > 2048)
+      destinosEnvio.delete(destinosEnvio.keys().next().value);
+    const raw = await atual.sendMessage(destino, content, { messageId });
+    C.validarRetorno(raw, messageId, destino);
+    // O getMessage precisa desta cópia para atender pedidos de repetição da
+    // criptografia/protocolo feitos pelo destinatário; não repetir a campanha.
+    await onOutbound(messageId, {
+      destino,
+      raw: cofre.selar(JSON.stringify(raw, lib.BufferJSON.replacer)),
+    });
+    return { ...raw, destinoSolicitado: jid };
   }
   async function baixar(raw, max = 8 * 1048576) {
     if (!lib) lib = await carregar();

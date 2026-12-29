@@ -1,0 +1,1255 @@
+--- /dev/null
++++ b/backend/salesAI/confirmacao.js
+@@ -0,0 +1,58 @@
++"use strict";
++const identidade = require("./identidade");
++// Resolver a chamada de envio não equivale a receber ACK do servidor.
++function validarRetorno(r, id, destino) {
++  const remoto = identidade.jid(r?.key?.remoteJid);
++  if (
++    !r?.key ||
++    r.key.id !== id ||
++    r.key.fromMe !== true ||
++    !remoto ||
++    !r.message ||
++    !Object.keys(r.message).length ||
++    (remoto !== identidade.jid(destino) && r.destinoSolicitado !== destino)
++  ) {
++    throw Object.assign(
++      Error("WhatsApp não retornou uma mensagem válida para este envio."),
++      {
++        salesCode: "RETORNO_ENVIO_INVALIDO",
++        status: 502,
++      },
++    );
++  }
++  return r;
++}
++function codigoSeguro(valor) {
++  return String(valor || "ENVIO_SEM_CONFIRMACAO")
++    .replace(/[^A-Z0-9_-]/gi, "")
++    .slice(0, 60);
++}
++function confirmado(x) {
++  return (
++    ["entregue", "lido"].includes(x.estado) ||
++    (x.estado === "enviado" && Number(x.dados?.whatsappStatus) >= 2)
++  );
++}
++function aguardando(x) {
++  return (
++    ["reservado", "aguardando_confirmacao", "incerto"].includes(x.estado) ||
++    (x.estado === "enviado" && !confirmado(x))
++  );
++}
++function estadoPublico(x) {
++  if (
++    x.direcao === "saida" &&
++    x.dados?.jobId &&
++    x.estado === "enviado" &&
++    !confirmado(x)
++  )
++    return "sem_confirmacao_antigo";
++  return x.estado;
++}
++module.exports = {
++  validarRetorno,
++  codigoSeguro,
++  confirmado,
++  aguardando,
++  estadoPublico,
++};
+--- a/backend/salesAI/servico.js
++++ b/backend/salesAI/servico.js
+@@ -2,6 +2,8 @@
+ const { Op } = require("sequelize"),
+   crypto = require("node:crypto"),
+   R = require("./regras");
++const C = require("./confirmacao"),
++  identidade = require("./identidade");
+ const uid = () => crypto.randomUUID(),
+   plain = (r) => (r?.toJSON ? r.toJSON() : r);
+ function criarServico({
+@@ -85,6 +87,8 @@
+     onMessage: receber,
+     onChat: conversa,
+     onReceipt: recibo,
++    onStatus: atualizarStatus,
++    onOutbound: registrarSaida,
+     agora,
+     ...waOptions,
+   });
+@@ -554,6 +558,18 @@
+     return out;
+   }
+   async function receber(b) {
++    if (b.fromMe && /^[A-Z0-9_-]{1,100}$/i.test(b.id || "")) {
++      const saida = await m.Message.findOne({
++        where: {
++          direcao: "saida",
++          chave: { [Op.like]: "%:" + b.id },
++        },
++      });
++      if (saida?.dados?.jobId) {
++        await registrarSaida(b.id, { raw: b.raw });
++        return;
++      }
++    }
+     const c = await conversa({
+         jid: b.jid,
+         telefoneJid: b.telefoneJid,
+@@ -660,16 +676,113 @@
+       dados: { tipo: "ia", messageId: msg.id },
+     });
+   }
+-  async function recibo(key) {
+-    await m.Message.update(
+-      { estado: "entregue" },
+-      {
+-        where: {
+-          chave: "wa:" + key.remoteJid + ":" + key.id,
+-          estado: "enviado",
++  async function registrarSaida(id, dados) {
++    if (!/^[A-Z0-9_-]{1,100}$/i.test(id || "")) return;
++    await db.transaction(async (transaction) => {
++      const row = await m.Message.findOne({
++        where: { direcao: "saida", chave: { [Op.like]: "%:" + id } },
++        transaction,
++        lock: transaction.LOCK.UPDATE,
++      });
++      if (!row?.dados?.jobId) return;
++      await row.update(
++        {
++          dados: {
++            ...row.dados,
++            ...(dados.destino ? { whatsappJid: dados.destino } : {}),
++            ...(dados.raw ? { raw: dados.raw } : {}),
++          },
+         },
+-      },
+-    );
++        { transaction },
++      );
++    });
++  }
++  async function atualizarStatus(key, update) {
++    if (!/^[A-Z0-9_-]{1,100}$/i.test(key?.id || "") || key.fromMe === false)
++      return;
++    const status = Number(update?.status);
++    if (![0, 2, 3, 4, 5].includes(status)) return;
++    await db.transaction(async (transaction) => {
++      const row = await m.Message.findOne({
++        where: { direcao: "saida", chave: { [Op.like]: "%:" + key.id } },
++        transaction,
++        lock: transaction.LOCK.UPDATE,
++      });
++      if (!row?.dados?.jobId) return;
++      const jids = identidade.lista([key.remoteJid, ...(key.aliases || [])]);
++      if (
++        !jids.some(
++          (j) =>
++            row.chave === "wa:" + j + ":" + key.id ||
++            row.dados.whatsappJid === j,
++        )
++      )
++        return;
++      const anterior = Number(row.dados.whatsappStatus ?? -1);
++      // Eventos atrasados não rebaixam leitura/entrega nem apagam uma rejeição.
++      if (
++        (status === 0 && (anterior === 0 || anterior >= 3)) ||
++        (status > 0 && (anterior === 0 || status <= anterior))
++      )
++        return;
++      const falhou = status === 0;
++      const codigo = falhou ? C.codigoSeguro(update.codigo) : null;
++      await row.update(
++        {
++          estado: falhou
++            ? "falhou"
++            : status >= 4
++              ? "lido"
++              : status >= 3
++                ? "entregue"
++                : "enviado",
++          dados: {
++            ...row.dados,
++            whatsappStatus: status,
++            confirmadoEm: agora().toISOString(),
++            ...(falhou ? { erroEnvio: codigo } : {}),
++          },
++        },
++        { transaction },
++      );
++      if (falhou) {
++        await m.Followup.update(
++          { estado: "erro" },
++          {
++            where: { id: row.dados.jobId },
++            transaction,
++          },
++        );
++        // Cancela a continuação já programada desta mesma inscrição, sem reenviar
++        // conteúdos possivelmente aceitos nem afetar outras campanhas do contato.
++        const job = await m.Followup.findByPk(row.dados.jobId, { transaction });
++        if (job?.enrollmentId)
++          await m.Followup.update(
++            { estado: "erro" },
++            {
++              where: { enrollmentId: job.enrollmentId, estado: "pendente" },
++              transaction,
++            },
++          );
++      }
++      await log(
++        falhou
++          ? "whatsapp_envio_rejeitado"
++          : status >= 3
++            ? "whatsapp_entrega_confirmada"
++            : "whatsapp_envio_confirmado",
++        row.id,
++        {
++          campaignId: row.dados.campaignId,
++          status,
++          ...(codigo ? { codigo } : {}),
++        },
++        { transaction },
++      );
++    });
++  }
++  async function recibo(key, { lido = false } = {}) {
++    return atualizarStatus(key, { status: lido ? 4 : 3 });
+   }
+   function validarIntervaloCampanha(valor) {
+     if (
+@@ -1185,32 +1298,49 @@
+     }
+     const today = R.dia(agora()),
+       inicio = new Date(today + "T00:00:00-03:00"),
+-      envios = await m.Message.findAll({
++      rows = await m.Message.findAll({
+         where: {
+           direcao: "saida",
+-          createdAt: { [Op.gte]: inicio },
+-          estado: { [Op.in]: ["reservado", "enviado", "entregue", "incerto"] },
++          createdAt: {
++            [Op.gte]: inicio,
++            [Op.lt]: new Date(inicio.getTime() + 86400000),
++          },
++          estado: {
++            [Op.in]: [
++              "reservado",
++              "aguardando_confirmacao",
++              "enviado",
++              "entregue",
++              "lido",
++              "incerto",
++              "falhou",
++            ],
++          },
+         },
+         attributes: ["leadId", "dados"],
+       });
+-    const proativos = envios.filter((x) => x.dados?.proativo);
+-    if (
+-      envios.length >= cfg.limiteMensagens ||
+-      (!["manual", "resposta_ia"].includes(tipo) &&
+-        new Set(proativos.map((x) => x.leadId)).size >= cfg.limiteDiario &&
+-        !proativos.some((x) => x.leadId === l.id)) ||
+-      (c &&
+-        new Set(
+-          proativos
+-            .filter((x) => x.dados.campaignId === c.id)
+-            .map((x) => x.leadId),
+-        ).size >= c.dados.limiteDiario &&
+-        !proativos.some(
+-          (x) => x.leadId === l.id && x.dados.campaignId === c.id,
+-        ))
+-    ) {
++    // Histórico e mensagens manuais feitas no celular não consomem a cota.
++    const envios = rows.filter((x) => x.dados?.jobId && !x.dados.historico),
++      campanha = c ? envios.filter((x) => x.dados.campaignId === c.id) : [],
++      avulsos = envios.filter((x) => !x.dados.campaignId),
++      proativos = avulsos.filter((x) => x.dados.proativo),
++      atingiu = c
++        ? new Set(campanha.map((x) => x.leadId)).size >= c.dados.limiteDiario &&
++          !campanha.some((x) => x.leadId === l.id)
++        : avulsos.length >= cfg.limiteMensagens ||
++          (!["manual", "resposta_ia"].includes(tipo) &&
++            new Set(proativos.map((x) => x.leadId)).size >= cfg.limiteDiario &&
++            !proativos.some((x) => x.leadId === l.id));
++    if (atingiu) {
+       await job.update({
+-        devido: R.proxima(new Date(inicio.getTime() + 86400000), cfg),
++        devido: R.proxima(
++          new Date(inicio.getTime() + 86400000),
++          c ? { ...cfg, ...c.dados } : cfg,
++        ),
++        dados: {
++          ...job.dados,
++          motivoEspera: c ? "limite_diario_campanha" : "limite_diario_avulsos",
++        },
+       });
+       return;
+     }
+@@ -1247,6 +1377,7 @@
+       texto: body.texto,
+       mediaId: ct.mediaId || null,
+       estado: "reservado",
++      createdAt: agora(),
+       dados: {
+         jobId: job.id,
+         campaignId: c?.id || null,
+@@ -1259,8 +1390,28 @@
+       await guarda(job, await config());
+       // Persiste a reserva do intervalo antes da chamada externa, inclusive se o resultado ficar incerto.
+       await antesDeEnviar?.(c);
+-      await whatsapp.enviar(jid, content, { messageId: mid });
+-      await msg.update({ estado: "enviado" });
++      const resultado = await whatsapp.enviar(jid, content, {
++        messageId: mid,
++        antesDeTransmitir: async () => {
++          const cfgAtual = await config();
++          if (cfgAtual.pausaGeral)
++            throw Object.assign(R.erro("Pausa geral ativa.", 409), {
++              salesCode: "PAUSA_GERAL",
++            });
++          await guarda(job, cfgAtual);
++        },
++      });
++      C.validarRetorno(resultado, mid, jid);
++      // Apenas submissão local. ACKs recebidos em messages.update promovem o estado.
++      await m.Message.update(
++        { estado: "aguardando_confirmacao" },
++        {
++          where: { id: msg.id, estado: "reservado" },
++        },
++      );
++      // Uma rejeição pode chegar enquanto sendMessage ainda está retornando.
++      await msg.reload();
++      if (msg.estado === "falhou") return;
+       await l.update({
+         ultimoEnvio: agora(),
+         ultimoContato: agora(),
+@@ -1279,12 +1430,33 @@
+         if (l.revisao === job.revisao && e.estado === "ativo")
+           await agendar(c, e, l, job.dados.indice + 1, agora());
+       }
+-      await log("mensagem_enviada", l.id, { campaignId: c?.id || null });
++      await log("mensagem_submetida", msg.id, { campaignId: c?.id || null });
+     } catch (err) {
+-      await msg.update({ estado: "incerto" });
+-      await job.update({ estado: "incerto" });
++      await db.transaction(async (transaction) => {
++        const atual = await m.Message.findByPk(msg.id, {
++          transaction,
++          lock: transaction.LOCK.UPDATE,
++        });
++        // Preservar confirmação/rejeição recebida em paralelo.
++        if (!C.confirmado(atual) && atual.estado !== "falhou")
++          await atual.update(
++            {
++              estado: err.antesDoEnvio ? "falhou" : "incerto",
++              dados: {
++                ...atual.dados,
++                erroEnvio: C.codigoSeguro(
++                  err.salesCode || err.code || err.status,
++                ),
++              },
++            },
++            { transaction },
++          );
++      });
++      await job.update({ estado: err.antesDoEnvio ? "erro" : "incerto" });
+       await l.update({ humano: true });
+-      await log("envio_incerto", job.id, { codigo: err.status || 503 });
++      await log("envio_incerto", job.id, {
++        codigo: C.codigoSeguro(err.salesCode || err.code || err.status),
++      });
+     }
+   }
+   // Intervalos explícitos pertencem à campanha. O padrão global continua atendendo
+@@ -1546,7 +1718,18 @@
+         (x) =>
+           x.direcao === "saida" &&
+           !x.dados?.historico &&
+-          ["enviado", "entregue"].includes(x.estado),
++          !!x.dados?.jobId &&
++          C.confirmado(x),
++      ),
++      aguardando = messages.filter(
++        (x) =>
++          x.direcao === "saida" &&
++          x.dados?.jobId &&
++          !x.dados.historico &&
++          C.aguardando(x),
++      ),
++      falhas = messages.filter(
++        (x) => x.direcao === "saida" && x.dados?.jobId && x.estado === "falhou",
+       ),
+       entrada = messages.filter(
+         (x) => x.direcao === "entrada" && !x.dados?.historico,
+@@ -1575,7 +1758,10 @@
+       ).size,
+       followupsProgramados: jobs.filter((x) => x.estado === "pendente").length,
+       followupsEnviados: out.filter((x) => x.dados?.proativo).length,
+-      entregues: out.filter((x) => x.estado === "entregue").length,
++      aguardandoConfirmacao: aguardando.length,
++      falhasEnvio: falhas.length,
++      entregues: out.filter((x) => ["entregue", "lido"].includes(x.estado))
++        .length,
+       responderam: responderam.size,
+       taxaResposta: contatos.size
+         ? Math.round((responderam.size / contatos.size) * 100)
+@@ -1603,6 +1789,17 @@
+         nome: c.nome,
+         estado: c.estado,
+         enviadas: out.filter((x) => x.dados?.campaignId === c.id).length,
++        aguardandoConfirmacao: aguardando.filter(
++          (x) => x.dados.campaignId === c.id,
++        ).length,
++        falhas: falhas.filter((x) => x.dados.campaignId === c.id).length,
++        erros: [
++          ...new Set(
++            [...falhas, ...aguardando]
++              .filter((x) => x.dados.campaignId === c.id && x.dados.erroEnvio)
++              .map((x) => C.codigoSeguro(x.dados.erroEnvio)),
++          ),
++        ],
+         respostas: responderam.size
+           ? new Set(
+               entrada
+--- a/backend/salesAI/whatsapp.js
++++ b/backend/salesAI/whatsapp.js
+@@ -5,6 +5,7 @@
+   QRCode = require("qrcode");
+ const { erro } = require("./regras");
+ const identidade = require("./identidade");
++const C = require("./confirmacao");
+ function criarWhatsapp({
+   m,
+   cofre,
+@@ -12,6 +13,8 @@
+   onMessage,
+   onChat,
+   onReceipt,
++  onStatus = async () => {},
++  onOutbound = async () => {},
+   onSync = async () => {},
+   agora = () => new Date(),
+   carregar = () => import("@whiskeysockets/baileys"),
+@@ -43,7 +46,8 @@
+   };
+   const dono = crypto.randomUUID(),
+     jidPhones = new Map(),
+-    nomes = new Map();
++    nomes = new Map(),
++    destinosEnvio = new Map();
+   let sync = {
+     estado: "aguardando",
+     conversasRecebidas: 0,
+@@ -463,9 +467,17 @@
+             key.remoteJid,
+             ...(info?.aliases || []),
+           ]);
+-          const r = await m.Message.findOne({
++          let r = await m.Message.findOne({
+             where: { chave: ids.map((jid) => "wa:" + jid + ":" + key.id) },
+           });
++          if (!r && /^[A-Z0-9_-]{1,100}$/i.test(key.id || "")) {
++            const rows = await m.Message.findAll({
++              where: { direcao: "saida", chave: { [Op.like]: "%:" + key.id } },
++            });
++            r = rows.find(
++              (x) => x.dados?.jobId && ids.includes(x.dados?.whatsappJid),
++            );
++          }
+           if (!r?.dados?.raw) return undefined;
+           return JSON.parse(cofre.abrir(r.dados.raw), lib.BufferJSON.reviver)
+             .message;
+@@ -575,12 +587,54 @@
+             await mensagem(raw, e.type !== "notify");
+         }),
+       );
++      // Baileys emite rejeições em messages.update, mas ACKs positivos de
++      // servidor chegam no socket. Nunca inferir aceitação do Promise sendMessage.
++      atual.ws?.on("CB:ack,class:message", (node) =>
++        executar(async () => {
++          if (gen !== epoca || !node?.attrs?.id) return;
++          const destino = destinosEnvio.get(node.attrs.id);
++          if (!destino) return;
++          await onStatus(
++            { id: node.attrs.id, remoteJid: destino, fromMe: true },
++            {
++              status: node.attrs.error ? 0 : 2,
++              codigo: C.codigoSeguro(node.attrs.error),
++            },
++          );
++        }),
++      );
++      atual.ev.on("messages.update", (items) =>
++        executar(async () => {
++          if (gen !== epoca) return;
++          for (const item of items || []) {
++            if (!Number.isInteger(item.update?.status)) continue;
++            const info = await resolverIdentidade(item.key?.remoteJid);
++            await onStatus(
++              { ...item.key, aliases: info?.aliases || [] },
++              {
++                status: item.update.status,
++                codigo: C.codigoSeguro(
++                  item.update.messageStubParameters?.[0] || "WHATSAPP_REJEITOU",
++                ),
++              },
++            );
++          }
++        }),
++      );
+       atual.ev.on("message-receipt.update", (items) =>
+         executar(async () => {
+           if (gen === epoca)
+             for (const item of items)
+-              if (item.receipt?.receiptTimestamp || item.receipt?.readTimestamp)
+-                await onReceipt(item.key);
++              if (
++                item.receipt?.receiptTimestamp ||
++                item.receipt?.readTimestamp
++              ) {
++                const info = await resolverIdentidade(item.key?.remoteJid);
++                await onReceipt(
++                  { ...item.key, aliases: info?.aliases || [] },
++                  { lido: !!item.receipt?.readTimestamp },
++                );
++              }
+         }),
+       );
+       atual.ev.on("connection.update", (u) =>
+@@ -697,11 +751,50 @@
+     await log("whatsapp_desconectado_admin", "", { apagar });
+     return state();
+   }
+-  async function enviar(jid, content, { messageId } = {}) {
++  async function enviar(
++    jid,
++    content,
++    { messageId, antesDeTransmitir = async () => {} } = {},
++  ) {
+     if (!socket || status !== "conectado" || !(await vivo()))
+       throw erro("WhatsApp comercial desconectado.", 409);
+-    if (!normalizarJid(jid)) throw erro("Destino comercial inválido.");
+-    return socket.sendMessage(jid, content, { messageId });
++    const atual = socket;
++    let destino = normalizarJid(jid);
++    if (!destino || !messageId) throw erro("Destino comercial inválido.");
++    // Consulta o endereço canônico informado pelo WhatsApp, inclusive números BR
++    // que usam a forma antiga sem o nono dígito. Nunca inferir telefone de um LID.
++    const registros = await atual.onWhatsApp(destino);
++    const registro = registros?.find((r) => r.exists && identidade.pn(r.jid));
++    if (!registro)
++      throw Object.assign(erro("Número não localizado no WhatsApp.", 422), {
++        salesCode: "DESTINO_SEM_WHATSAPP",
++        antesDoEnvio: true,
++      });
++    destino = identidade.pn(registro.jid);
++    await onOutbound(messageId, { destino });
++    if (socket !== atual || status !== "conectado" || !(await vivo()))
++      throw Object.assign(erro("A conexão mudou antes do envio.", 409), {
++        salesCode: "CONEXAO_MUDOU",
++        antesDoEnvio: true,
++      });
++    try {
++      await antesDeTransmitir();
++    } catch (e) {
++      e.antesDoEnvio = true;
++      throw e;
++    }
++    destinosEnvio.set(messageId, destino);
++    if (destinosEnvio.size > 2048)
++      destinosEnvio.delete(destinosEnvio.keys().next().value);
++    const raw = await atual.sendMessage(destino, content, { messageId });
++    C.validarRetorno(raw, messageId, destino);
++    // O getMessage precisa desta cópia para atender pedidos de repetição da
++    // criptografia/protocolo feitos pelo destinatário; não repetir a campanha.
++    await onOutbound(messageId, {
++      destino,
++      raw: cofre.selar(JSON.stringify(raw, lib.BufferJSON.replacer)),
++    });
++    return { ...raw, destinoSolicitado: jid };
+   }
+   async function baixar(raw, max = 8 * 1048576) {
+     if (!lib) lib = await carregar();
+--- a/backend/salesAI/rotas.js
++++ b/backend/salesAI/rotas.js
+@@ -44,6 +44,9 @@
+   };
+   const publicMessage = (x) => {
+     const v = x.toJSON();
++    v.estado = require("./confirmacao").estadoPublico(x);
++    if (x.dados?.erroEnvio)
++      v.erroEnvio = require("./confirmacao").codigoSeguro(x.dados.erroEnvio);
+     delete v.dados;
+     return v;
+   };
+--- a/frontend/painel-admin/sales-ai/app.js
++++ b/frontend/painel-admin/sales-ai/app.js
+@@ -321,7 +321,9 @@
+       ["Leads", s.totalLeads],
+       ["Contatados hoje", s.contatadosHoje],
+       ["Follow-ups pendentes", s.followupsProgramados],
+-      ["Enviados", s.followupsEnviados],
++      ["Aceitos pelo WhatsApp", s.followupsEnviados],
++      ["Aguardando confirmação do WhatsApp", s.aguardandoConfirmacao || 0],
++      ["Falhas de envio", s.falhasEnvio || 0],
+       ["Responderam", s.responderam],
+       ["Taxa de resposta", s.taxaResposta + "%"],
+       ["Aguardando humano", s.aguardandoHumano],
+@@ -1788,7 +1790,7 @@
+   async function reports() {
+     heading(
+       "Relatórios",
+-      "Confirmações de entrega aparecem somente quando recebidas do WhatsApp. Histórico importado não conta como resposta de campanha.",
++      "Aceitas exige confirmação do servidor do WhatsApp; entregue exige confirmação do destinatário. Registros antigos sem confirmação ficam separados e não são reenviados automaticamente.",
+     );
+     const [s, uso, logs] = await Promise.all([
+       api("resumo"),
+@@ -1798,8 +1800,24 @@
+     main.append(
+       E("h2", "Desempenho por campanha"),
+       table(
+-        ["Campanha", "Estado", "Mensagens enviadas", "Leads que responderam"],
+-        s.campanhas.map((c) => [c.nome, c.estado, c.enviadas, c.respostas]),
++        [
++          "Campanha",
++          "Estado",
++          "Aceitas pelo WhatsApp",
++          "Sem confirmação",
++          "Falhas",
++          "Diagnóstico",
++          "Leads que responderam",
++        ],
++        s.campanhas.map((c) => [
++          c.nome,
++          c.estado,
++          c.enviadas,
++          c.aguardandoConfirmacao || 0,
++          c.falhas || 0,
++          (c.erros || []).join(", ") || "—",
++          c.respostas,
++        ]),
+       ),
+       E("h2", "Consumo Groq"),
+       table(
+@@ -1822,8 +1840,13 @@
+       ),
+       E("h2", "Histórico operacional"),
+       table(
+-        ["Data", "Evento", "Referência"],
+-        logs.map((l) => [fmt(l.createdAt), l.evento, l.referencia]),
++        ["Data", "Evento", "Referência", "Código"],
++        logs.map((l) => [
++          fmt(l.createdAt),
++          l.evento,
++          l.referencia,
++          l.dados?.codigo || "—",
++        ]),
+       ),
+     );
+   }
+@@ -1842,8 +1865,14 @@
+       ),
+       grid(
+         ...[
+-          ["Contatos proativos por dia", "limiteDiario"],
+-          ["Mensagens totais por dia", "limiteMensagens"],
++          [
++            "Contatos proativos avulsos por dia (campanhas usam seu próprio limite)",
++            "limiteDiario",
++          ],
++          [
++            "Mensagens avulsas e respostas IA por dia (fora de campanhas)",
++            "limiteMensagens",
++          ],
+           [
+             "Intervalo mínimo entre tentativas no contato (horas)",
+             "intervaloContatoHoras",
+@@ -2466,7 +2495,23 @@
+         for (const m of rows) {
+           const bubble = E("div", null, { class: "bubble " + m.direcao });
+           bubble.append(
+-            E("small", m.direcao + " · " + fmt(m.createdAt) + " · " + m.estado),
++            E(
++              "small",
++              m.direcao +
++                " · " +
++                fmt(m.createdAt) +
++                " · " +
++                ({
++                  aguardando_confirmacao: "Aguardando confirmação do WhatsApp",
++                  sem_confirmacao_antigo: "Registro antigo sem confirmação",
++                  enviado: "Aceita pelo WhatsApp",
++                  entregue: "Entregue",
++                  lido: "Lida",
++                  falhou: "Falha no envio",
++                  incerto: "Resultado incerto — conferir WhatsApp",
++                }[m.estado] || m.estado) +
++                (m.erroEnvio ? " · " + m.erroEnvio : ""),
++            ),
+             E("p", m.texto),
+           );
+           if (m.mediaId)
+--- a/frontend/painel-admin/sales-ai/index.html
++++ b/frontend/painel-admin/sales-ai/index.html
+@@ -6,7 +6,10 @@
+     <title>PetHub Sales AI · Super Admin</title>
+     <link rel="stylesheet" href="/painel-admin/sales-ai/estilos.css?v=47" />
+     <script defer src="/api-config.js"></script>
+-    <script defer src="/painel-admin/sales-ai/app.js?v=20261229-liberacao62"></script>
++    <script
++      defer
++      src="/painel-admin/sales-ai/app.js?v=20261229-confirmacao63"
++    ></script>
+   </head>
+   <body>
+     <header class="sa-header">
+--- a/tests/sales-ai/ui.test.cjs
++++ b/tests/sales-ai/ui.test.cjs
+@@ -925,3 +925,40 @@
+   assert.ok(btn(w, "Registrar nova autorização expressa", d));
+   assert.equal(f.sent.length, 0);
+ });
++
++test("painel e relatório distinguem submissão, confirmação e erro do WhatsApp", async (t) => {
++  const { f, w } = await ui(t);
++  const l = await f.lead(),
++    c = await f.campaign(l, {
++      sequencia: [{ aposHoras: 0, conteudos: [{ texto: "Teste" }] }],
++      intervaloEnvioSegundos: 1,
++    });
++  await f.s.estadoCampanha(c.id, "iniciar", true, 1);
++  await f.s.tick();
++  btn(w, "Atualizar").click();
++  await wait(() => w.document.querySelectorAll(".metric").length > 10);
++  const metric = (label) =>
++    [...w.document.querySelectorAll(".metric")]
++      .find((x) => x.querySelector("small")?.textContent === label)
++      ?.querySelector("strong").textContent;
++  await wait(() => metric("Aguardando confirmação do WhatsApp") === "1");
++  assert.equal(metric("Aceitos pelo WhatsApp"), "0");
++  const msg = await f.m.Message.findOne({ where: { direcao: "saida" } });
++  await f.wa.callbacks.onStatus(
++    {
++      remoteJid: l.telefone + "@s.whatsapp.net",
++      id: msg.chave.split(":").at(-1),
++      fromMe: true,
++    },
++    { status: 0, codigo: "479" },
++  );
++  btn(w, "Relatórios").click();
++  await wait(
++    () =>
++      w.document.querySelector("h1")?.textContent === "Relatórios" &&
++      w.document.body.textContent.includes("479"),
++  );
++  assert.ok(w.document.body.textContent.includes("Sem confirmação"));
++  assert.ok(w.document.body.textContent.includes("Aceitas pelo WhatsApp"));
++  assert.equal(f.sent.length, 1);
++});
+--- a/tests/sales-ai/core.test.cjs
++++ b/tests/sales-ai/core.test.cjs
+@@ -315,7 +315,7 @@
+       pausado: false,
+     });
+   await f.s.configurar({ ...(await f.s.config()), limiteDiario: 1 }, 1);
+-  const c = await f.campaign(l, { publico: [l.id, l2.id] });
++  const c = await f.campaign(l, { publico: [l.id, l2.id], limiteDiario: 1 });
+   await f.s.estadoCampanha(c.id, "iniciar", true, 1);
+   f.advance(3600000);
+   await f.s.tick();
+--- /dev/null
++++ b/tests/sales-ai/confirmacao-v63.test.cjs
+@@ -0,0 +1,459 @@
++"use strict";
++const { test } = require("node:test"),
++  assert = require("node:assert/strict"),
++  crypto = require("node:crypto");
++const { EventEmitter } = require("node:events");
++const { fixture } = require("./fixture.cjs"),
++  { criarServico } = require("../../backend/salesAI/servico"),
++  { criarWhatsapp } = require("../../backend/salesAI/whatsapp"),
++  { cofre } = require("../../backend/salesAI/segredos");
++const sequencia = [
++  { aposHoras: 0, conteudos: [{ texto: "Mensagem fictícia de teste" }] },
++];
++async function campanha(f, n = 1, extra = {}) {
++  const p = [];
++  for (let i = 0; i < n; i++)
++    p.push(
++      await f.s.salvarLead({
++        nome: "Teste " + i,
++        telefone: String(31980000000 + i),
++      }),
++    );
++  const c = await f.campaign(p[0], {
++    publico: p.map((l) => l.id),
++    sequencia,
++    intervaloEnvioSegundos: 1,
++    ...extra,
++  });
++  await f.s.estadoCampanha(c.id, "iniciar", true, 1);
++  return { c, p };
++}
++async function drenar(f, n) {
++  for (let i = 0; i < n; i++) {
++    await f.s.tick();
++    f.advance(1000);
++  }
++}
++const chave = (msg) => ({
++  id: msg.chave.split(":").at(-1),
++  remoteJid: msg.chave.split(":")[1],
++  fromMe: true,
++});
++const wait = async (fn) => {
++  for (let i = 0; i < 150; i++) {
++    if (await fn()) return;
++    await new Promise((r) => setTimeout(r, 5));
++  }
++  throw Error("Evento não processado");
++};
++
++test("campanha usa 100 contatos/dia mesmo com limite global 20; só o contato 101 aguarda amanhã", async (t) => {
++  const f = await fixture(t);
++  await f.s.configurar(
++    { ...(await f.s.config()), limiteDiario: 20, limiteMensagens: 20 },
++    1,
++  );
++  const { c } = await campanha(f, 101, { limiteDiario: 100 });
++  await drenar(f, 101);
++  assert.equal(f.sent.length, 100);
++  const pending = await f.m.Followup.findAll({
++    where: { campaignId: c.id, estado: "pendente" },
++  });
++  assert.equal(pending.length, 1);
++  assert.equal(pending[0].dados.motivoEspera, "limite_diario_campanha");
++  assert.ok(pending[0].devido > f.now());
++});
++test("conteúdos do mesmo contato e campanhas diferentes não consomem a cota umas das outras", async (t) => {
++  const f = await fixture(t);
++  await f.s.configurar(
++    { ...(await f.s.config()), limiteMensagens: 1, limiteDiario: 1 },
++    1,
++  );
++  const { c, p } = await campanha(f, 2, {
++    limiteDiario: 2,
++    sequencia: [
++      {
++        aposHoras: 0,
++        conteudos: [
++          { texto: "A", intervaloSegundos: 30 },
++          { texto: "B", intervaloSegundos: 30 },
++        ],
++      },
++    ],
++  });
++  await drenar(f, 65);
++  assert.equal(f.sent.length, 4);
++  assert.equal(
++    (await f.m.Message.findAll()).filter((x) => x.dados.campaignId === c.id)
++      .length,
++    4,
++  );
++  const outro = await f.campaign(p[0], {
++    limiteDiario: 1,
++    intervaloEnvioSegundos: 1,
++    sequencia,
++  });
++  f.advance(3600000);
++  await f.s.estadoCampanha(outro.id, "iniciar", true, 1);
++  await f.s.tick();
++  assert.equal(f.sent.length, 5);
++});
++test("histórico e mensagens do celular não bloqueiam cota, e avulsos mantêm seu limite global", async (t) => {
++  const f = await fixture(t);
++  await f.s.configurar(
++    { ...(await f.s.config()), limiteMensagens: 1, limiteDiario: 1 },
++    1,
++  );
++  await f.m.Message.create({
++    id: crypto.randomUUID(),
++    chave: "hist",
++    direcao: "saida",
++    estado: "enviado",
++    createdAt: f.now(),
++    dados: { historico: true },
++  });
++  await f.m.Message.create({
++    id: crypto.randomUUID(),
++    chave: "cel",
++    direcao: "saida",
++    estado: "enviado",
++    createdAt: f.now(),
++    dados: {},
++  });
++  const l = await f.lead();
++  await f.s.manual(l.id, [{ texto: "Manual teste" }], true);
++  await f.s.tick();
++  assert.equal(f.sent.length, 1);
++  await f.s.manual(l.id, [{ texto: "Segundo manual" }], true);
++  f.advance(60000);
++  await f.s.tick();
++  assert.equal(f.sent.length, 1);
++});
++test("submissão local não vira envio confirmado; ACK, entrega e leitura evoluem sem regressão", async (t) => {
++  const f = await fixture(t);
++  await campanha(f);
++  await f.s.tick();
++  let msg = await f.m.Message.findOne({ where: { direcao: "saida" } });
++  assert.equal(msg.estado, "aguardando_confirmacao");
++  let s = await f.s.resumo();
++  assert.equal(s.followupsEnviados, 0);
++  assert.equal(s.aguardandoConfirmacao, 1);
++  await f.wa.callbacks.onStatus(chave(msg), { status: 2 });
++  s = await f.s.resumo();
++  assert.equal(s.followupsEnviados, 1);
++  assert.equal(s.entregues, 0);
++  assert.equal(s.aguardandoConfirmacao, 0);
++  await f.wa.callbacks.onStatus(chave(msg), { status: 3 });
++  await f.wa.callbacks.onStatus(chave(msg), { status: 4 });
++  await f.wa.callbacks.onStatus(chave(msg), { status: 2 });
++  await f.wa.callbacks.onStatus(chave(msg), { status: 0, codigo: "479" });
++  await msg.reload();
++  assert.equal(msg.estado, "lido");
++  assert.equal((await f.s.resumo()).entregues, 1);
++});
++test("rejeição do WhatsApp remove sucesso, expõe código seguro e interrompe restante desta inscrição", async (t) => {
++  const f = await fixture(t);
++  await campanha(f, 1, {
++    sequencia: [{ aposHoras: 0, conteudos: [{ texto: "A" }, { texto: "B" }] }],
++  });
++  await f.s.tick();
++  const msg = await f.m.Message.findOne();
++  await f.wa.callbacks.onStatus(chave(msg), { status: 0, codigo: "479" });
++  await f.wa.callbacks.onStatus(chave(msg), { status: 2 });
++  await drenar(f, 70);
++  assert.equal(f.sent.length, 1);
++  const s = await f.s.resumo();
++  assert.equal(s.followupsEnviados, 0);
++  assert.equal(s.falhasEnvio, 1);
++  assert.deepEqual(s.campanhas[0].erros, ["479"]);
++});
++test("ACK de outro destinatário ou de entrada não confirma a tentativa", async (t) => {
++  const f = await fixture(t);
++  await campanha(f);
++  await f.s.tick();
++  const msg = await f.m.Message.findOne();
++  await f.wa.callbacks.onStatus(
++    { ...chave(msg), remoteJid: "5511999999999@s.whatsapp.net" },
++    { status: 3 },
++  );
++  await f.wa.callbacks.onStatus(
++    { ...chave(msg), fromMe: false },
++    { status: 3 },
++  );
++  assert.equal((await f.s.resumo()).followupsEnviados, 0);
++});
++for (const [nome, retorno] of [
++  ["vazio", undefined],
++  [
++    "chave divergente",
++    {
++      key: {
++        id: "outro",
++        remoteJid: "5531980000000@s.whatsapp.net",
++        fromMe: true,
++      },
++      message: { conversation: "x" },
++    },
++  ],
++])
++  test(
++    "retorno " +
++      nome +
++      " permanece incerto e não é repetido ao recuperar a fila",
++    async (t) => {
++      const f = await fixture(t, {
++        waOptions: { enviar: async () => retorno },
++      });
++      await campanha(f);
++      await f.s.tick();
++      let msg = await f.m.Message.findOne();
++      assert.equal(msg.estado, "incerto");
++      assert.equal(msg.dados.erroEnvio, "RETORNO_ENVIO_INVALIDO");
++      assert.equal((await f.s.resumo()).followupsEnviados, 0);
++      await f.s.recuperar();
++      await drenar(f, 3);
++      assert.equal(await f.m.Message.count(), 1);
++    },
++  );
++test("ACK que chega antes do retorno não é apagado nem perde raw ao salvar metadados", async (t) => {
++  const f = await fixture(t);
++  const enviar = f.wa.enviar;
++  f.wa.enviar = async (jid, body, opt) => {
++    await f.wa.callbacks.onStatus(
++      { id: opt.messageId, remoteJid: jid, fromMe: true },
++      { status: 3 },
++    );
++    await f.wa.callbacks.onOutbound(opt.messageId, {
++      destino: jid,
++      raw: "cifrado-teste",
++    });
++    return enviar(jid, body, opt);
++  };
++  await campanha(f);
++  await f.s.tick();
++  const msg = await f.m.Message.findOne();
++  assert.equal(msg.estado, "entregue");
++  assert.equal(msg.dados.raw, "cifrado-teste");
++  assert.equal(msg.dados.whatsappStatus, 3);
++});
++test("sucessos antigos sem ACK ficam separados, não são apagados nem reenviados", async (t) => {
++  const f = await fixture(t);
++  const { c, p } = await campanha(f);
++  await f.m.Message.create({
++    id: crypto.randomUUID(),
++    chave: "antiga",
++    leadId: p[0].id,
++    direcao: "saida",
++    estado: "enviado",
++    createdAt: f.now(),
++    dados: { jobId: "anterior", campaignId: c.id, proativo: true },
++  });
++  const s = await f.s.resumo();
++  assert.equal(s.followupsEnviados, 0);
++  assert.equal(s.aguardandoConfirmacao, 1);
++  assert.equal(
++    (await f.m.Message.findOne({ where: { chave: "antiga" } })).estado,
++    "enviado",
++  );
++});
++async function adaptador(t) {
++  const f = await fixture(t),
++    sockets = [];
++  const lib = {
++    initAuthCreds: () => ({ registered: false }),
++    BufferJSON: { replacer: (k, v) => v, reviver: (k, v) => v },
++    proto: { Message: { AppStateSyncKeyData: { fromObject: (v) => v } } },
++    Browsers: { macOS: () => ["Mac OS", "Chrome", "14.4"] },
++    default(opts) {
++      const sock = {
++        ev: new EventEmitter(),
++        ws: new EventEmitter(),
++        opts,
++        user: { id: "5527999998741@s.whatsapp.net" },
++        onWhatsApp: async (jid) => [{ exists: true, jid }],
++        end() {},
++        sendMessage: async (jid, content, { messageId }) => ({
++          key: { remoteJid: jid, id: messageId, fromMe: true },
++          message: { conversation: content.text },
++          status: 1,
++        }),
++      };
++      sockets.push(sock);
++      return sock;
++    },
++  };
++  const s = criarServico({
++    db: f.db,
++    m: f.m,
++    store: f.store,
++    env: f.env,
++    cofre: cofre(f.env),
++    agora: f.now,
++    waFactory: (o) =>
++      criarWhatsapp({
++        ...o,
++        carregar: async () => lib,
++        resolverVersao: async () => [2, 3000, 1],
++        saida: { info() {}, warn() {} },
++      }),
++  });
++  f.cleanup.push(() => s.parar());
++  await s.preparar();
++  await s.whatsapp.conectar();
++  const sock = sockets[0];
++  sock.ev.emit("connection.update", { connection: "open" });
++  await wait(() => s.whatsapp.state().status === "conectado");
++  return { ...f, s, sock };
++}
++test("adaptador real consulta destino canônico, preserva raw cifrado para getMessage e processa ACK nativo/entrega/LID", async (t) => {
++  const f = await adaptador(t);
++  f.sock.onWhatsApp = async () => [
++    { exists: true, jid: "553180000000@s.whatsapp.net" },
++  ];
++  const base = f.sock.sendMessage,
++    envios = [];
++  f.sock.sendMessage = async (...args) => {
++    envios.push(args);
++    return base(...args);
++  };
++  await campanha(f);
++  await f.s.tick();
++  let msg = await f.m.Message.findOne();
++  assert.equal(envios[0][0], "553180000000@s.whatsapp.net");
++  assert.equal(msg.estado, "aguardando_confirmacao");
++  assert.ok(msg.dados.raw.startsWith("v1."));
++  assert.ok(!msg.dados.raw.includes("Mensagem fictícia"));
++  const decoded = await f.sock.opts.getMessage({
++    id: chave(msg).id,
++    remoteJid: msg.dados.whatsappJid,
++  });
++  assert.equal(decoded.conversation, "Mensagem fictícia de teste");
++  f.sock.ws.emit("CB:ack,class:message", {
++    attrs: { id: chave(msg).id, from: "s.whatsapp.net" },
++  });
++  await wait(async () => {
++    await msg.reload();
++    return msg.estado === "enviado";
++  });
++  f.sock.signalRepository = {
++    lidMapping: { getPNForLID: async () => msg.dados.whatsappJid },
++  };
++  f.sock.ev.emit("messages.update", [
++    {
++      key: { id: chave(msg).id, remoteJid: "123456789@lid", fromMe: true },
++      update: { status: 3 },
++    },
++  ]);
++  await wait(async () => {
++    await msg.reload();
++    return msg.estado === "entregue";
++  });
++  assert.equal((await f.s.resumo()).entregues, 1);
++});
++test("adaptador captura rejeição assíncrona do protocolo e não conta retorno sendMessage como sucesso", async (t) => {
++  const f = await adaptador(t);
++  await campanha(f);
++  await f.s.tick();
++  const msg = await f.m.Message.findOne();
++  f.sock.ev.emit("messages.update", [
++    {
++      key: chave(msg),
++      update: {
++        status: 0,
++        messageStubParameters: ["479", "credencial que não deve sair"],
++      },
++    },
++  ]);
++  await wait(async () => {
++    await msg.reload();
++    return msg.estado === "falhou";
++  });
++  assert.equal(msg.dados.erroEnvio, "479");
++  assert.equal((await f.s.resumo()).followupsEnviados, 0);
++});
++test("número não registrado é falha antes da transmissão, sem tentativa de sendMessage", async (t) => {
++  const f = await adaptador(t);
++  let enviados = 0;
++  f.sock.onWhatsApp = async () => [];
++  f.sock.sendMessage = async () => {
++    enviados++;
++  };
++  await campanha(f);
++  await f.s.tick();
++  const msg = await f.m.Message.findOne();
++  assert.equal(enviados, 0);
++  assert.equal(msg.estado, "falhou");
++  assert.equal(msg.dados.erroEnvio, "DESTINO_SEM_WHATSAPP");
++});
++
++test("API oculta payload raw/metadata e identifica sucesso antigo sem confirmação", async (t) => {
++  const { servidor } = require("./http.test.cjs"),
++    f = await servidor(t),
++    l = await f.lead();
++  const conv = await f.s.conversa({
++    jid: l.telefone + "@s.whatsapp.net",
++    nome: l.nome,
++  });
++  await conv.update({ leadId: l.id });
++  await f.m.Message.create({
++    id: crypto.randomUUID(),
++    chave: "legado",
++    leadId: l.id,
++    direcao: "saida",
++    estado: "enviado",
++    dados: { jobId: "legado", raw: "SEGREDO_INTERNO" },
++  });
++  await f.m.Message.create({
++    id: crypto.randomUUID(),
++    chave: "falha",
++    leadId: l.id,
++    direcao: "saida",
++    estado: "falhou",
++    dados: { jobId: "falha", raw: "SEGREDO_INTERNO", erroEnvio: "479" },
++  });
++  const res = await f.call("conversas/" + conv.id + "/mensagens");
++  assert.equal(res.status, 200);
++  assert.equal(
++    res.body.find((x) => x.chave === "legado").estado,
++    "sem_confirmacao_antigo",
++  );
++  assert.equal(res.body.find((x) => x.chave === "falha").erroEnvio, "479");
++  assert.ok(!JSON.stringify(res.body).includes("SEGREDO_INTERNO"));
++  assert.ok(res.body.every((x) => !x.dados));
++});
++
++test("pausa geral durante consulta externa impede a transmissão posterior", async (t) => {
++  const f = await adaptador(t);
++  let enviados = 0;
++  f.sock.onWhatsApp = async (jid) => {
++    await f.s.configurar({ ...(await f.s.config()), pausaGeral: true }, 1);
++    return [{ exists: true, jid }];
++  };
++  f.sock.sendMessage = async () => {
++    enviados++;
++  };
++  await campanha(f);
++  await f.s.tick();
++  assert.equal(enviados, 0);
++  const msg = await f.m.Message.findOne();
++  assert.equal(msg.estado, "falhou");
++  assert.equal(msg.dados.erroEnvio, "PAUSA_GERAL");
++});
++test("rejeição recebida antes do retorno não é sobrescrita nem libera o próximo conteúdo", async (t) => {
++  const f = await fixture(t);
++  const original = f.wa.enviar;
++  f.wa.enviar = async (jid, body, opt) => {
++    await f.wa.callbacks.onStatus(
++      { remoteJid: jid, id: opt.messageId, fromMe: true },
++      { status: 0, codigo: "463" },
++    );
++    return original(jid, body, opt);
++  };
++  await campanha(f, 1, {
++    sequencia: [{ aposHoras: 0, conteudos: [{ texto: "A" }, { texto: "B" }] }],
++  });
++  await f.s.tick();
++  await drenar(f, 65);
++  assert.equal(f.sent.length, 1);
++  assert.equal((await f.m.Message.findOne()).estado, "falhou");
++});
+--- a/tests/sales-ai/fixture.cjs
++++ b/tests/sales-ai/fixture.cjs
+@@ -36,7 +36,11 @@
+     state: () => ({ status: "conectado", numero: "5531999990000" }),
+     enviar: async (jid, body, options) => {
+       sent.push({ jid, body, options });
+-      return { key: { id: options.messageId } };
++      return {
++        key: { id: options.messageId, remoteJid: jid, fromMe: true },
++        message: { conversation: body.text || "Teste" },
++        status: 1,
++      };
+     },
+     baixar: async () => {
+       throw Error("no media");
+@@ -58,7 +62,10 @@
+     store,
+     env,
+     agora: () => new Date(now),
+-    waFactory: () => wa,
++    waFactory: (options) => {
++      wa.callbacks = options;
++      return wa;
++    },
+     ...(workerTimers ? { workerTimers } : {}),
+     fetchImpl:
+       fetchImpl ||

@@ -1,0 +1,27 @@
+[
+  {
+    "arquivo": "backend/salesAI/confirmacao.js",
+    "exit_code": 0,
+    "saida": ""
+  },
+  {
+    "arquivo": "backend/salesAI/servico.js",
+    "exit_code": 0,
+    "saida": ""
+  },
+  {
+    "arquivo": "backend/salesAI/whatsapp.js",
+    "exit_code": 0,
+    "saida": ""
+  },
+  {
+    "arquivo": "backend/salesAI/rotas.js",
+    "exit_code": 0,
+    "saida": ""
+  },
+  {
+    "arquivo": "frontend/painel-admin/sales-ai/app.js",
+    "exit_code": 0,
+    "saida": ""
+  }
+]

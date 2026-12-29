@@ -2,6 +2,8 @@
 const { Op } = require("sequelize"),
   crypto = require("node:crypto"),
   R = require("./regras");
+const C = require("./confirmacao"),
+  identidade = require("./identidade");
 const uid = () => crypto.randomUUID(),
   plain = (r) => (r?.toJSON ? r.toJSON() : r);
 function criarServico({
@@ -85,6 +87,8 @@ function criarServico({
     onMessage: receber,
     onChat: conversa,
     onReceipt: recibo,
+    onStatus: atualizarStatus,
+    onOutbound: registrarSaida,
     agora,
     ...waOptions,
   });
@@ -554,6 +558,18 @@ function criarServico({
     return out;
   }
   async function receber(b) {
+    if (b.fromMe && /^[A-Z0-9_-]{1,100}$/i.test(b.id || "")) {
+      const saida = await m.Message.findOne({
+        where: {
+          direcao: "saida",
+          chave: { [Op.like]: "%:" + b.id },
+        },
+      });
+      if (saida?.dados?.jobId) {
+        await registrarSaida(b.id, { raw: b.raw });
+        return;
+      }
+    }
     const c = await conversa({
         jid: b.jid,
         telefoneJid: b.telefoneJid,
@@ -660,16 +676,113 @@ function criarServico({
       dados: { tipo: "ia", messageId: msg.id },
     });
   }
-  async function recibo(key) {
-    await m.Message.update(
-      { estado: "entregue" },
-      {
-        where: {
-          chave: "wa:" + key.remoteJid + ":" + key.id,
-          estado: "enviado",
+  async function registrarSaida(id, dados) {
+    if (!/^[A-Z0-9_-]{1,100}$/i.test(id || "")) return;
+    await db.transaction(async (transaction) => {
+      const row = await m.Message.findOne({
+        where: { direcao: "saida", chave: { [Op.like]: "%:" + id } },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (!row?.dados?.jobId) return;
+      await row.update(
+        {
+          dados: {
+            ...row.dados,
+            ...(dados.destino ? { whatsappJid: dados.destino } : {}),
+            ...(dados.raw ? { raw: dados.raw } : {}),
+          },
         },
-      },
-    );
+        { transaction },
+      );
+    });
+  }
+  async function atualizarStatus(key, update) {
+    if (!/^[A-Z0-9_-]{1,100}$/i.test(key?.id || "") || key.fromMe === false)
+      return;
+    const status = Number(update?.status);
+    if (![0, 2, 3, 4, 5].includes(status)) return;
+    await db.transaction(async (transaction) => {
+      const row = await m.Message.findOne({
+        where: { direcao: "saida", chave: { [Op.like]: "%:" + key.id } },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (!row?.dados?.jobId) return;
+      const jids = identidade.lista([key.remoteJid, ...(key.aliases || [])]);
+      if (
+        !jids.some(
+          (j) =>
+            row.chave === "wa:" + j + ":" + key.id ||
+            row.dados.whatsappJid === j,
+        )
+      )
+        return;
+      const anterior = Number(row.dados.whatsappStatus ?? -1);
+      // Eventos atrasados não rebaixam leitura/entrega nem apagam uma rejeição.
+      if (
+        (status === 0 && (anterior === 0 || anterior >= 3)) ||
+        (status > 0 && (anterior === 0 || status <= anterior))
+      )
+        return;
+      const falhou = status === 0;
+      const codigo = falhou ? C.codigoSeguro(update.codigo) : null;
+      await row.update(
+        {
+          estado: falhou
+            ? "falhou"
+            : status >= 4
+              ? "lido"
+              : status >= 3
+                ? "entregue"
+                : "enviado",
+          dados: {
+            ...row.dados,
+            whatsappStatus: status,
+            confirmadoEm: agora().toISOString(),
+            ...(falhou ? { erroEnvio: codigo } : {}),
+          },
+        },
+        { transaction },
+      );
+      if (falhou) {
+        await m.Followup.update(
+          { estado: "erro" },
+          {
+            where: { id: row.dados.jobId },
+            transaction,
+          },
+        );
+        // Cancela a continuação já programada desta mesma inscrição, sem reenviar
+        // conteúdos possivelmente aceitos nem afetar outras campanhas do contato.
+        const job = await m.Followup.findByPk(row.dados.jobId, { transaction });
+        if (job?.enrollmentId)
+          await m.Followup.update(
+            { estado: "erro" },
+            {
+              where: { enrollmentId: job.enrollmentId, estado: "pendente" },
+              transaction,
+            },
+          );
+      }
+      await log(
+        falhou
+          ? "whatsapp_envio_rejeitado"
+          : status >= 3
+            ? "whatsapp_entrega_confirmada"
+            : "whatsapp_envio_confirmado",
+        row.id,
+        {
+          campaignId: row.dados.campaignId,
+          status,
+          ...(codigo ? { codigo } : {}),
+        },
+        { transaction },
+      );
+    });
+  }
+  async function recibo(key, { lido = false } = {}) {
+    return atualizarStatus(key, { status: lido ? 4 : 3 });
   }
   function validarIntervaloCampanha(valor) {
     if (
@@ -1185,32 +1298,49 @@ function criarServico({
     }
     const today = R.dia(agora()),
       inicio = new Date(today + "T00:00:00-03:00"),
-      envios = await m.Message.findAll({
+      rows = await m.Message.findAll({
         where: {
           direcao: "saida",
-          createdAt: { [Op.gte]: inicio },
-          estado: { [Op.in]: ["reservado", "enviado", "entregue", "incerto"] },
+          createdAt: {
+            [Op.gte]: inicio,
+            [Op.lt]: new Date(inicio.getTime() + 86400000),
+          },
+          estado: {
+            [Op.in]: [
+              "reservado",
+              "aguardando_confirmacao",
+              "enviado",
+              "entregue",
+              "lido",
+              "incerto",
+              "falhou",
+            ],
+          },
         },
         attributes: ["leadId", "dados"],
       });
-    const proativos = envios.filter((x) => x.dados?.proativo);
-    if (
-      envios.length >= cfg.limiteMensagens ||
-      (!["manual", "resposta_ia"].includes(tipo) &&
-        new Set(proativos.map((x) => x.leadId)).size >= cfg.limiteDiario &&
-        !proativos.some((x) => x.leadId === l.id)) ||
-      (c &&
-        new Set(
-          proativos
-            .filter((x) => x.dados.campaignId === c.id)
-            .map((x) => x.leadId),
-        ).size >= c.dados.limiteDiario &&
-        !proativos.some(
-          (x) => x.leadId === l.id && x.dados.campaignId === c.id,
-        ))
-    ) {
+    // Histórico e mensagens manuais feitas no celular não consomem a cota.
+    const envios = rows.filter((x) => x.dados?.jobId && !x.dados.historico),
+      campanha = c ? envios.filter((x) => x.dados.campaignId === c.id) : [],
+      avulsos = envios.filter((x) => !x.dados.campaignId),
+      proativos = avulsos.filter((x) => x.dados.proativo),
+      atingiu = c
+        ? new Set(campanha.map((x) => x.leadId)).size >= c.dados.limiteDiario &&
+          !campanha.some((x) => x.leadId === l.id)
+        : avulsos.length >= cfg.limiteMensagens ||
+          (!["manual", "resposta_ia"].includes(tipo) &&
+            new Set(proativos.map((x) => x.leadId)).size >= cfg.limiteDiario &&
+            !proativos.some((x) => x.leadId === l.id));
+    if (atingiu) {
       await job.update({
-        devido: R.proxima(new Date(inicio.getTime() + 86400000), cfg),
+        devido: R.proxima(
+          new Date(inicio.getTime() + 86400000),
+          c ? { ...cfg, ...c.dados } : cfg,
+        ),
+        dados: {
+          ...job.dados,
+          motivoEspera: c ? "limite_diario_campanha" : "limite_diario_avulsos",
+        },
       });
       return;
     }
@@ -1247,6 +1377,7 @@ function criarServico({
       texto: body.texto,
       mediaId: ct.mediaId || null,
       estado: "reservado",
+      createdAt: agora(),
       dados: {
         jobId: job.id,
         campaignId: c?.id || null,
@@ -1259,8 +1390,28 @@ function criarServico({
       await guarda(job, await config());
       // Persiste a reserva do intervalo antes da chamada externa, inclusive se o resultado ficar incerto.
       await antesDeEnviar?.(c);
-      await whatsapp.enviar(jid, content, { messageId: mid });
-      await msg.update({ estado: "enviado" });
+      const resultado = await whatsapp.enviar(jid, content, {
+        messageId: mid,
+        antesDeTransmitir: async () => {
+          const cfgAtual = await config();
+          if (cfgAtual.pausaGeral)
+            throw Object.assign(R.erro("Pausa geral ativa.", 409), {
+              salesCode: "PAUSA_GERAL",
+            });
+          await guarda(job, cfgAtual);
+        },
+      });
+      C.validarRetorno(resultado, mid, jid);
+      // Apenas submissão local. ACKs recebidos em messages.update promovem o estado.
+      await m.Message.update(
+        { estado: "aguardando_confirmacao" },
+        {
+          where: { id: msg.id, estado: "reservado" },
+        },
+      );
+      // Uma rejeição pode chegar enquanto sendMessage ainda está retornando.
+      await msg.reload();
+      if (msg.estado === "falhou") return;
       await l.update({
         ultimoEnvio: agora(),
         ultimoContato: agora(),
@@ -1279,12 +1430,33 @@ function criarServico({
         if (l.revisao === job.revisao && e.estado === "ativo")
           await agendar(c, e, l, job.dados.indice + 1, agora());
       }
-      await log("mensagem_enviada", l.id, { campaignId: c?.id || null });
+      await log("mensagem_submetida", msg.id, { campaignId: c?.id || null });
     } catch (err) {
-      await msg.update({ estado: "incerto" });
-      await job.update({ estado: "incerto" });
+      await db.transaction(async (transaction) => {
+        const atual = await m.Message.findByPk(msg.id, {
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        // Preservar confirmação/rejeição recebida em paralelo.
+        if (!C.confirmado(atual) && atual.estado !== "falhou")
+          await atual.update(
+            {
+              estado: err.antesDoEnvio ? "falhou" : "incerto",
+              dados: {
+                ...atual.dados,
+                erroEnvio: C.codigoSeguro(
+                  err.salesCode || err.code || err.status,
+                ),
+              },
+            },
+            { transaction },
+          );
+      });
+      await job.update({ estado: err.antesDoEnvio ? "erro" : "incerto" });
       await l.update({ humano: true });
-      await log("envio_incerto", job.id, { codigo: err.status || 503 });
+      await log("envio_incerto", job.id, {
+        codigo: C.codigoSeguro(err.salesCode || err.code || err.status),
+      });
     }
   }
   // Intervalos explícitos pertencem à campanha. O padrão global continua atendendo
@@ -1546,7 +1718,18 @@ function criarServico({
         (x) =>
           x.direcao === "saida" &&
           !x.dados?.historico &&
-          ["enviado", "entregue"].includes(x.estado),
+          !!x.dados?.jobId &&
+          C.confirmado(x),
+      ),
+      aguardando = messages.filter(
+        (x) =>
+          x.direcao === "saida" &&
+          x.dados?.jobId &&
+          !x.dados.historico &&
+          C.aguardando(x),
+      ),
+      falhas = messages.filter(
+        (x) => x.direcao === "saida" && x.dados?.jobId && x.estado === "falhou",
       ),
       entrada = messages.filter(
         (x) => x.direcao === "entrada" && !x.dados?.historico,
@@ -1575,7 +1758,10 @@ function criarServico({
       ).size,
       followupsProgramados: jobs.filter((x) => x.estado === "pendente").length,
       followupsEnviados: out.filter((x) => x.dados?.proativo).length,
-      entregues: out.filter((x) => x.estado === "entregue").length,
+      aguardandoConfirmacao: aguardando.length,
+      falhasEnvio: falhas.length,
+      entregues: out.filter((x) => ["entregue", "lido"].includes(x.estado))
+        .length,
       responderam: responderam.size,
       taxaResposta: contatos.size
         ? Math.round((responderam.size / contatos.size) * 100)
@@ -1603,6 +1789,17 @@ function criarServico({
         nome: c.nome,
         estado: c.estado,
         enviadas: out.filter((x) => x.dados?.campaignId === c.id).length,
+        aguardandoConfirmacao: aguardando.filter(
+          (x) => x.dados.campaignId === c.id,
+        ).length,
+        falhas: falhas.filter((x) => x.dados.campaignId === c.id).length,
+        erros: [
+          ...new Set(
+            [...falhas, ...aguardando]
+              .filter((x) => x.dados.campaignId === c.id && x.dados.erroEnvio)
+              .map((x) => C.codigoSeguro(x.dados.erroEnvio)),
+          ),
+        ],
         respostas: responderam.size
           ? new Set(
               entrada

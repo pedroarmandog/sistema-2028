@@ -315,7 +315,7 @@ test("limite diário conta contatos distintos; impedir o próximo contato não e
       pausado: false,
     });
   await f.s.configurar({ ...(await f.s.config()), limiteDiario: 1 }, 1);
-  const c = await f.campaign(l, { publico: [l.id, l2.id] });
+  const c = await f.campaign(l, { publico: [l.id, l2.id], limiteDiario: 1 });
   await f.s.estadoCampanha(c.id, "iniciar", true, 1);
   f.advance(3600000);
   await f.s.tick();

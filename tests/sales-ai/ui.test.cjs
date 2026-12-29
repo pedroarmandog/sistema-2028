@@ -925,3 +925,40 @@ test("retirar autorização manual não remove a opção de respeitar um descada
   assert.ok(btn(w, "Registrar nova autorização expressa", d));
   assert.equal(f.sent.length, 0);
 });
+
+test("painel e relatório distinguem submissão, confirmação e erro do WhatsApp", async (t) => {
+  const { f, w } = await ui(t);
+  const l = await f.lead(),
+    c = await f.campaign(l, {
+      sequencia: [{ aposHoras: 0, conteudos: [{ texto: "Teste" }] }],
+      intervaloEnvioSegundos: 1,
+    });
+  await f.s.estadoCampanha(c.id, "iniciar", true, 1);
+  await f.s.tick();
+  btn(w, "Atualizar").click();
+  await wait(() => w.document.querySelectorAll(".metric").length > 10);
+  const metric = (label) =>
+    [...w.document.querySelectorAll(".metric")]
+      .find((x) => x.querySelector("small")?.textContent === label)
+      ?.querySelector("strong").textContent;
+  await wait(() => metric("Aguardando confirmação do WhatsApp") === "1");
+  assert.equal(metric("Aceitos pelo WhatsApp"), "0");
+  const msg = await f.m.Message.findOne({ where: { direcao: "saida" } });
+  await f.wa.callbacks.onStatus(
+    {
+      remoteJid: l.telefone + "@s.whatsapp.net",
+      id: msg.chave.split(":").at(-1),
+      fromMe: true,
+    },
+    { status: 0, codigo: "479" },
+  );
+  btn(w, "Relatórios").click();
+  await wait(
+    () =>
+      w.document.querySelector("h1")?.textContent === "Relatórios" &&
+      w.document.body.textContent.includes("479"),
+  );
+  assert.ok(w.document.body.textContent.includes("Sem confirmação"));
+  assert.ok(w.document.body.textContent.includes("Aceitas pelo WhatsApp"));
+  assert.equal(f.sent.length, 1);
+});

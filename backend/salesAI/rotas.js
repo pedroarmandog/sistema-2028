@@ -44,6 +44,9 @@ function rotas({ s, authAdmin, env = process.env }) {
   };
   const publicMessage = (x) => {
     const v = x.toJSON();
+    v.estado = require("./confirmacao").estadoPublico(x);
+    if (x.dados?.erroEnvio)
+      v.erroEnvio = require("./confirmacao").codigoSeguro(x.dados.erroEnvio);
     delete v.dados;
     return v;
   };

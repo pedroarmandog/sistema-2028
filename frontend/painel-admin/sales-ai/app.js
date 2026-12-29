@@ -321,7 +321,9 @@
       ["Leads", s.totalLeads],
       ["Contatados hoje", s.contatadosHoje],
       ["Follow-ups pendentes", s.followupsProgramados],
-      ["Enviados", s.followupsEnviados],
+      ["Aceitos pelo WhatsApp", s.followupsEnviados],
+      ["Aguardando confirmação do WhatsApp", s.aguardandoConfirmacao || 0],
+      ["Falhas de envio", s.falhasEnvio || 0],
       ["Responderam", s.responderam],
       ["Taxa de resposta", s.taxaResposta + "%"],
       ["Aguardando humano", s.aguardandoHumano],
@@ -1788,7 +1790,7 @@
   async function reports() {
     heading(
       "Relatórios",
-      "Confirmações de entrega aparecem somente quando recebidas do WhatsApp. Histórico importado não conta como resposta de campanha.",
+      "Aceitas exige confirmação do servidor do WhatsApp; entregue exige confirmação do destinatário. Registros antigos sem confirmação ficam separados e não são reenviados automaticamente.",
     );
     const [s, uso, logs] = await Promise.all([
       api("resumo"),
@@ -1798,8 +1800,24 @@
     main.append(
       E("h2", "Desempenho por campanha"),
       table(
-        ["Campanha", "Estado", "Mensagens enviadas", "Leads que responderam"],
-        s.campanhas.map((c) => [c.nome, c.estado, c.enviadas, c.respostas]),
+        [
+          "Campanha",
+          "Estado",
+          "Aceitas pelo WhatsApp",
+          "Sem confirmação",
+          "Falhas",
+          "Diagnóstico",
+          "Leads que responderam",
+        ],
+        s.campanhas.map((c) => [
+          c.nome,
+          c.estado,
+          c.enviadas,
+          c.aguardandoConfirmacao || 0,
+          c.falhas || 0,
+          (c.erros || []).join(", ") || "—",
+          c.respostas,
+        ]),
       ),
       E("h2", "Consumo Groq"),
       table(
@@ -1822,8 +1840,13 @@
       ),
       E("h2", "Histórico operacional"),
       table(
-        ["Data", "Evento", "Referência"],
-        logs.map((l) => [fmt(l.createdAt), l.evento, l.referencia]),
+        ["Data", "Evento", "Referência", "Código"],
+        logs.map((l) => [
+          fmt(l.createdAt),
+          l.evento,
+          l.referencia,
+          l.dados?.codigo || "—",
+        ]),
       ),
     );
   }
@@ -1842,8 +1865,14 @@
       ),
       grid(
         ...[
-          ["Contatos proativos por dia", "limiteDiario"],
-          ["Mensagens totais por dia", "limiteMensagens"],
+          [
+            "Contatos proativos avulsos por dia (campanhas usam seu próprio limite)",
+            "limiteDiario",
+          ],
+          [
+            "Mensagens avulsas e respostas IA por dia (fora de campanhas)",
+            "limiteMensagens",
+          ],
           [
             "Intervalo mínimo entre tentativas no contato (horas)",
             "intervaloContatoHoras",
@@ -2466,7 +2495,23 @@
         for (const m of rows) {
           const bubble = E("div", null, { class: "bubble " + m.direcao });
           bubble.append(
-            E("small", m.direcao + " · " + fmt(m.createdAt) + " · " + m.estado),
+            E(
+              "small",
+              m.direcao +
+                " · " +
+                fmt(m.createdAt) +
+                " · " +
+                ({
+                  aguardando_confirmacao: "Aguardando confirmação do WhatsApp",
+                  sem_confirmacao_antigo: "Registro antigo sem confirmação",
+                  enviado: "Aceita pelo WhatsApp",
+                  entregue: "Entregue",
+                  lido: "Lida",
+                  falhou: "Falha no envio",
+                  incerto: "Resultado incerto — conferir WhatsApp",
+                }[m.estado] || m.estado) +
+                (m.erroEnvio ? " · " + m.erroEnvio : ""),
+            ),
             E("p", m.texto),
           );
           if (m.mediaId)

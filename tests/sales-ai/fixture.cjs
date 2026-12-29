@@ -36,7 +36,11 @@ async function fixture(t, { fetchImpl, waOptions, workerTimers } = {}) {
     state: () => ({ status: "conectado", numero: "5531999990000" }),
     enviar: async (jid, body, options) => {
       sent.push({ jid, body, options });
-      return { key: { id: options.messageId } };
+      return {
+        key: { id: options.messageId, remoteJid: jid, fromMe: true },
+        message: { conversation: body.text || "Teste" },
+        status: 1,
+      };
     },
     baixar: async () => {
       throw Error("no media");
@@ -58,7 +62,10 @@ async function fixture(t, { fetchImpl, waOptions, workerTimers } = {}) {
     store,
     env,
     agora: () => new Date(now),
-    waFactory: () => wa,
+    waFactory: (options) => {
+      wa.callbacks = options;
+      return wa;
+    },
     ...(workerTimers ? { workerTimers } : {}),
     fetchImpl:
       fetchImpl ||

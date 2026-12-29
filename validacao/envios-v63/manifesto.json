@@ -1,0 +1,39 @@
+{
+  "versao": "v63",
+  "data": "2026-12-29",
+  "repositorio": "pedroarmandog/sistema-2028",
+  "base_reconferida_no_GitHub": true,
+  "publicado": false,
+  "arquivos": [
+    {
+      "path": "backend/salesAI/confirmacao.js",
+      "antes_git_blob": null,
+      "depois_sha256": "4ebfae614b8fc358b73f5716ac4fc67d9ee86fa58562e811b0b956c38ab187e7"
+    },
+    {
+      "path": "backend/salesAI/servico.js",
+      "antes_git_blob": "bb9d039f6be3ede381e9419c57b5454846cc714e",
+      "depois_sha256": "efde895d291af487943316f1bd0e1fa549d2e080f46a8375f6919162473d77ec"
+    },
+    {
+      "path": "backend/salesAI/whatsapp.js",
+      "antes_git_blob": "7d1a6105789e6fbc806f062433331b5977210b5a",
+      "depois_sha256": "db8078993b1e0148508009f16ee238ed6a52f45588c756c39cf15033eae6b114"
+    },
+    {
+      "path": "backend/salesAI/rotas.js",
+      "antes_git_blob": "c029e0a3f09d20aae4b9dca88bd6b8cbd34d7313",
+      "depois_sha256": "85ba447b4f34c0947cd911cfa85973dc819c5167d6c794bdf6a73a5b28208705"
+    },
+    {
+      "path": "frontend/painel-admin/sales-ai/app.js",
+      "antes_git_blob": "967a63afc41f66eadbb0670116d69a8b92b62887",
+      "depois_sha256": "8152123c97f3772a92d77018847e6676263dc297f910d9101d449f401c1616f1"
+    },
+    {
+      "path": "frontend/painel-admin/sales-ai/index.html",
+      "antes_git_blob": "67331cbd402abd6f6594c8f66c7635b67c8fed01",
+      "depois_sha256": "fae350286afcfba6e2f1b60080a76187e621d8ac61503c485ac6fb5aa74715d2"
+    }
+  ]
+}
