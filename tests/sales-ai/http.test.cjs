@@ -93,9 +93,18 @@ if (require.main === module) {
       telefone: "31988887777",
     });
     assert.equal(r.status, 201);
-    assert.equal(r.body.pausado, true);
-    assert.equal(r.body.autorizacao, "pendente");
+    assert.equal(r.body.pausado, false);
+    assert.equal(r.body.autorizacao, "autorizado");
     assert.equal(f.sent.length, 0);
+    assert.equal(
+      (
+        await f.call("leads/" + r.body.id + "/enviar", "POST", {
+          conteudos: [{ texto: "oi" }],
+          confirmar: false,
+        })
+      ).status,
+      400,
+    );
     assert.equal(
       (
         await f.call("leads/" + r.body.id + "/enviar", "POST", {
@@ -103,8 +112,9 @@ if (require.main === module) {
           confirmar: true,
         })
       ).status,
-      400,
+      202,
     );
+    assert.equal(f.sent.length, 0);
     assert.equal((await f.call("midias/missing/arquivo")).status, 404);
     assert.equal(
       (await f.call("midias/missing/arquivo", "GET", undefined, "")).status,

@@ -366,6 +366,24 @@
       ),
     );
   }
+  function disponivelParaCampanha(l) {
+    return (
+      ["autorizado", "pendente"].includes(l.autorizacao) &&
+      !l.pessoal &&
+      !l.pausado &&
+      ![
+        "convertido",
+        "sem_interesse",
+        ...(estado.config.pararPerdidos !== false ? ["perdido"] : []),
+      ].includes(l.etapa)
+    );
+  }
+  function disponibilidadeLead(l) {
+    if (l.autorizacao === "descadastrado") return "Descadastrado";
+    if (l.pessoal) return "Contato pessoal";
+    if (l.pausado) return "Pausado";
+    return disponivelParaCampanha(l) ? "Disponível" : "Indisponível";
+  }
   async function leadEdit(old) {
     const d = dialog(old ? "Editar lead" : "Novo lead"),
       b = {
@@ -373,16 +391,16 @@
         empresa: "",
         telefone: "",
         etapa: "novo",
-        autorizacao: "pendente",
+        autorizacao: "autorizado",
         modo: "manual",
-        pausado: true,
+        pausado: false,
         pessoal: false,
         ...old,
       },
       body = E("div");
     body.append(
       notice(
-        "Importar conversas já libera os novos leads para campanhas. O envio começa somente ao selecionar o público e iniciar uma campanha. Descadastros e pausas manuais são preservados.",
+        "Novos leads e contatos importados já ficam disponíveis para campanhas, sem autorização individual. Os disparos começam somente quando você iniciar a campanha. Descadastros e pausas manuais são preservados.",
       ),
     );
     body.append(
@@ -402,18 +420,6 @@
         field("Etapa", b.etapa, (v) => (b.etapa = v), {
           options: estado.etapas.map((v, i) => [v, nomes[i]]),
         }),
-        field(
-          "Autorização comercial",
-          b.autorizacao,
-          (v) => (b.autorizacao = v),
-          {
-            options: [
-              ["pendente", "Pendente"],
-              ["autorizado", "Autorizado"],
-              ["descadastrado", "Descadastrado"],
-            ],
-          },
-        ),
         field("Modo de atendimento", b.modo, (v) => (b.modo = v), {
           options: [
             ["manual", "Manual"],
@@ -423,7 +429,7 @@
         }),
       ),
       field(
-        "Evidência e origem da autorização",
+        "Registro de contato (opcional)",
         b.evidencia,
         (v) => (b.evidencia = v),
       ),
@@ -463,6 +469,15 @@
         ),
       ),
     );
+    const descadastro = check(
+      "Não enviar mensagens para este contato (descadastrado)",
+      b.autorizacao === "descadastrado",
+      (yes) => (b.autorizacao = yes ? "descadastrado" : "autorizado"),
+    );
+    // Retirar um descadastro existente continua exigindo a ação específica abaixo.
+    descadastro.querySelector("input").disabled =
+      old?.autorizacao === "descadastrado";
+    body.append(descadastro);
     if (old?.autorizacao === "descadastrado")
       body.append(
         B("Registrar nova autorização expressa", async () => {
@@ -510,7 +525,7 @@
             "Responsável / Empresa",
             "Telefone",
             "Etapa",
-            "Autorização",
+            "Disponibilidade",
             "Atendimento",
             "Ações",
           ],
@@ -518,7 +533,7 @@
             l.nome + " / " + l.empresa,
             l.telefone,
             nomes[estado.etapas.indexOf(l.etapa)],
-            l.autorizacao,
+            disponibilidadeLead(l),
             l.pausado ? "Pausado" : l.modo,
             bar(
               B("Editar", () => leadEdit(l)),
@@ -585,7 +600,7 @@
       });
     d.append(
       notice(
-        "Até 500 linhas e 2 MB. Escolha as colunas, revise erros e duplicidades antes de confirmar. Nenhuma mensagem será disparada.",
+        "Até 500 linhas e 2 MB. Contatos normais já ficam disponíveis para campanhas, sem autorização individual. Escolha as colunas e revise erros e duplicidades. A importação não dispara mensagens.",
       ),
       file,
       area,
@@ -1116,7 +1131,7 @@
         field("Enviar até", data.fim, (v) => (data.fim = v), { type: "time" }),
       ),
       days(data),
-      E("h3", "Público autorizado"),
+      E("h3", "Público da campanha"),
     );
     const audience = E("div", null, {
         class: "audience",
@@ -1129,15 +1144,7 @@
         "data-sa-audience-count": "",
       }),
       choices = new Map(),
-      eligible = (l) =>
-        l.autorizacao === "autorizado" &&
-        !l.pessoal &&
-        !l.pausado &&
-        ![
-          "convertido",
-          "sem_interesse",
-          ...(estado.config.pararPerdidos !== false ? ["perdido"] : []),
-        ].includes(l.etapa);
+      eligible = disponivelParaCampanha;
     const updateAudience = () => {
       for (const [id, input] of choices)
         input.checked = data.publico.includes(id);
@@ -1145,7 +1152,7 @@
     };
     for (const l of leadData.rows) {
       const label = check(
-        `${l.nome || l.telefone} · ${l.empresa} · ${l.autorizacao}${l.pausado ? " · pausado" : ""}`,
+        `${l.nome || l.telefone} · ${l.empresa} · ${disponibilidadeLead(l)}`,
         data.publico.includes(l.id),
         (yes) => {
           data.publico = yes
@@ -1174,7 +1181,7 @@
       audienceCount,
       audience,
       notice(
-        "Leads sem autorização, pessoais, pausados ou já encerrados não serão enviados. Salvar deixa a campanha em rascunho. A ativação é separada.",
+        "Contatos descadastrados, pessoais, pausados ou já encerrados não serão enviados. Salvar deixa a campanha em rascunho. A ativação é separada.",
       ),
       E("h3", "Sequência de follow-ups"),
       E(
@@ -1285,7 +1292,7 @@
   async function campaigns() {
     heading(
       "Campanhas",
-      "Ativação explícita por público autorizado. Importação e conexão nunca iniciam campanhas.",
+      "Leads cadastrados ou importados já ficam disponíveis. Selecione o público e inicie a campanha; importar ou conectar não dispara mensagens.",
     );
     const rows = await api("campanhas");
     const feedback = E("p", campaignFeedback?.text, {
@@ -1680,7 +1687,7 @@
       ),
       E(
         "small",
-        "Sem base de conhecimento, limite disponível ou autorização, a conversa fica com atendimento humano. Revise o conteúdo comercial periodicamente.",
+        "Sem base de conhecimento ou limite disponível, a conversa fica com atendimento humano. Revise o conteúdo comercial periodicamente.",
       ),
     );
     main.append(c);

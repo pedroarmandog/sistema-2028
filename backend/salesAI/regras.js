@@ -136,7 +136,7 @@ function variaveis(template, lead, cfg) {
 function elegivel(l, cfg) {
   return (
     !!l &&
-    l.autorizacao === "autorizado" &&
+    ["autorizado", "pendente"].includes(l.autorizacao) &&
     !l.pessoal &&
     !l.pausado &&
     ![

@@ -1,0 +1,41 @@
+{
+  "versao": "v62",
+  "data": "2026-12-29",
+  "arquivos": [
+    {
+      "path": "backend/salesAI/servico.js",
+      "antes_git_blob": "3391b8b0a02393b7a8ed2b43c9641d3e48e5d991",
+      "depois_sha256": "50c8e8b550c06e47176af56fb7b8f2219098ae81cb82f004ce15d2462ea3e2a6"
+    },
+    {
+      "path": "backend/salesAI/importacao.js",
+      "antes_git_blob": "47a58b91af18ccb7376f04db51c704cb6d841c71",
+      "depois_sha256": "c988696bfd5340b4ec15bd0421034a5de2d6417f2dda6898edf4661b999de4c0"
+    },
+    {
+      "path": "backend/salesAI/regras.js",
+      "antes_git_blob": "8ebc902ac515505ed01ab9e2d451aa165c90d090",
+      "depois_sha256": "ac89388f12b0baa032f931cb21e5b3b1b2c2c5fed7f4e1563674cd78fbf2735f"
+    },
+    {
+      "path": "backend/salesAI/modelos.js",
+      "antes_git_blob": "c671bafab6ca09c1ab628f1055ed30f61f3fdb8a",
+      "depois_sha256": "ff9683b9285ecefd74e3e64d0edc80bc95b9a1a10ff91bef8b4db593b97f3d10"
+    },
+    {
+      "path": "backend/salesAI/rotas.js",
+      "antes_git_blob": "0a7a5cebbadbfe2472834e92781433da0432247f",
+      "depois_sha256": "aa45f2b11e6a701f3dec5b94f1b116e830bf6687883157cd3a029e37216e1445"
+    },
+    {
+      "path": "frontend/painel-admin/sales-ai/app.js",
+      "antes_git_blob": "cfd8f53efcc3bfe22ae8ffbe65b70fc15407f3b3",
+      "depois_sha256": "8186e75488b497907039d7aa2478fdbb7dd28533de110ba1f09dd5da2703161c"
+    },
+    {
+      "path": "frontend/painel-admin/sales-ai/index.html",
+      "antes_git_blob": "3303994c09418c126d8e72b582e717cc0a1249af",
+      "depois_sha256": "b208cc73a0fad55ae3669c46205c49d109754a5e546c25e8e380d5eec6ef701d"
+    }
+  ]
+}

@@ -41,15 +41,18 @@ test("inicialização libera os importados antigos intocados uma vez e preserva 
   await f.s.chaveGroq("segredo-ficticio");
   const cfg = await f.s.config(),
     secrets = await f.s.segredos();
-  const make = (i, extra = {}) =>
-    f.s.salvarLead({
+  const make = async (i, extra = {}) => {
+    const row = await f.s.salvarLead({
       telefone: "+" + (5531988880000 + i),
       nome: "Legado " + i,
       origem: "Conversa WhatsApp",
       pausado: true,
-      autorizacao: "pendente",
       ...extra,
     });
+    // Reproduz o cadastro histórico no banco; a API atual não cria mais pendências.
+    await row.update({ autorizacao: extra.autorizacao || "pendente" });
+    return row;
+  };
   const ok = await make(1);
   const opted = await make(2, { autorizacao: "descadastrado" });
   const pessoal = await make(3, { pessoal: true });
@@ -64,8 +67,7 @@ test("inicialização libera os importados antigos intocados uma vez e preserva 
   const respondeu = await make(8);
   await f.inbound(respondeu, "Vou avaliar");
   const msg = await f.m.Message.findOne();
-  await f.s.iniciar();
-  f.cleanup.unshift(() => f.s.parar());
+  await f.s.liberarImportadosAnteriores();
   await ok.reload();
   assert.equal(ok.autorizacao, "autorizado");
   assert.equal(ok.pausado, false);
@@ -134,6 +136,7 @@ test("falha durante a atualização dos antigos desfaz a liberação e permite r
     autorizacao: "pendente",
     pausado: true,
   });
+  await l.update({ autorizacao: "pendente" });
   f.m.Log.addHook("beforeCreate", "falha-migracao", (log) => {
     if (log.evento === "liberacao_importados_v52")
       throw Error("Falha simulada no registro da atualização");

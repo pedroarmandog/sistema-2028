@@ -1,0 +1,26 @@
+[
+  {
+    "arquivo": "backend/salesAI/servico.js",
+    "resultado": "OK"
+  },
+  {
+    "arquivo": "backend/salesAI/importacao.js",
+    "resultado": "OK"
+  },
+  {
+    "arquivo": "backend/salesAI/regras.js",
+    "resultado": "OK"
+  },
+  {
+    "arquivo": "backend/salesAI/modelos.js",
+    "resultado": "OK"
+  },
+  {
+    "arquivo": "backend/salesAI/rotas.js",
+    "resultado": "OK"
+  },
+  {
+    "arquivo": "frontend/painel-admin/sales-ai/app.js",
+    "resultado": "OK"
+  }
+]

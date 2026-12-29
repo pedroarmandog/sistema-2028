@@ -60,11 +60,20 @@ function mapear(linhas, mapa) {
         throw erro("Data do último contato inválida.");
       if (r.proximoFollowup && isNaN(Date.parse(r.proximoFollowup)))
         throw erro("Data do próximo follow-up inválida.");
-      if (r.autorizacao === "autorizado" && !r.evidencia)
-        throw erro("Informe a evidência da autorização.");
-      r.autorizacao = ["autorizado", "descadastrado"].includes(r.autorizacao)
-        ? r.autorizacao
-        : "pendente";
+      // Planilhas comuns precisam apenas do telefone. Mantém descadastro explícito.
+      const situacao = texto(r.autorizacao)
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+      r.autorizacao = [
+        "descadastrado",
+        "descadastrada",
+        "opt-out",
+        "optout",
+        "nao autorizado",
+      ].includes(situacao)
+        ? "descadastrado"
+        : "autorizado";
       return { linha: i + 2, dados: r };
     } catch (e) {
       return { linha: i + 2, erro: e.publica ? e.message : "Linha inválida." };

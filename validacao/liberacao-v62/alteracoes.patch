@@ -1,0 +1,487 @@
+--- a/backend/salesAI/servico.js
++++ b/backend/salesAI/servico.js
+@@ -262,25 +262,29 @@
+         throw R.erro("Modo inválido.");
+       valores.modo = b.modo;
+     }
+-    if (b.autorizacao !== undefined) {
+-      if (!["pendente", "autorizado", "descadastrado"].includes(b.autorizacao))
+-        throw R.erro("Autorização inválida.");
+-      if (
+-        old?.autorizacao === "descadastrado" &&
+-        b.autorizacao !== "descadastrado"
+-      )
+-        throw R.erro(
+-          "Descadastro preservado. Nova autorização requer registro específico.",
+-        );
+-      if (
+-        b.autorizacao === "autorizado" &&
+-        !(valores.evidencia || old?.evidencia)
+-      )
+-        throw R.erro("Registre a origem e evidência da autorização.");
+-      valores.autorizacao = b.autorizacao;
+-    }
++    if (
++      b.autorizacao !== undefined &&
++      !["pendente", "autorizado", "descadastrado"].includes(b.autorizacao)
++    )
++      throw R.erro("Situação de contato inválida.");
++    if (
++      old?.autorizacao === "descadastrado" &&
++      b.autorizacao !== undefined &&
++      b.autorizacao !== "descadastrado"
++    )
++      throw R.erro(
++        "Descadastro preservado. Nova autorização requer registro específico.",
++      );
++    // Disponibilidade operacional definida pelo gestor; não exige uma aprovação por lead.
++    // A restrição expressa de descadastro permanece independente da importação.
++    valores.autorizacao =
++      old?.autorizacao === "descadastrado" || b.autorizacao === "descadastrado"
++        ? "descadastrado"
++        : "autorizado";
++    if (!old && b.pausado === undefined) valores.pausado = false;
+     for (const k of ["pessoal", "pausado", "humano"])
+       if (b[k] !== undefined) valores[k] = b[k] === true;
++    if (valores.autorizacao === "descadastrado") valores.pausado = true;
+     for (const k of ["ultimoContato", "proximoFollowup"])
+       if (b[k] !== undefined) {
+         if (b[k] && isNaN(Date.parse(b[k]))) throw R.erro("Data inválida.");
+@@ -337,6 +341,7 @@
+     mapa,
+     atualizar = false,
+     confirmar = false,
++    admin,
+   }) {
+     const rows = require("./importacao").mapear(linhas, mapa),
+       seen = new Set();
+@@ -359,9 +364,15 @@
+         continue;
+       }
+       try {
++        const atual = r.existente ? await get(m.Lead, r.existente) : null;
+         const lead = await salvarLead(
+-          { ...r.dados, pausado: true, modo: "manual" },
++          {
++            ...r.dados,
++            pausado: atual?.pausado ?? false,
++            modo: atual?.modo || "manual",
++          },
+           r.existente,
++          admin,
+         );
+         result.push({ linha: r.linha, id: lead.id, gravado: true });
+       } catch (e) {
+@@ -374,6 +385,7 @@
+     }
+     await log("importacao", "", {
+       gravados: result.filter((x) => x.gravado).length,
++      admin,
+     });
+     return result;
+   }
+@@ -383,6 +395,7 @@
+     evidencia:
+       "Liberação operacional automática pelo administrador ao importar conversas para Leads.",
+   });
++  // Compatibilidade com rotinas antigas; iniciar() utiliza a correção unificada v62.
+   async function liberarImportadosAnteriores() {
+     // Uma única atualização dos cadastros gerados pelo fluxo antigo e ainda intocados.
+     // Edições, atendimento humano, respostas e descadastros aumentam a revisão.
+@@ -421,6 +434,81 @@
+         { transaction },
+       );
+       return quantidade;
++    });
++  }
++  async function liberarPendentesAnteriores() {
++    // Atualização única do estado padrão antigo. Preserva dados, descadastros e ações reais.
++    return db.transaction(async (transaction) => {
++      const [marco] = await m.Settings.findOrCreate({
++        where: { id: "liberacao_leads_v62" },
++        defaults: { dados: {} },
++        transaction,
++      });
++      await marco.reload({ transaction, lock: transaction.LOCK.UPDATE });
++      if (marco.dados.concluida) return { liberados: 0, despausados: 0 };
++      const rows = await m.Lead.findAll({
++        where: {
++          autorizacao: "pendente",
++          pessoal: false,
++          etapa: { [Op.notIn]: ["convertido", "sem_interesse", "perdido"] },
++        },
++        transaction,
++        lock: transaction.LOCK.UPDATE,
++      });
++      const intocados = rows
++        .filter(
++          (l) =>
++            Number(l.revisao) === 0 &&
++            l.pausado &&
++            l.etapa === "novo" &&
++            l.modo === "manual" &&
++            !l.ultimoContato &&
++            !l.ultimaEntrada &&
++            !l.ultimoEnvio &&
++            !l.proximoFollowup,
++        )
++        .map((l) => l.id);
++      const protegidos = new Set();
++      if (intocados.length) {
++        // Vínculos existentes não são retomados por uma correção do cadastro.
++        for (const Model of [m.Enrollment, m.Followup]) {
++          const vinculos = await Model.findAll({
++            attributes: ["leadId"],
++            where: { leadId: intocados },
++            transaction,
++          });
++          for (const v of vinculos) protegidos.add(v.leadId);
++        }
++      }
++      const despausar = intocados.filter((id) => !protegidos.has(id));
++      if (despausar.length)
++        await m.Lead.update(
++          { pausado: false },
++          { where: { id: despausar }, transaction },
++        );
++      if (rows.length)
++        await m.Lead.update(
++          { autorizacao: "autorizado" },
++          { where: { id: rows.map((l) => l.id) }, transaction },
++        );
++      const resultado = {
++        liberados: rows.length,
++        despausados: despausar.length,
++      };
++      await marco.update(
++        { dados: { concluida: true, ...resultado, em: agora().toISOString() } },
++        { transaction },
++      );
++      await m.Log.create(
++        {
++          id: uid(),
++          evento: "liberacao_leads_v62",
++          referencia: "",
++          dados: { ...resultado, tipo: "disponibilidade_operacional" },
++        },
++        { transaction },
++      );
++      return resultado;
+     });
+   }
+   async function importarConversa(ids, admin) {
+@@ -900,11 +988,11 @@
+     const l = await get(m.Lead, id),
+       cfg = await config();
+     if (
+-      l.autorizacao !== "autorizado" ||
++      !["autorizado", "pendente"].includes(l.autorizacao) ||
+       l.pessoal ||
+       ["convertido", "sem_interesse", "perdido"].includes(l.etapa)
+     )
+-      throw R.erro("Contato sem autorização ou encerrado.");
++      throw R.erro("Contato descadastrado, pessoal ou encerrado.");
+     await assumir(id);
+     await l.reload();
+     const s = R.sequencia([{ aposHoras: 1, conteudos }])[0];
+@@ -943,7 +1031,7 @@
+     const l = await get(m.Lead, job.leadId);
+     if (
+       l.revisao !== job.revisao ||
+-      l.autorizacao !== "autorizado" ||
++      !["autorizado", "pendente"].includes(l.autorizacao) ||
+       l.pessoal ||
+       [
+         "convertido",
+@@ -952,7 +1040,7 @@
+       ].includes(l.etapa) ||
+       (l.pausado && job.dados.tipo !== "manual")
+     )
+-      throw R.erro("Lead interrompido ou sem autorização.", 410);
++      throw R.erro("Lead interrompido ou indisponível.", 410);
+     if (job.campaignId) {
+       const c = await get(m.Campaign, job.campaignId),
+         e = await get(m.Enrollment, job.enrollmentId);
+@@ -1424,7 +1512,7 @@
+   }
+   async function iniciar() {
+     await preparar();
+-    await liberarImportadosAnteriores();
++    await liberarPendentesAnteriores();
+     if (await lease()) {
+       await recuperar();
+       recuperado = true;
+@@ -1564,6 +1652,7 @@
+     importar,
+     importarConversa,
+     liberarImportadosAnteriores,
++    liberarPendentesAnteriores,
+     receber,
+     salvarCampanha,
+     estadoCampanha,
+--- a/backend/salesAI/importacao.js
++++ b/backend/salesAI/importacao.js
+@@ -60,11 +60,20 @@
+         throw erro("Data do último contato inválida.");
+       if (r.proximoFollowup && isNaN(Date.parse(r.proximoFollowup)))
+         throw erro("Data do próximo follow-up inválida.");
+-      if (r.autorizacao === "autorizado" && !r.evidencia)
+-        throw erro("Informe a evidência da autorização.");
+-      r.autorizacao = ["autorizado", "descadastrado"].includes(r.autorizacao)
+-        ? r.autorizacao
+-        : "pendente";
++      // Planilhas comuns precisam apenas do telefone. Mantém descadastro explícito.
++      const situacao = texto(r.autorizacao)
++        .normalize("NFD")
++        .replace(/[\u0300-\u036f]/g, "")
++        .toLowerCase();
++      r.autorizacao = [
++        "descadastrado",
++        "descadastrada",
++        "opt-out",
++        "optout",
++        "nao autorizado",
++      ].includes(situacao)
++        ? "descadastrado"
++        : "autorizado";
+       return { linha: i + 2, dados: r };
+     } catch (e) {
+       return { linha: i + 2, erro: e.publica ? e.message : "Linha inválida." };
+--- a/backend/salesAI/regras.js
++++ b/backend/salesAI/regras.js
+@@ -136,7 +136,7 @@
+ function elegivel(l, cfg) {
+   return (
+     !!l &&
+-    l.autorizacao === "autorizado" &&
++    ["autorizado", "pendente"].includes(l.autorizacao) &&
+     !l.pessoal &&
+     !l.pausado &&
+     ![
+--- a/backend/salesAI/modelos.js
++++ b/backend/salesAI/modelos.js
+@@ -50,10 +50,10 @@
+       etiquetas: json(),
+       etapa: { ...str(40), defaultValue: "novo" },
+       interesse: str(30),
+-      autorizacao: { ...str(20), defaultValue: "pendente" },
++      autorizacao: { ...str(20), defaultValue: "autorizado" },
+       evidencia: str(500),
+       pessoal: bool(),
+-      pausado: bool(true),
++      pausado: bool(),
+       modo: { ...str(15), defaultValue: "manual" },
+       revisao: num(),
+       ultimoContato: date(),
+--- a/backend/salesAI/rotas.js
++++ b/backend/salesAI/rotas.js
+@@ -183,14 +183,16 @@
+   r.post(
+     "/importacao/previa",
+     wrap(async (q, p) =>
+-      p.json(await s.importar({ ...q.body, confirmar: false })),
++      p.json(
++        await s.importar({ ...q.body, confirmar: false, admin: q.adminId }),
++      ),
+     ),
+   );
+   r.post(
+     "/importacao/confirmar",
+     wrap(async (q, p) => {
+       if (q.body.confirmar !== true) throw R.erro("Confirme a importação.");
+-      p.json(await s.importar(q.body));
++      p.json(await s.importar({ ...q.body, admin: q.adminId }));
+     }),
+   );
+   r.get(
+--- a/frontend/painel-admin/sales-ai/app.js
++++ b/frontend/painel-admin/sales-ai/app.js
+@@ -366,6 +366,24 @@
+       ),
+     );
+   }
++  function disponivelParaCampanha(l) {
++    return (
++      ["autorizado", "pendente"].includes(l.autorizacao) &&
++      !l.pessoal &&
++      !l.pausado &&
++      ![
++        "convertido",
++        "sem_interesse",
++        ...(estado.config.pararPerdidos !== false ? ["perdido"] : []),
++      ].includes(l.etapa)
++    );
++  }
++  function disponibilidadeLead(l) {
++    if (l.autorizacao === "descadastrado") return "Descadastrado";
++    if (l.pessoal) return "Contato pessoal";
++    if (l.pausado) return "Pausado";
++    return disponivelParaCampanha(l) ? "Disponível" : "Indisponível";
++  }
+   async function leadEdit(old) {
+     const d = dialog(old ? "Editar lead" : "Novo lead"),
+       b = {
+@@ -373,16 +391,16 @@
+         empresa: "",
+         telefone: "",
+         etapa: "novo",
+-        autorizacao: "pendente",
++        autorizacao: "autorizado",
+         modo: "manual",
+-        pausado: true,
++        pausado: false,
+         pessoal: false,
+         ...old,
+       },
+       body = E("div");
+     body.append(
+       notice(
+-        "Importar conversas já libera os novos leads para campanhas. O envio começa somente ao selecionar o público e iniciar uma campanha. Descadastros e pausas manuais são preservados.",
++        "Novos leads e contatos importados já ficam disponíveis para campanhas, sem autorização individual. Os disparos começam somente quando você iniciar a campanha. Descadastros e pausas manuais são preservados.",
+       ),
+     );
+     body.append(
+@@ -402,18 +420,6 @@
+         field("Etapa", b.etapa, (v) => (b.etapa = v), {
+           options: estado.etapas.map((v, i) => [v, nomes[i]]),
+         }),
+-        field(
+-          "Autorização comercial",
+-          b.autorizacao,
+-          (v) => (b.autorizacao = v),
+-          {
+-            options: [
+-              ["pendente", "Pendente"],
+-              ["autorizado", "Autorizado"],
+-              ["descadastrado", "Descadastrado"],
+-            ],
+-          },
+-        ),
+         field("Modo de atendimento", b.modo, (v) => (b.modo = v), {
+           options: [
+             ["manual", "Manual"],
+@@ -423,7 +429,7 @@
+         }),
+       ),
+       field(
+-        "Evidência e origem da autorização",
++        "Registro de contato (opcional)",
+         b.evidencia,
+         (v) => (b.evidencia = v),
+       ),
+@@ -463,6 +469,15 @@
+         ),
+       ),
+     );
++    const descadastro = check(
++      "Não enviar mensagens para este contato (descadastrado)",
++      b.autorizacao === "descadastrado",
++      (yes) => (b.autorizacao = yes ? "descadastrado" : "autorizado"),
++    );
++    // Retirar um descadastro existente continua exigindo a ação específica abaixo.
++    descadastro.querySelector("input").disabled =
++      old?.autorizacao === "descadastrado";
++    body.append(descadastro);
+     if (old?.autorizacao === "descadastrado")
+       body.append(
+         B("Registrar nova autorização expressa", async () => {
+@@ -510,7 +525,7 @@
+             "Responsável / Empresa",
+             "Telefone",
+             "Etapa",
+-            "Autorização",
++            "Disponibilidade",
+             "Atendimento",
+             "Ações",
+           ],
+@@ -518,7 +533,7 @@
+             l.nome + " / " + l.empresa,
+             l.telefone,
+             nomes[estado.etapas.indexOf(l.etapa)],
+-            l.autorizacao,
++            disponibilidadeLead(l),
+             l.pausado ? "Pausado" : l.modo,
+             bar(
+               B("Editar", () => leadEdit(l)),
+@@ -585,7 +600,7 @@
+       });
+     d.append(
+       notice(
+-        "Até 500 linhas e 2 MB. Escolha as colunas, revise erros e duplicidades antes de confirmar. Nenhuma mensagem será disparada.",
++        "Até 500 linhas e 2 MB. Contatos normais já ficam disponíveis para campanhas, sem autorização individual. Escolha as colunas e revise erros e duplicidades. A importação não dispara mensagens.",
+       ),
+       file,
+       area,
+@@ -1116,7 +1131,7 @@
+         field("Enviar até", data.fim, (v) => (data.fim = v), { type: "time" }),
+       ),
+       days(data),
+-      E("h3", "Público autorizado"),
++      E("h3", "Público da campanha"),
+     );
+     const audience = E("div", null, {
+         class: "audience",
+@@ -1129,15 +1144,7 @@
+         "data-sa-audience-count": "",
+       }),
+       choices = new Map(),
+-      eligible = (l) =>
+-        l.autorizacao === "autorizado" &&
+-        !l.pessoal &&
+-        !l.pausado &&
+-        ![
+-          "convertido",
+-          "sem_interesse",
+-          ...(estado.config.pararPerdidos !== false ? ["perdido"] : []),
+-        ].includes(l.etapa);
++      eligible = disponivelParaCampanha;
+     const updateAudience = () => {
+       for (const [id, input] of choices)
+         input.checked = data.publico.includes(id);
+@@ -1145,7 +1152,7 @@
+     };
+     for (const l of leadData.rows) {
+       const label = check(
+-        `${l.nome || l.telefone} · ${l.empresa} · ${l.autorizacao}${l.pausado ? " · pausado" : ""}`,
++        `${l.nome || l.telefone} · ${l.empresa} · ${disponibilidadeLead(l)}`,
+         data.publico.includes(l.id),
+         (yes) => {
+           data.publico = yes
+@@ -1174,7 +1181,7 @@
+       audienceCount,
+       audience,
+       notice(
+-        "Leads sem autorização, pessoais, pausados ou já encerrados não serão enviados. Salvar deixa a campanha em rascunho. A ativação é separada.",
++        "Contatos descadastrados, pessoais, pausados ou já encerrados não serão enviados. Salvar deixa a campanha em rascunho. A ativação é separada.",
+       ),
+       E("h3", "Sequência de follow-ups"),
+       E(
+@@ -1285,7 +1292,7 @@
+   async function campaigns() {
+     heading(
+       "Campanhas",
+-      "Ativação explícita por público autorizado. Importação e conexão nunca iniciam campanhas.",
++      "Leads cadastrados ou importados já ficam disponíveis. Selecione o público e inicie a campanha; importar ou conectar não dispara mensagens.",
+     );
+     const rows = await api("campanhas");
+     const feedback = E("p", campaignFeedback?.text, {
+@@ -1680,7 +1687,7 @@
+       ),
+       E(
+         "small",
+-        "Sem base de conhecimento, limite disponível ou autorização, a conversa fica com atendimento humano. Revise o conteúdo comercial periodicamente.",
++        "Sem base de conhecimento ou limite disponível, a conversa fica com atendimento humano. Revise o conteúdo comercial periodicamente.",
+       ),
+     );
+     main.append(c);
+--- a/frontend/painel-admin/sales-ai/index.html
++++ b/frontend/painel-admin/sales-ai/index.html
+@@ -6,7 +6,7 @@
+     <title>PetHub Sales AI · Super Admin</title>
+     <link rel="stylesheet" href="/painel-admin/sales-ai/estilos.css?v=47" />
+     <script defer src="/api-config.js"></script>
+-    <script defer src="/painel-admin/sales-ai/app.js?v=20261229-intervalo61"></script>
++    <script defer src="/painel-admin/sales-ai/app.js?v=20261229-liberacao62"></script>
+   </head>
+   <body>
+     <header class="sa-header">

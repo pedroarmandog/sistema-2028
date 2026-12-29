@@ -113,7 +113,7 @@ test("onze abas administrativas carregam dados reais, sem disparos nem credencia
   assert.equal(f.sent.length, 0);
   assert.equal(await f.m.Followup.count(), 0);
 });
-test("cadastro visual cria lead pausado sem automação e renderiza texto sem injetar HTML", async (t) => {
+test("cadastro visual cria lead disponível sem iniciar automação e renderiza texto sem injetar HTML", async (t) => {
   const { f, w } = await ui(t);
   btn(w, "Leads", w.document.getElementById("sa-nav")).click();
   await wait(() => btn(w, "Novo lead"));
@@ -128,7 +128,8 @@ test("cadastro visual cria lead pausado sem automação e renderiza texto sem in
   await wait(() => !w.document.querySelector("dialog"));
   const l = await f.m.Lead.findOne();
   assert.ok(l);
-  assert.equal(l.pausado, true);
+  assert.equal(l.pausado, false);
+  assert.equal(l.autorizacao, "autorizado");
   assert.equal(await f.m.Followup.count(), 0);
   assert.equal(f.sent.length, 0);
   await wait(() =>
@@ -820,5 +821,107 @@ test("intervalo de disparos aparece na criação, valida mínimo e persiste na e
     w.document.querySelector("[data-sa-campaign-interval]").value,
     "120",
   );
+  assert.equal(f.sent.length, 0);
+});
+
+test("importados ficam disponíveis na tela e entram na campanha sem campo de autorização individual", async (t) => {
+  const { f, w } = await ui(t);
+  await f.s.importar({
+    linhas: [
+      ["Pet A", "31988883331"],
+      ["Pet B", "31988883332"],
+    ],
+    mapa: { nome: 0, telefone: 1 },
+    confirmar: true,
+    admin: 1,
+  });
+  btn(w, "Leads", w.document.getElementById("sa-nav")).click();
+  await wait(() =>
+    w.document.querySelector("table")?.textContent.includes("Pet A"),
+  );
+  assert.ok(
+    [...w.document.querySelectorAll("th")].some(
+      (n) => n.textContent === "Disponibilidade",
+    ),
+  );
+  assert.ok(
+    ![...w.document.querySelectorAll("th")].some(
+      (n) => n.textContent === "Autorização",
+    ),
+  );
+  assert.doesNotMatch(
+    w.document.querySelector("table").textContent,
+    /pendente/,
+  );
+  assert.match(w.document.querySelector("table").textContent, /Disponível/);
+  btn(w, "Editar").click();
+  await wait(() => w.document.querySelector("dialog form"));
+  let d = w.document.querySelector("dialog");
+  assert.ok(
+    ![...d.querySelectorAll("label.field span")].some(
+      (n) => n.textContent === "Autorização comercial",
+    ),
+  );
+  btn(w, "Fechar", d).click();
+  btn(w, "Campanhas", w.document.getElementById("sa-nav")).click();
+  await wait(() => btn(w, "Nova campanha"));
+  btn(w, "Nova campanha").click();
+  await wait(() => w.document.querySelector("dialog form"));
+  d = w.document.querySelector("dialog");
+  const choices = [...d.querySelectorAll("[data-sa-audience] input")];
+  assert.equal(choices.length, 2);
+  assert.ok(choices.every((n) => !n.disabled));
+  btn(w, "Selecionar todos", d).click();
+  fill(w, "Nome", "Campanha importada sem autorização individual", d);
+  fill(w, "Intervalo entre disparos (segundos)", "1", d);
+  d.querySelector("form").dispatchEvent(
+    new w.Event("submit", { bubbles: true, cancelable: true }),
+  );
+  await wait(() => !w.document.querySelector("dialog"));
+  await wait(() => btn(w, "iniciar"));
+  btn(w, "iniciar").click();
+  await wait(() =>
+    w.document
+      .querySelector("[data-sa-campaign-feedback]")
+      ?.textContent.includes("Campanha ativa"),
+  );
+  assert.equal(await f.m.Enrollment.count(), 2);
+  assert.equal(f.sent.length, 0);
+  await f.s.tick();
+  assert.equal(f.sent.length, 1);
+});
+
+test("retirar autorização manual não remove a opção de respeitar um descadastro solicitado", async (t) => {
+  const { f, w } = await ui(t);
+  btn(w, "Leads", w.document.getElementById("sa-nav")).click();
+  await wait(() => btn(w, "Novo lead"));
+  btn(w, "Novo lead").click();
+  await wait(() => w.document.querySelector("dialog form"));
+  let d = w.document.querySelector("dialog");
+  fill(w, "Responsável", "Contato que pediu descadastro", d);
+  fill(w, "Telefone com DDD", "31988884444", d);
+  const stop = [...d.querySelectorAll("label.check")].find((n) =>
+    n.textContent.includes("Não enviar mensagens"),
+  );
+  assert.ok(stop);
+  assert.equal(stop.querySelector("input").checked, false);
+  stop.querySelector("input").click();
+  d.querySelector("form").dispatchEvent(
+    new w.Event("submit", { bubbles: true, cancelable: true }),
+  );
+  await wait(() => !w.document.querySelector("dialog"));
+  const l = await f.m.Lead.findOne();
+  assert.equal(l.autorizacao, "descadastrado");
+  assert.equal(l.pausado, true);
+  await wait(() => btn(w, "Editar"));
+  btn(w, "Editar").click();
+  await wait(() => w.document.querySelector("dialog form"));
+  d = w.document.querySelector("dialog");
+  const checked = [...d.querySelectorAll("label.check")]
+    .find((n) => n.textContent.includes("Não enviar mensagens"))
+    .querySelector("input");
+  assert.equal(checked.checked, true);
+  assert.equal(checked.disabled, true);
+  assert.ok(btn(w, "Registrar nova autorização expressa", d));
   assert.equal(f.sent.length, 0);
 });

@@ -262,25 +262,29 @@ function criarServico({
         throw R.erro("Modo inválido.");
       valores.modo = b.modo;
     }
-    if (b.autorizacao !== undefined) {
-      if (!["pendente", "autorizado", "descadastrado"].includes(b.autorizacao))
-        throw R.erro("Autorização inválida.");
-      if (
-        old?.autorizacao === "descadastrado" &&
-        b.autorizacao !== "descadastrado"
-      )
-        throw R.erro(
-          "Descadastro preservado. Nova autorização requer registro específico.",
-        );
-      if (
-        b.autorizacao === "autorizado" &&
-        !(valores.evidencia || old?.evidencia)
-      )
-        throw R.erro("Registre a origem e evidência da autorização.");
-      valores.autorizacao = b.autorizacao;
-    }
+    if (
+      b.autorizacao !== undefined &&
+      !["pendente", "autorizado", "descadastrado"].includes(b.autorizacao)
+    )
+      throw R.erro("Situação de contato inválida.");
+    if (
+      old?.autorizacao === "descadastrado" &&
+      b.autorizacao !== undefined &&
+      b.autorizacao !== "descadastrado"
+    )
+      throw R.erro(
+        "Descadastro preservado. Nova autorização requer registro específico.",
+      );
+    // Disponibilidade operacional definida pelo gestor; não exige uma aprovação por lead.
+    // A restrição expressa de descadastro permanece independente da importação.
+    valores.autorizacao =
+      old?.autorizacao === "descadastrado" || b.autorizacao === "descadastrado"
+        ? "descadastrado"
+        : "autorizado";
+    if (!old && b.pausado === undefined) valores.pausado = false;
     for (const k of ["pessoal", "pausado", "humano"])
       if (b[k] !== undefined) valores[k] = b[k] === true;
+    if (valores.autorizacao === "descadastrado") valores.pausado = true;
     for (const k of ["ultimoContato", "proximoFollowup"])
       if (b[k] !== undefined) {
         if (b[k] && isNaN(Date.parse(b[k]))) throw R.erro("Data inválida.");
@@ -337,6 +341,7 @@ function criarServico({
     mapa,
     atualizar = false,
     confirmar = false,
+    admin,
   }) {
     const rows = require("./importacao").mapear(linhas, mapa),
       seen = new Set();
@@ -359,9 +364,15 @@ function criarServico({
         continue;
       }
       try {
+        const atual = r.existente ? await get(m.Lead, r.existente) : null;
         const lead = await salvarLead(
-          { ...r.dados, pausado: true, modo: "manual" },
+          {
+            ...r.dados,
+            pausado: atual?.pausado ?? false,
+            modo: atual?.modo || "manual",
+          },
           r.existente,
+          admin,
         );
         result.push({ linha: r.linha, id: lead.id, gravado: true });
       } catch (e) {
@@ -374,6 +385,7 @@ function criarServico({
     }
     await log("importacao", "", {
       gravados: result.filter((x) => x.gravado).length,
+      admin,
     });
     return result;
   }
@@ -383,6 +395,7 @@ function criarServico({
     evidencia:
       "Liberação operacional automática pelo administrador ao importar conversas para Leads.",
   });
+  // Compatibilidade com rotinas antigas; iniciar() utiliza a correção unificada v62.
   async function liberarImportadosAnteriores() {
     // Uma única atualização dos cadastros gerados pelo fluxo antigo e ainda intocados.
     // Edições, atendimento humano, respostas e descadastros aumentam a revisão.
@@ -421,6 +434,81 @@ function criarServico({
         { transaction },
       );
       return quantidade;
+    });
+  }
+  async function liberarPendentesAnteriores() {
+    // Atualização única do estado padrão antigo. Preserva dados, descadastros e ações reais.
+    return db.transaction(async (transaction) => {
+      const [marco] = await m.Settings.findOrCreate({
+        where: { id: "liberacao_leads_v62" },
+        defaults: { dados: {} },
+        transaction,
+      });
+      await marco.reload({ transaction, lock: transaction.LOCK.UPDATE });
+      if (marco.dados.concluida) return { liberados: 0, despausados: 0 };
+      const rows = await m.Lead.findAll({
+        where: {
+          autorizacao: "pendente",
+          pessoal: false,
+          etapa: { [Op.notIn]: ["convertido", "sem_interesse", "perdido"] },
+        },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      const intocados = rows
+        .filter(
+          (l) =>
+            Number(l.revisao) === 0 &&
+            l.pausado &&
+            l.etapa === "novo" &&
+            l.modo === "manual" &&
+            !l.ultimoContato &&
+            !l.ultimaEntrada &&
+            !l.ultimoEnvio &&
+            !l.proximoFollowup,
+        )
+        .map((l) => l.id);
+      const protegidos = new Set();
+      if (intocados.length) {
+        // Vínculos existentes não são retomados por uma correção do cadastro.
+        for (const Model of [m.Enrollment, m.Followup]) {
+          const vinculos = await Model.findAll({
+            attributes: ["leadId"],
+            where: { leadId: intocados },
+            transaction,
+          });
+          for (const v of vinculos) protegidos.add(v.leadId);
+        }
+      }
+      const despausar = intocados.filter((id) => !protegidos.has(id));
+      if (despausar.length)
+        await m.Lead.update(
+          { pausado: false },
+          { where: { id: despausar }, transaction },
+        );
+      if (rows.length)
+        await m.Lead.update(
+          { autorizacao: "autorizado" },
+          { where: { id: rows.map((l) => l.id) }, transaction },
+        );
+      const resultado = {
+        liberados: rows.length,
+        despausados: despausar.length,
+      };
+      await marco.update(
+        { dados: { concluida: true, ...resultado, em: agora().toISOString() } },
+        { transaction },
+      );
+      await m.Log.create(
+        {
+          id: uid(),
+          evento: "liberacao_leads_v62",
+          referencia: "",
+          dados: { ...resultado, tipo: "disponibilidade_operacional" },
+        },
+        { transaction },
+      );
+      return resultado;
     });
   }
   async function importarConversa(ids, admin) {
@@ -900,11 +988,11 @@ function criarServico({
     const l = await get(m.Lead, id),
       cfg = await config();
     if (
-      l.autorizacao !== "autorizado" ||
+      !["autorizado", "pendente"].includes(l.autorizacao) ||
       l.pessoal ||
       ["convertido", "sem_interesse", "perdido"].includes(l.etapa)
     )
-      throw R.erro("Contato sem autorização ou encerrado.");
+      throw R.erro("Contato descadastrado, pessoal ou encerrado.");
     await assumir(id);
     await l.reload();
     const s = R.sequencia([{ aposHoras: 1, conteudos }])[0];
@@ -943,7 +1031,7 @@ function criarServico({
     const l = await get(m.Lead, job.leadId);
     if (
       l.revisao !== job.revisao ||
-      l.autorizacao !== "autorizado" ||
+      !["autorizado", "pendente"].includes(l.autorizacao) ||
       l.pessoal ||
       [
         "convertido",
@@ -952,7 +1040,7 @@ function criarServico({
       ].includes(l.etapa) ||
       (l.pausado && job.dados.tipo !== "manual")
     )
-      throw R.erro("Lead interrompido ou sem autorização.", 410);
+      throw R.erro("Lead interrompido ou indisponível.", 410);
     if (job.campaignId) {
       const c = await get(m.Campaign, job.campaignId),
         e = await get(m.Enrollment, job.enrollmentId);
@@ -1424,7 +1512,7 @@ function criarServico({
   }
   async function iniciar() {
     await preparar();
-    await liberarImportadosAnteriores();
+    await liberarPendentesAnteriores();
     if (await lease()) {
       await recuperar();
       recuperado = true;
@@ -1564,6 +1652,7 @@ function criarServico({
     importar,
     importarConversa,
     liberarImportadosAnteriores,
+    liberarPendentesAnteriores,
     receber,
     salvarCampanha,
     estadoCampanha,

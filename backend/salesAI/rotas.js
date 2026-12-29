@@ -183,14 +183,16 @@ function rotas({ s, authAdmin, env = process.env }) {
   r.post(
     "/importacao/previa",
     wrap(async (q, p) =>
-      p.json(await s.importar({ ...q.body, confirmar: false })),
+      p.json(
+        await s.importar({ ...q.body, confirmar: false, admin: q.adminId }),
+      ),
     ),
   );
   r.post(
     "/importacao/confirmar",
     wrap(async (q, p) => {
       if (q.body.confirmar !== true) throw R.erro("Confirme a importação.");
-      p.json(await s.importar(q.body));
+      p.json(await s.importar({ ...q.body, admin: q.adminId }));
     }),
   );
   r.get(

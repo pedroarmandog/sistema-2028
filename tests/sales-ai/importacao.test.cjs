@@ -13,7 +13,7 @@ test("CSV com mapeamento e linhas inválidas produz prévia sem gravar ou enviar
   const rows = mapear(a.linhas, { nome: 0, empresa: 1, telefone: 2 });
   assert.equal(rows[0].dados.telefone, "5531999990000");
   assert.ok(rows[1].erro);
-  assert.equal(rows[0].dados.autorizacao, "pendente");
+  assert.equal(rows[0].dados.autorizacao, "autorizado");
 });
 test("XLSX respeita cabeçalho e limite de linhas, sem execução de fórmulas", () => {
   const book = xlsx.utils.book_new();
@@ -34,10 +34,28 @@ test("XLSX respeita cabeçalho e limite de linhas, sem execução de fórmulas",
   assert.throws(() => arquivo(Buffer.alloc(2 * 1048576 + 1), "a.xlsx"), /2 MB/);
   assert.throws(() => arquivo(Buffer.from("a"), "a.exe"), /CSV/);
 });
-test("autorização sem evidência é inválida e não é inferida de conversa antiga", () => {
+test("importação não exige evidência individual para disponibilizar um contato normal", () => {
   const rows = mapear([["31999990000", "autorizado"]], {
     telefone: 0,
     autorizacao: 1,
   });
-  assert.match(rows[0].erro, /evidência/);
+  assert.equal(rows[0].erro, undefined);
+  assert.equal(rows[0].dados.autorizacao, "autorizado");
+});
+
+test("status de descadastro/opt-out na planilha é preservado sem distinguir maiúsculas e acentos", () => {
+  for (const status of [
+    "descadastrado",
+    "Descadastrado",
+    "DESCADASTRADO",
+    "opt-out",
+    "Não autorizado",
+  ]) {
+    const [r] = mapear([["31999991111", status]], {
+      telefone: 0,
+      autorizacao: 1,
+    });
+    assert.equal(r.erro, undefined);
+    assert.equal(r.dados.autorizacao, "descadastrado");
+  }
 });
