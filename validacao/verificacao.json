@@ -1,50 +1,20 @@
 {
-  "recursos": [
-    {
-      "nome": "Aplicativo do tutor",
-      "icone": "fa-solid fa-paw"
-    },
-    {
-      "nome": "Aplicativo do gestor",
-      "icone": "fa-solid fa-mobile-screen-button"
-    },
-    {
-      "nome": "Lembretes de agendamento",
-      "icone": "fa-solid fa-calendar-check"
-    },
-    {
-      "nome": "Lembretes automáticos de recompra",
-      "icone": "fa-solid fa-cart-shopping"
-    },
-    {
-      "nome": "Reativação automática de clientes",
-      "icone": "fa-solid fa-arrows-rotate"
-    },
-    {
-      "nome": "Planos e pacotes de banho",
-      "icone": "fa-solid fa-layer-group"
-    },
-    {
-      "nome": "Renovação de serviços periódicos",
-      "icone": "fa-solid fa-bell"
-    },
-    {
-      "nome": "Personalização para seu negócio",
-      "icone": "fa-solid fa-sliders"
-    },
-    {
-      "nome": "Boas-vindas a novos clientes",
-      "icone": "fa-solid fa-handshake"
-    },
-    {
-      "nome": "Aniversários de pets e tutores",
-      "icone": "fa-solid fa-gift"
-    }
+  "itens": 10,
+  "colunas": 3,
+  "linhas": [
+    3,
+    3,
+    3,
+    1
   ],
-  "total": 10,
-  "emojis": 0,
-  "formulario_e_login_js_preservados": true,
+  "ultimo_item_coluna": 2,
+  "primeira_linha": [
+    "Aplicativo do tutor",
+    "Aplicativo do gestor",
+    "Lembretes de agendamento"
+  ],
+  "formulario_preservado": true,
   "css_parseado": true,
-  "estilos": 59,
+  "qr_src": "../qrcode/pethub-contato-v66.png",
   "validacao_visual_navegador": false
 }

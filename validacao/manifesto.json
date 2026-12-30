@@ -1,18 +1,25 @@
 {
-  "versao": "v65",
+  "versao": "v66",
   "data": "2026-12-30",
   "repositorio": "pedroarmandog/sistema-2028",
   "publicado": false,
   "arquivos": [
     {
       "path": "frontend/login/login.html",
-      "antes_git_blob": "10a5b544c2db5f2043b339e3ec9ddcd1b0d51494",
-      "depois_sha256": "2ea72b4a593b3283e13b9e15fbd299c8d8d246f7008225346d75c068f159c5fb"
+      "antes_git_blob": "238ffb756eaf0eaaec845b3f7fe00536d506aff4",
+      "depois_sha256": "33f46c4a78c9265d4d9765f8b2595176f5206f8cd2d02d2784d3944077dfcc35"
     },
     {
       "path": "frontend/login/login.css",
-      "antes_git_blob": "9b574cc9386991bd2ba6790969a23858f3c702b6",
-      "depois_sha256": "d1c5e7ec295a7fad923259e1497de19ea6f57c5c6ff42f90e0ae86d0b10ddff1"
+      "antes_git_blob": "72c2a0867321f0056ffb0cb28fcfa9071cea00d0",
+      "depois_sha256": "c282c3ee45ba625618dd581fb3937d5ca8c19585ff41e0d5327c5cd5498a6ae3"
+    },
+    {
+      "path": "frontend/qrcode/pethub-contato-v66.png",
+      "antes_git_blob": null,
+      "depois_sha256": "502afb095c4e382b9db1cd9847e98b7aaf27993b1d458bdfccd8019fb66dc5a0"
     }
-  ]
+  ],
+  "qr_origem_library_id": "libfile_fde3_f-a72d53488b288191a9db270e974199ea_ef614d2c66ec8191ba394a8217b54885",
+  "qr_copia_exata": true
 }
