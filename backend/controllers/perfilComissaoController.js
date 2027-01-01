@@ -91,6 +91,10 @@ exports.delete = async (req, res) => {
     }
     const Regra = require("../models").RegraComissaoProfissional;
     await require("../services/comissoes/estrutura").preparar(Regra);
+    const membros = await require("../models").Profissional.count({
+      where: { empresa_id: req.user.empresaId, perfilComissao: perfil.id },
+    });
+    if (membros) return res.status(409).json({error:"Este perfil está associado a profissionais. Altere seus vínculos antes de excluir o perfil."});
     if (
       Regra &&
       (await Regra.count({

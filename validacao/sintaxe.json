@@ -1,10 +1,5 @@
 [
   {
-    "arquivo": "backend/services/estoqueFracionado.js",
-    "ok": true,
-    "erro": ""
-  },
-  {
     "arquivo": "backend/controllers/profissionalController.js",
     "ok": true,
     "erro": ""
@@ -25,27 +20,42 @@
     "erro": ""
   },
   {
-    "arquivo": "backend/services/comissoes/estrutura.js",
+    "arquivo": "frontend/item/editar-produto.js",
     "ok": true,
     "erro": ""
   },
   {
-    "arquivo": "backend/scripts/preparar-comissoes.js",
+    "arquivo": "frontend/item/comissao-profissionais.js",
     "ok": true,
     "erro": ""
   },
   {
-    "arquivo": "tests/comissoes69/estrutura.test.cjs",
+    "arquivo": "frontend/item/novo-produto.js",
     "ok": true,
     "erro": ""
   },
   {
-    "arquivo": "tests/comissoes69/sqlite-teste.cjs",
+    "arquivo": "frontend/configuracoes/cadastro-profissional.js",
     "ok": true,
     "erro": ""
   },
   {
-    "arquivo": "tests/comissoes69/fixture.cjs",
+    "arquivo": "tests/comissoes70/vinculo.test.cjs",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/comissoes70/sqlite-teste.cjs",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/comissoes70/interface.test.cjs",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/comissoes70/fixture.cjs",
     "ok": true,
     "erro": ""
   }

@@ -86,7 +86,7 @@
           }
           message.textContent = dados.pendencias?.length
             ? "Existem vínculos antigos ambíguos. Selecione os profissionais e os percentuais corretos. Alterações valem para novos lançamentos."
-            : "Defina os percentuais de cada profissional. Vendas anteriores mantêm os valores registrados.";
+            : "O perfil salvo no cadastro do profissional inclui seus membros automaticamente. Aqui você define percentuais individuais. Para remover a associação automática, altere o cadastro do profissional. Vendas anteriores mantêm os valores registrados.";
           save.disabled = false;
         }
         select.onchange = () =>

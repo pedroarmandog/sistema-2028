@@ -940,7 +940,7 @@ async function carregarDadosProfissional(id) {
 
       // Carregar perfis primeiro e depois preencher o formulário (para o select de comissão ficar certo)
       await carregarPerfisComissaoProfissional(
-        profissional.perfilComissao || profissional.comissao || null,
+        profissional.perfilComissao ?? null,
       );
       preencherFormulario(profissional);
       mostrarNotificacao("Dados carregados para edição!", "info");

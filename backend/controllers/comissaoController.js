@@ -59,6 +59,8 @@ exports.calcular = async (req, res) => {
     const regra = regras.find(
       (r) => String(r.profissionalId) === String(pro.id),
     );
+    if (regra && regra.percentual == null)
+      return res.status(422).json({error:"O profissional está vinculado, mas o percentual de comissão precisa ser definido."});
     const n = Number(valor);
     if (!Number.isFinite(n) || n < 0)
       return res.status(400).json({ error: "Valor inválido." });

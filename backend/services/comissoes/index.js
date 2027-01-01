@@ -99,6 +99,54 @@ function criar(m) {
       resultado.clear();
       pendencias.length = 0;
     }
+    // O cadastro de profissionais seleciona um perfil de PRODUTO. Esse vínculo
+    // é direto por ID e não depende de haver um perfil de vendedor homônimo.
+    const percentualValido = (v) =>
+      v != null &&
+      String(v).trim() !== "" &&
+      Number.isFinite(Number(v)) &&
+      Number(v) >= 0 &&
+      Number(v) <= 100;
+    const taxas = [
+      ...new Set(
+        ctx.legadas
+          .filter(
+            (r) =>
+              norm(r.perfilProduto) === nome && percentualValido(r.percentual),
+          )
+          .map((r) => Number(r.percentual)),
+      ),
+    ];
+    const membrosDiretos = ctx.profissionais.filter(
+      (p) =>
+        p.perfilComissao != null && String(p.perfilComissao) === String(id),
+    );
+    for (const p of membrosDiretos) {
+      const percentual = percentualValido(p.comissao)
+        ? Number(p.comissao)
+        : taxas.length === 1
+          ? taxas[0]
+          : taxas.length === 0 &&
+              percentualValido(perfil.percentual) &&
+              Number(perfil.percentual) > 0
+            ? Number(perfil.percentual)
+            : null;
+      resultado.set(String(p.id), {
+        profissionalId: p.id,
+        profissionalNome: p.nome,
+        percentual,
+        perfilProdutoId: id,
+        origem: "cadastro_profissional",
+      });
+      if (percentual == null)
+        pendencias.push({
+          profissionalId: p.id,
+          motivo:
+            taxas.length > 1
+              ? "percentuais_conflitantes"
+              : "percentual_nao_definido",
+        });
+    }
     for (const r of diretas.filter((r) => r.ativo !== false && r.ativo !== 0)) {
       const p = ctx.profissionais.find(
         (p) => String(p.id) === String(r.profissionalId),
@@ -118,7 +166,11 @@ function criar(m) {
       regras: [...resultado.values()].sort((a, b) =>
         a.profissionalNome.localeCompare(b.profissionalNome),
       ),
-      pendencias,
+      pendencias: pendencias.filter(
+        (p) =>
+          !p.profissionalId ||
+          resultado.get(String(p.profissionalId))?.percentual == null,
+      ),
     };
   }
   async function listar(empresa, perfil, transaction) {
@@ -235,12 +287,14 @@ function criar(m) {
           (String(p.id) === String(perfil) ||
             norm(p.perfilVendedor) === norm(perfil)),
       );
-      const regra =
+      const regraEncontrada =
         pro && matches.length === 1
           ? porPerfil(ctx, matches[0]).regras.find(
               (r) => String(r.profissionalId) === String(pro.id),
             )
           : null;
+      const regra =
+        regraEncontrada?.percentual != null ? regraEncontrada : null;
       const baseCentavos = C.centavos(
         item.totalFinal ??
           C.calcularItem(
