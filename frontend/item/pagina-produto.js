@@ -2255,7 +2255,9 @@ function atualizarPreview() {
 }
 
 async function salvarEstoque() {
-  const novoEstoque = Number(document.getElementById("novoEstoqueInput").value.replace(",", "."));
+  const valorEstoque = document.getElementById("novoEstoqueInput").value.trim();
+  if (!valorEstoque) { showToast("Informe explicitamente o novo saldo de estoque.", "error"); return; }
+  const novoEstoque = Number(valorEstoque.replace(",", "."));
   const dataAjuste = document.getElementById("dataEstoqueInput").value;
 
   if (isNaN(novoEstoque) || novoEstoque < 0) {
@@ -2268,23 +2270,11 @@ async function salvarEstoque() {
   try {
     // Atualizar estoque via API
     if (produtoAtual && produtoAtual.id) {
-      // Calcular operação baseada na diferença
-      const quantidade = Math.abs(diferenca);
-      const operacao = diferenca >= 0 ? "adicionar" : "reduzir";
-
-      if (quantidade > 0) {
-        await ApiClient.atualizarEstoque(
-          produtoAtual.id,
-          quantidade,
-          operacao,
-          dataAjuste,
-        );
-        console.log(
-          `✅ Estoque atualizado via API: ${operacao} ${quantidade} unidades`,
-        );
-      } else {
-        console.log("ℹ️ Nenhuma alteração no estoque");
-      }
+      const resultado = await ApiClient.request(`/itens/${encodeURIComponent(produtoAtual.id)}/estoque`, {
+        method: "PUT",
+        body: JSON.stringify({ operacao: "definir", novoEstoque, estoqueEsperado: estoqueAtualProduto, confirmar: true, data: dataAjuste }),
+      });
+      if (resultado.produto) Object.assign(produtoAtual, resultado.produto);
     } else {
       throw new Error("Produto não identificado");
     }

@@ -24,7 +24,14 @@ function valorIdentidade(k, v) {
         .toLowerCase();
 }
 function encontrarMatches(tipo, registros, dados) {
-  return registros.filter(r => fortes[tipo].some(k => dados[k] && r[k] && valorIdentidade(k, dados[k]) === valorIdentidade(k, r[k])));
+  return registros.filter((r) =>
+    fortes[tipo].some(
+      (k) =>
+        dados[k] &&
+        r[k] &&
+        valorIdentidade(k, dados[k]) === valorIdentidade(k, r[k]),
+    ),
+  );
 }
 async function centrosDaEmpresa(empresa, transaction) {
   await banco.preparar();
@@ -215,8 +222,13 @@ async function analisar(
   centroPadrao,
   usuario,
 ) {
-  if (tipo === "clientes" && mapeamento.some(k => k?.startsWith("pet_")))
-    return require("./clientesPets").analisar(arquivo, mapeamento, empresa, usuario);
+  if (tipo === "clientes" && mapeamento.some((k) => k?.startsWith("pet_")))
+    return require("./clientesPets").analisar(
+      arquivo,
+      mapeamento,
+      empresa,
+      usuario,
+    );
   const modelo = modelos[tipo],
     permitidos = campos(tipo);
   const usados = mapeamento.filter((v) => v && v !== "ignorar");
@@ -402,7 +414,8 @@ async function confirmar(tipo, empresa, usuario, token, escolhas) {
         : [];
     const modelo = modelos[tipo],
       rows = JSON.parse(lote.dados);
-    if (rows.some(r => r.conjunto === 1)) falhar("Use a operação em lotes para importar clientes com pets.");
+    if (rows.some((r) => r.conjunto === 1))
+      falhar("Use a operação em lotes para importar clientes com pets.");
     let criados = 0,
       atualizados = 0,
       ignorados = 0;
@@ -479,6 +492,10 @@ async function confirmar(tipo, empresa, usuario, token, escolhas) {
           falhar(
             "Cadastro atualizado após a prévia. Analise o arquivo novamente.",
           );
+        if (tipo === "produtos") {
+          delete dados.estoqueAtual;
+          delete dados.estoque_atual;
+        }
         await registro.update(dados, { transaction });
         atualizados++;
       } else {
@@ -501,7 +518,23 @@ async function confirmar(tipo, empresa, usuario, token, escolhas) {
           });
         if (tipo === "produtos")
           Object.assign(dados, require("./produtoFlexivel").defaults(dados));
+        const saldoInicial =
+          tipo === "produtos" && dados.estoqueAtual != null
+            ? Q.numero(dados.estoqueAtual)
+            : null;
+        if (tipo === "produtos" && saldoInicial != null) dados.estoqueAtual = 0;
         registro = await modelo.create(dados, { transaction });
+        if (saldoInicial)
+          await require("../estoqueFracionado")
+            .criar({
+              Produto,
+              HistoricoEstoque: require("../../models/HistoricoEstoque"),
+            })
+            .mover(registro, saldoInicial, {
+              transaction,
+              operacao: "Saldo inicial",
+              observacao: "Importação de cadastro",
+            });
         atuais.push(registro);
         criados++;
       }
@@ -523,4 +556,11 @@ async function confirmar(tipo, empresa, usuario, token, escolhas) {
     return resultado;
   });
 }
-module.exports = { analisar, confirmar, centrosDaEmpresa, converter, encontrarMatches, valorIdentidade };
+module.exports = {
+  analisar,
+  confirmar,
+  centrosDaEmpresa,
+  converter,
+  encontrarMatches,
+  valorIdentidade,
+};

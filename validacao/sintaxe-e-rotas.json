@@ -1,0 +1,271 @@
+{
+  "sintaxe": [
+    {
+      "arquivo": "backend/models/index.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "backend/services/estoqueFracionado.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "backend/controllers/profissionalController.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "backend/controllers/perfilComissaoController.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "backend/controllers/vendaController.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "backend/controllers/comissaoController.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "backend/routes/relatoriosRoutes.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "backend/routes/itemRoutes.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "backend/routes/comissaoRoutes.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "backend/entrada-mercadoria/runtime/routes/entradaRouter.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "backend/services/importacao/servico.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "frontend/item/pagina-produto.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "frontend/item/editar-produto.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "frontend/item/comissao.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "frontend/item/novo-produto.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "frontend/atendimento/relatorios/comissao.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "backend/models/RegraComissaoProfissional.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "backend/services/comissoes/index.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "backend/services/integridade/recuperacao.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "backend/scripts/auditar-integridade.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "frontend/item/comissao-profissionais.js",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "tests/integridade67/recuperacao.test.cjs",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "tests/integridade67/estoque.test.cjs",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "tests/integridade67/sqlite-teste.cjs",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "tests/integridade67/interface.test.cjs",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "tests/integridade67/importacao.test.cjs",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "tests/integridade67/fixture.cjs",
+      "ok": true,
+      "erro": ""
+    },
+    {
+      "arquivo": "tests/integridade67/comissoes.test.cjs",
+      "ok": true,
+      "erro": ""
+    }
+  ],
+  "rotasRelatorios": {
+    "originais": [
+      [
+        "post",
+        "/faturamento"
+      ],
+      [
+        "get",
+        "/venda-no-periodo/pdf"
+      ],
+      [
+        "post",
+        "/faturamento/pdf"
+      ],
+      [
+        "post",
+        "/etiquetas/pdf"
+      ],
+      [
+        "post",
+        "/produtos"
+      ],
+      [
+        "get",
+        "/template/:tipo"
+      ],
+      [
+        "post",
+        "/comissao"
+      ],
+      [
+        "post",
+        "/comissao/pdf"
+      ],
+      [
+        "post",
+        "/comissao/recalcular"
+      ],
+      [
+        "post",
+        "/atendimento-periodo/pdf"
+      ],
+      [
+        "get",
+        "/produtos/pdf"
+      ],
+      [
+        "post",
+        "/entradas/pdf"
+      ],
+      [
+        "post",
+        "/produtos/pdf"
+      ],
+      [
+        "post",
+        "/fornecedores/pdf"
+      ],
+      [
+        "post",
+        "/demonstrativo-resultados/pdf"
+      ]
+    ],
+    "corrigidas": [
+      [
+        "post",
+        "/faturamento"
+      ],
+      [
+        "get",
+        "/venda-no-periodo/pdf"
+      ],
+      [
+        "post",
+        "/faturamento/pdf"
+      ],
+      [
+        "post",
+        "/etiquetas/pdf"
+      ],
+      [
+        "post",
+        "/produtos"
+      ],
+      [
+        "get",
+        "/template/:tipo"
+      ],
+      [
+        "post",
+        "/comissao"
+      ],
+      [
+        "post",
+        "/comissao/pdf"
+      ],
+      [
+        "post",
+        "/comissao/recalcular"
+      ],
+      [
+        "post",
+        "/atendimento-periodo/pdf"
+      ],
+      [
+        "get",
+        "/produtos/pdf"
+      ],
+      [
+        "post",
+        "/entradas/pdf"
+      ],
+      [
+        "post",
+        "/produtos/pdf"
+      ],
+      [
+        "post",
+        "/fornecedores/pdf"
+      ],
+      [
+        "post",
+        "/demonstrativo-resultados/pdf"
+      ]
+    ],
+    "iguais": true
+  }
+}

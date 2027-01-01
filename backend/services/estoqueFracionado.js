@@ -3,7 +3,7 @@ const Q = require("../../frontend/components/quantidades");
 const C = require("../../frontend/components/venda-calculos");
 const { consultarItens } = require("./consultaItensCompativel");
 const fail = (m, status = 400) => Object.assign(Error(m), { status });
-function criar({ Produto, HistoricoEstoque, Venda }) {
+function criar({ Produto, HistoricoEstoque, Venda, comissoes }) {
   const sequelize = Produto.sequelize;
   async function produto(id, empresa, transaction) {
     const p = await consultarItens(Produto, "findOne", {
@@ -19,11 +19,20 @@ function criar({ Produto, HistoricoEstoque, Venda }) {
     delta,
     { transaction, operacao, observacao, permitirNegativo = false },
   ) {
-    const antes = Q.numero(p.estoqueAtual ?? 0),
+    if (!transaction) throw fail("Movimentação exige transação.", 500);
+    // Pode ter ocorrido outra movimentação desde que a instância foi carregada.
+    const atual = await produto(p.id, p.empresa_id, transaction);
+    delta = Q.numero(delta);
+    const antes = Q.numero(atual.estoqueAtual ?? 0),
       depois = Q.somar(antes, delta);
     if (delta < 0 && depois < 0 && !permitirNegativo)
       throw fail("Estoque insuficiente para " + p.nome + ".", 409);
-    await p.update({ estoqueAtual: depois }, { transaction });
+    await atual.update(
+      { estoqueAtual: depois },
+      { transaction, fields: ["estoqueAtual"] },
+    );
+    p.setDataValue("estoqueAtual", depois);
+    p.changed("estoqueAtual", false);
     await HistoricoEstoque.create(
       {
         produtoId: p.id,
@@ -46,15 +55,20 @@ function criar({ Produto, HistoricoEstoque, Venda }) {
       if (i.produto?.id || i.produtoId)
         p = await produto(i.produto?.id || i.produtoId, empresa, transaction);
       else {
-        p = await Produto.findOne({
+        const candidatos = await Produto.findAll({
           where: {
             nome: i.produto?.nome || i.nome || i.descricao,
             empresa_id: empresa,
           },
           transaction,
           lock: transaction.LOCK.UPDATE,
+          limit: 2,
         });
-        if (!p) throw fail("Selecione um produto desta empresa.");
+        if (candidatos.length !== 1)
+          throw fail(
+            "Selecione o produto pelo ID; o nome não identifica um único cadastro nesta empresa.",
+          );
+        p = candidatos[0];
       }
       const quantidade = Q.validar(i.quantidade ?? i.qtd, p, {
         positivo: true,
@@ -77,6 +91,7 @@ function criar({ Produto, HistoricoEstoque, Venda }) {
           tipo: p.tipo,
           unidade: Q.unidade(p),
           custoBase: p.custoBase,
+          perfilComissao: p.perfilComissao,
         },
         unidade: Q.unidade(p),
         quantidade,
@@ -172,6 +187,22 @@ function criar({ Produto, HistoricoEstoque, Venda }) {
         return row.update(dados, { transaction });
       }
       const merged = { ...antes, ...dados };
+      if (
+        comissoes &&
+        (dados.itens ||
+          !antes ||
+          !final(antes) ||
+          dados.profissionalId !== undefined ||
+          dados.profissional !== undefined)
+      ) {
+        if (!dados.itens)
+          dados.itens = await itens(merged.itens, empresa, transaction);
+        const comissionavel = { ...merged, itens: dados.itens };
+        await comissoes.capturar(empresa, comissionavel, antes, transaction);
+        dados.itens = comissionavel.itens;
+        dados.profissionalId = comissionavel.profissionalId;
+        dados.profissional = comissionavel.profissional;
+      }
       if (!Array.isArray(merged.itens) || !merged.itens.length)
         throw fail("Adicione itens à venda.");
       if (!row)

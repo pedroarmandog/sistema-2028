@@ -3044,7 +3044,7 @@ async function mostrarPainelComissaoProduto(perfilNome, anchorEl) {
     dados.forEach((item) => {
       const tr = document.createElement("tr");
       tr.innerHTML =
-        `<td style="padding:3px 6px;">${item.profissionalNome || item.perfilVendedor}</td>` +
+        `<td style="padding:3px 6px;">${String(item.profissionalNome || "Vínculo pendente").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}</td>` +
         `<td style="text-align:right;padding:3px 6px;font-weight:600;">${parseFloat(item.percentual || 0).toFixed(2)}%</td>`;
       tbody.appendChild(tr);
     });
@@ -4202,7 +4202,6 @@ async function salvarProduto(e) {
       custoBase: custoVal,
       margem: Number(margemPercent.toFixed(2)),
       estoqueMinimo: Number(dados.estoqueMinimo) || 0,
-      estoqueAtual: Number(dados.estoqueAtual) || 0,
       estoqueIdeal: Number(dados.estoqueIdeal) || 0,
       perfilDesconto: (dados.perfilDesconto || "").toString(),
       fornecedores: fornecedores,

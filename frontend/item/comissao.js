@@ -1155,6 +1155,7 @@ function configurarBotoesAcao() {
       e.stopPropagation();
       const index = parseInt(this.dataset.index);
       const comissao = comissoesAtual[index];
+      if(String(comissao.id || "").startsWith("vinculo-")) { document.getElementById("btnVincularProfissionais")?.click(); return; }
       console.log(
         `✏️ Editar: ${comissao.perfilProduto} - ${comissao.perfilVendedor}`,
       );
@@ -1180,6 +1181,7 @@ function configurarBotoesAcao() {
       e.stopPropagation();
       const index = parseInt(this.dataset.index);
       const comissao = comissoesAtual[index];
+      if(String(comissao.id || "").startsWith("vinculo-")) { document.getElementById("btnVincularProfissionais")?.click(); return; }
       console.log(
         `🗑️ Excluir: ${comissao.perfilProduto} - ${comissao.perfilVendedor}`,
       );

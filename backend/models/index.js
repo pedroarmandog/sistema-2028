@@ -170,6 +170,7 @@ module.exports = {
   Agrupamento,
   PerfilComissao,
   Comissao,
+  RegraComissaoProfissional: require("./RegraComissaoProfissional")(sequelize),
   Porte,
   Pelagem,
   Raca,

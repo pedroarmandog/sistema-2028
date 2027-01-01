@@ -486,7 +486,7 @@ async function carregarDropdownsFiltros() {
       ApiClient.getMarcas().catch(() => []),
     ]);
 
-    preencherSelect("profissional", profissionais, (p) => p.nome);
+    preencherSelect("profissional", profissionais, (p) => `${p.nome} (ID ${p.id})`, (p) => p.id);
     preencherSelect("cliente", clientes, (c) => c.nome);
     preencherSelect(
       "grupoCliente",
@@ -499,7 +499,7 @@ async function carregarDropdownsFiltros() {
   }
 }
 
-function preencherSelect(id, itens, labelFn) {
+function preencherSelect(id, itens, labelFn, valueFn = null) {
   const sel = document.getElementById(id);
   if (!sel) return;
   const valorAtual = sel.value;
@@ -514,7 +514,7 @@ function preencherSelect(id, itens, labelFn) {
     const label = labelFn(item) || "";
     if (!label.trim()) return;
     const opt = document.createElement("option");
-    opt.value = label;
+    opt.value = valueFn ? String(valueFn(item)) : label;
     opt.textContent = label;
     sel.appendChild(opt);
   });
@@ -649,8 +649,9 @@ async function visualizarRelatorio() {
     const dados = await respDados.json();
     _dadosRelatorio = dados;
     _filtrosRelatorio = filtros;
+    if (dados.pendencias?.length) mostrarNotificacao(`${dados.pendencias.length} item(ns) histórico(s) pendente(s) de identificação ou percentual. Não incluídos nos totais.`, "warning");
 
-    if (!dados.linhas || dados.linhas.length === 0) {
+    if ((!dados.linhas || dados.linhas.length === 0) && !dados.pendencias?.length) {
       mostrarNotificacao(
         "Nenhuma comissão encontrada no período selecionado.",
         "warning",
@@ -899,9 +900,9 @@ function renderizarResultados(dados, filtros) {
   // Totalizadores por profissional para exibição sumária
   const porProfissional = {};
   linhas.forEach((l) => {
-    const k = l.profissional || "(sem profissional)";
+    const k = String(l.profissionalId || "pendente");
     if (!porProfissional[k])
-      porProfissional[k] = { totalVendas: 0, totalComissao: 0, linhas: [] };
+      porProfissional[k] = { nome: l.profissional, totalVendas: 0, totalComissao: 0, linhas: [] };
     porProfissional[k].totalVendas += l.totalVenda;
     porProfissional[k].totalComissao += l.valorComissao;
     porProfissional[k].linhas.push(l);
@@ -965,7 +966,7 @@ function renderizarResultados(dados, filtros) {
       const bg = i++ % 2 === 0 ? "#fff" : "#f7f8ff";
       const d = porProfissional[prof];
       html += `<tr style="background:${bg};">
-              <td style="padding:7px 10px;">${prof}</td>
+              <td style="padding:7px 10px;">${d.nome} (ID ${prof})</td>
               <td style="padding:7px 10px;text-align:right;">R$ ${d.totalVendas.toFixed(2)}</td>
               <td style="padding:7px 10px;text-align:right;font-weight:600;color:#2c7a2c;">R$ ${d.totalComissao.toFixed(2)}</td>
             </tr>`;
@@ -1035,7 +1036,7 @@ function exportarXlsComissao() {
   if (
     !_dadosRelatorio ||
     !_dadosRelatorio.linhas ||
-    !_dadosRelatorio.linhas.length
+    (!_dadosRelatorio.linhas.length && !_dadosRelatorio.pendencias?.length)
   ) {
     mostrarNotificacao(
       "Nenhum dado disponível para exportar. Visualize o relatório primeiro.",
@@ -1060,7 +1061,7 @@ function exportarXlsComissao() {
     // Agrupar por profissional para montar o layout como na imagem modelo
     const porProfissional = {};
     linhas.forEach((l) => {
-      const prof = l.profissional || "(sem profissional)";
+      const prof = String(l.profissionalId || "pendente");
       if (!porProfissional[prof]) porProfissional[prof] = [];
       porProfissional[prof].push(l);
     });
@@ -1102,13 +1103,14 @@ function exportarXlsComissao() {
     // Dados começam na linha 5 (1-based no Excel)
     const primeiraLinhaData = 5;
     let idProf = 1;
-    for (const [profNome, itens] of Object.entries(porProfissional)) {
+    for (const [profId, itens] of Object.entries(porProfissional)) {
+      const profNome = `${itens[0].profissional} (ID ${profId})`;
       itens.forEach((l) => {
         const dataFormatada = l.data
           ? new Date(l.data).toLocaleDateString("pt-BR")
           : "";
         wsData.push([
-          idProf,
+          Number(profId),
           profNome,
           "Vendedor",
           l.perfilComissao || "",
@@ -1218,6 +1220,10 @@ function exportarXlsComissao() {
 
     // Criar workbook
     const wb = XLSX.utils.book_new();
+    if (_dadosRelatorio.pendencias?.length) {
+      const pendencias = XLSX.utils.json_to_sheet(_dadosRelatorio.pendencias);
+      XLSX.utils.book_append_sheet(wb, pendencias, "Pendencias");
+    }
     XLSX.utils.book_append_sheet(wb, ws, "Comissão");
 
     // Nome do arquivo

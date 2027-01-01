@@ -2998,7 +2998,7 @@ async function mostrarPainelComissaoProduto(perfilNome, anchorEl) {
     dados.forEach((item) => {
       const tr = document.createElement("tr");
       tr.innerHTML =
-        `<td style="padding:3px 6px;">${item.profissionalNome || item.perfilVendedor}</td>` +
+        `<td style="padding:3px 6px;">${String(item.profissionalNome || "Vínculo pendente").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}</td>` +
         `<td style="text-align:right;padding:3px 6px;font-weight:600;">${parseFloat(item.percentual || 0).toFixed(2)}%</td>`;
       tbody.appendChild(tr);
     });

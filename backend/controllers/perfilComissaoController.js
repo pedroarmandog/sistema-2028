@@ -89,6 +89,19 @@ exports.delete = async (req, res) => {
         .status(404)
         .json({ error: "Perfil de comissão não encontrado" });
     }
+    const Regra = require("../models").RegraComissaoProfissional;
+    if (
+      Regra &&
+      (await Regra.count({
+        where: { empresa_id: req.user.empresaId, perfilProdutoId: perfil.id },
+      }))
+    )
+      return res
+        .status(409)
+        .json({
+          error:
+            "Este perfil mantém vínculos de comissão e deve ser preservado. Edite as regras em Vincular profissionais.",
+        });
     await perfil.destroy();
     res.json({ message: "Perfil de comissão deletado com sucesso" });
   } catch (error) {

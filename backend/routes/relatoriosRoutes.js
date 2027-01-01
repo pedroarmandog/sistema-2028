@@ -1355,415 +1355,16 @@ router.get("/template/:tipo", (req, res) => {
  */
 router.post("/comissao", async (req, res) => {
   try {
-    const {
-      dataInicio,
-      dataFim,
-      tipoRelatorio,
-      profissional,
-      cliente,
-      grupoCliente,
-      produto,
-      marca,
-      numeroVenda,
-    } = req.body || {};
-
-    // ---- empresa_id obrigatório ----
-    const empresaObj = await obterEmpresaDoRequest(req);
-    const empresaId = empresaObj && empresaObj.id;
-    console.log(
-      `[comissao] empresa_id filtrado: ${empresaId} (${empresaObj ? empresaObj.nome || empresaObj.razaoSocial : "null"})`,
+    const empresa = require("../services/multiempresa/contexto").empresa(req);
+    res.json(
+      await require("../services/comissoes")
+        .criar(require("../models"))
+        .relatorio(empresa, req.body || {}),
     );
-    if (!empresaId) {
-      return res.status(401).json({ error: "Empresa não identificada" });
-    }
-
-    // ---- montar filtro de datas ----
-    const where = { empresa_id: empresaId };
-    // Cria date no fuso LOCAL (não UTC), para evitar off-by-one de timezone
-    const parseDataBR = (s) => {
-      if (!s) return null;
-      const p = s.split("/");
-      if (p.length === 3)
-        return new Date(parseInt(p[2]), parseInt(p[1]) - 1, parseInt(p[0]));
-      return new Date(s);
-    };
-    const inicio = parseDataBR(dataInicio);
-    const fim = parseDataBR(dataFim);
-    if (inicio && fim) {
-      fim.setHours(23, 59, 59, 999);
-      where.data = { [Op.between]: [inicio, fim] };
-    }
-
-    // ---- filtro por nº venda ----
-    if (numeroVenda && String(numeroVenda).trim() !== "") {
-      where.id = parseInt(numeroVenda, 10) || 0;
-    }
-
-    // Processar vendas em batches para evitar carga excessiva na memória
-    const vendas = [];
-    const batchSizeV = 1000;
-    let offsetV = 0;
-    while (true) {
-      const batch = await Venda.findAll({
-        where,
-        raw: true,
-        limit: batchSizeV,
-        offset: offsetV,
-      });
-      if (!batch || batch.length === 0) break;
-      // raw:true retorna campos JSON como string — fazer parse aqui
-      batch.forEach((v) => {
-        if (typeof v.itens === "string") {
-          try {
-            v.itens = JSON.parse(v.itens);
-          } catch {
-            v.itens = [];
-          }
-        }
-        if (!Array.isArray(v.itens)) v.itens = [];
-        if (typeof v.totais === "string") {
-          try {
-            v.totais = JSON.parse(v.totais);
-          } catch {
-            v.totais = {};
-          }
-        }
-      });
-      vendas.push(...batch);
-      offsetV += batch.length;
-      if (batch.length < batchSizeV) break;
-    }
-
-    // ---- buscar comissões cadastradas no banco ----
-    const { Comissao, Cliente, Produto, Profissional } = require("../models");
-    const todasComissoes = await Comissao.findAll({
-      where: { empresa_id: empresaId },
-    });
-    const mapaComissao = {};
-    // mapa rápido: "perfilProduto||perfilVendedor" → percentual
-    const mapaComissaoPorPerfil = {};
-    todasComissoes.forEach((c) => {
-      const k = `${(c.perfilProduto || "").toLowerCase()}||${(c.perfilVendedor || "").toLowerCase()}`;
-      mapaComissao[k] = parseFloat(c.percentual) || 0;
-      // também indexa por perfilProduto → lista de {perfilVendedor, percentual}
-      const pKey = (c.perfilProduto || "").toLowerCase();
-      if (!mapaComissaoPorPerfil[pKey]) mapaComissaoPorPerfil[pKey] = [];
-      mapaComissaoPorPerfil[pKey].push({
-        perfilVendedor: c.perfilVendedor || "",
-        percentual: parseFloat(c.percentual) || 0,
-      });
-    });
-
-    // Lista de perfilVendedor conhecidos (ordenado pelo mais longo, para melhor match)
-    const todosPerfilVendedor = [
-      ...new Set(
-        todasComissoes
-          .map((c) => (c.perfilVendedor || "").trim())
-          .filter(Boolean),
-      ),
-    ].sort((a, b) => b.length - a.length);
-
-    // Resolve o perfilVendedor a partir do nome completo do profissional.
-    // Ex: "Julio Silva Andrade" → "Julio" (se "Julio" existe em comissoes.perfilVendedor)
-    function resolverPerfilVendedor(nomeProfissional) {
-      if (!nomeProfissional) return "";
-      const nML = nomeProfissional.toLowerCase().trim();
-      // 1. Match exato
-      const exato = todosPerfilVendedor.find((pv) => pv.toLowerCase() === nML);
-      if (exato) return exato.toLowerCase();
-      // 2. Nome do profissional começa com perfilVendedor (ex: "Julio Silva" começa com "Julio")
-      const parcial = todosPerfilVendedor.find((pv) =>
-        nML.startsWith(pv.toLowerCase() + " "),
-      );
-      if (parcial) return parcial.toLowerCase();
-      // 3. PerfilVendedor está contido no nome do profissional
-      const contido = todosPerfilVendedor.find((pv) =>
-        nML.includes(pv.toLowerCase()),
-      );
-      if (contido) return contido.toLowerCase();
-      return nML; // fallback sem match
-    }
-
-    // ---- pré-carregar perfilComissao e tipo de todos os produtos ----
-    const todosProdutos = await Produto.findAll({
-      where: { empresa_id: empresaId },
-      attributes: ["id", "nome", "perfilComissao", "tipo"],
-    }).catch(() => []);
-    const mapaProdutoPerfilComissao = {};
-    const mapaProdutoNomePerfilComissao = {};
-    const mapaProdutoTipo = {}; // id → tipo
-    const mapaProdutoNomeTipo = {}; // nome → tipo
-    // Normaliza string: minúsculas + remove acentos + trim
-    const normStr = (s) =>
-      (s || "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .trim();
-
-    todosProdutos.forEach((p) => {
-      if (p.perfilComissao) {
-        mapaProdutoPerfilComissao[String(p.id)] = p.perfilComissao;
-        mapaProdutoNomePerfilComissao[(p.nome || "").trim().toLowerCase()] =
-          p.perfilComissao;
-      }
-      // Usar string vazia para tipo null/undefined — não assumir "produto"
-      const tipoNorm = p.tipo ? p.tipo.toLowerCase() : "";
-      mapaProdutoTipo[String(p.id)] = tipoNorm;
-      // Indexar tanto pelo nome exato (lowercase) quanto pelo nome normalizado (sem acento)
-      mapaProdutoNomeTipo[(p.nome || "").trim().toLowerCase()] = tipoNorm;
-      mapaProdutoNomeTipo[normStr(p.nome)] = tipoNorm;
-    });
-
-    // ---- pré-carregar profissionais para fallback por ID ----
-    const todosProfissionais = await Profissional.findAll({
-      where: { empresa_id: empresaId },
-      attributes: ["id", "nome"],
-    }).catch(() => []);
-    const mapaProfissionalId = {};
-    todosProfissionais.forEach((p) => {
-      mapaProfissionalId[p.id] = p.nome;
-    });
-
-    // ---- buscar clientes para saber grupoCliente ----
-    const todosClientes = await Cliente.findAll({
-      where: { empresa_id: empresaId },
-      attributes: ["id", "nome", "grupo_cliente"],
-    }).catch(() => []);
-    const mapaCliente = {};
-    todosClientes.forEach((c) => {
-      mapaCliente[c.id] = c;
-    });
-
-    // ---- processar vendas ----
-    const linhas = [];
-
-    for (const venda of vendas) {
-      // Usar nome do profissional ou fazer fallback por profissionalId
-      const nomeProfissional = (
-        (venda.profissional || "").trim() ||
-        (venda.profissionalId
-          ? mapaProfissionalId[venda.profissionalId] || ""
-          : "")
-      ).trim();
-      const nomeCliente = (venda.cliente || "").trim();
-
-      // obs: filtro de profissional é aplicado por item/entrada (abaixo)
-      // para que vendas sem profissional ainda gerem linhas por grupo
-
-      // filtro cliente
-      if (cliente && cliente !== "" && cliente !== "Todos") {
-        if (nomeCliente.toLowerCase() !== cliente.toLowerCase()) continue;
-      }
-
-      // filtro grupo cliente
-      if (grupoCliente && grupoCliente !== "" && grupoCliente !== "Todos") {
-        const cliObj = venda.clienteId ? mapaCliente[venda.clienteId] : null;
-        const grupoDoCliente = cliObj ? cliObj.grupo_cliente || "" : "";
-        if (grupoDoCliente.toLowerCase() !== grupoCliente.toLowerCase())
-          continue;
-      }
-
-      const itens = Array.isArray(venda.itens) ? venda.itens : [];
-
-      for (const item of itens) {
-        const prod = item.produto || {};
-        const nomeItem = prod.nome || item.descricao || item.nome || "";
-        const marcaItem = (prod.marca || item.marca || "").trim();
-
-        // ---- filtro por tipo de relatório ----
-        // Descobrir o tipo do item (produto ou servico)
-        const prodId = String(prod.id || item.produtoId || "");
-        const tipoItem = (
-          prod.tipo ||
-          item.tipo ||
-          (prodId ? mapaProdutoTipo[prodId] || "" : "") ||
-          (nomeItem
-            ? mapaProdutoNomeTipo[nomeItem.trim().toLowerCase()] || ""
-            : "") ||
-          (nomeItem ? mapaProdutoNomeTipo[normStr(nomeItem)] || "" : "") ||
-          ""
-        ).toLowerCase();
-
-        const tipoRel = (tipoRelatorio || "").toLowerCase().trim();
-        if (tipoRel === "vendas") {
-          // Excluir apenas itens definitivamente serviço ou plano
-          if (tipoItem === "servico" || tipoItem === "plano") continue;
-        } else if (
-          tipoRel === "serviços" ||
-          tipoRel === "servicos" ||
-          tipoRel === "serviço" ||
-          tipoRel === "servico"
-        ) {
-          // Apenas serviços (tipo === 'servico')
-          if (tipoItem !== "servico") continue;
-        }
-        // 'faturamento' ou sem filtro: todos os itens passam; ordenação feita depois
-
-        // perfilComissao: tentar do JSON primeiro, senão buscar da tabela pelo id do produto, depois pelo nome
-        const perfilComissaoItem = (
-          prod.perfilComissao ||
-          item.perfilComissao ||
-          (prodId ? mapaProdutoPerfilComissao[prodId] || "" : "") ||
-          (nomeItem
-            ? mapaProdutoNomePerfilComissao[nomeItem.trim().toLowerCase()] || ""
-            : "")
-        ).trim();
-
-        // filtro produto
-        if (produto && produto.trim() !== "") {
-          if (!nomeItem.toLowerCase().includes(produto.toLowerCase())) continue;
-        }
-
-        // filtro marca
-        if (marca && marca !== "" && marca !== "Todos") {
-          if (marcaItem.toLowerCase() !== marca.toLowerCase()) continue;
-        }
-
-        const totalItem = Number(
-          item.totalFinal ??
-            item.total ??
-            require("../../frontend/components/venda-calculos").calcularItem(
-              item.quantidade || 1,
-              item.valorUnitario || 0,
-              item.desconto || 0,
-            ).totalFinal,
-        );
-
-        // Determinar quais profissionais recebem comissão por este item
-        // Se a venda tem profissional definido → apenas ele
-        // Se não tem → todos os profissionais do grupo de comissão do produto
-        let entradas = [];
-        if (perfilComissaoItem) {
-          const pKey = perfilComissaoItem.toLowerCase();
-          if (nomeProfissional) {
-            // profissional definido na venda
-            // resolver o perfilVendedor a partir do nome completo (ex: "Julio Silva Andrade" → "Julio")
-            const perfilVend = resolverPerfilVendedor(nomeProfissional);
-            const kLookup = `${pKey}||${perfilVend}`;
-            const pct = mapaComissao[kLookup] || 0;
-            entradas.push({
-              profissionalNome: nomeProfissional,
-              percentualComissao: pct,
-            });
-          } else {
-            // sem profissional: gerar linha para todos do grupo
-            const grupo = mapaComissaoPorPerfil[pKey] || [];
-            grupo.forEach((g) => {
-              entradas.push({
-                profissionalNome: g.perfilVendedor,
-                percentualComissao: g.percentual,
-              });
-            });
-          }
-        } else {
-          // produto sem perfil de comissão: só gera linha se houver profissional identificado
-          if (nomeProfissional) {
-            entradas.push({
-              profissionalNome: nomeProfissional,
-              percentualComissao: 0,
-            });
-          }
-        }
-
-        // filtro profissional (aplicado nas entradas)
-        if (profissional && profissional !== "" && profissional !== "Todos") {
-          entradas = entradas.filter(
-            (e) =>
-              e.profissionalNome.toLowerCase() === profissional.toLowerCase(),
-          );
-        }
-
-        for (const entrada of entradas) {
-          const valorComissao = parseFloat(
-            ((totalItem * entrada.percentualComissao) / 100).toFixed(2),
-          );
-          linhas.push({
-            vendaId: venda.id,
-            data: venda.data,
-            profissional: entrada.profissionalNome,
-            cliente: nomeCliente,
-            produto: nomeItem,
-            tipoProduto: tipoItem,
-            marca: marcaItem,
-            perfilComissao: perfilComissaoItem,
-            quantidade: item.quantidade || 1,
-            valorUnitario: parseFloat(item.valorUnitario || 0),
-            totalVenda: parseFloat(totalItem.toFixed(2)),
-            percentualComissao: entrada.percentualComissao,
-            valorComissao,
-          });
-        }
-      }
-    }
-
-    // ---- totais ----
-    // Agregar linhas: mesmo profissional + produto + percentual → somar qtd/valores
-    const mapaAgregado = new Map();
-    for (const l of linhas) {
-      const chave = `${(l.profissional || "").toLowerCase()}||${(l.produto || "").toLowerCase()}||${l.percentualComissao}`;
-      if (mapaAgregado.has(chave)) {
-        const existente = mapaAgregado.get(chave);
-        existente.quantidade += l.quantidade;
-        existente.totalVenda += l.totalVenda;
-        existente.valorComissao += l.valorComissao;
-        existente.vendaIds.push(l.vendaId);
-      } else {
-        mapaAgregado.set(chave, {
-          ...l,
-          vendaIds: [l.vendaId],
-        });
-      }
-    }
-    // Recalcular valores arredondados e montar array final
-    const linhasAgregadas = [];
-    for (const item of mapaAgregado.values()) {
-      item.totalVenda = parseFloat(item.totalVenda.toFixed(2));
-      item.valorComissao = parseFloat(item.valorComissao.toFixed(2));
-      // vendaId: primeiro da lista (para referência)
-      item.vendaId = item.vendaIds[0];
-      delete item.vendaIds;
-      linhasAgregadas.push(item);
-    }
-
-    const totalVendas = linhasAgregadas.reduce((s, l) => s + l.totalVenda, 0);
-    const totalComissoes = linhasAgregadas.reduce(
-      (s, l) => s + l.valorComissao,
-      0,
-    );
-
-    // ---- ordenação por faturamento (profissional que mais faturou primeiro) ----
-    const tipoRelLower = (tipoRelatorio || "").toLowerCase().trim();
-    if (tipoRelLower === "faturamento") {
-      // Calcular faturamento total por profissional
-      const faturamentoPorProf = {};
-      linhasAgregadas.forEach((l) => {
-        const k = l.profissional || "";
-        faturamentoPorProf[k] = (faturamentoPorProf[k] || 0) + l.totalVenda;
-      });
-      // Ordenar: primeiro por profissional (do maior faturamento para o menor), depois manter ordem interna
-      linhasAgregadas.sort((a, b) => {
-        const fa = faturamentoPorProf[a.profissional || ""] || 0;
-        const fb = faturamentoPorProf[b.profissional || ""] || 0;
-        if (fb !== fa) return fb - fa; // maior faturamento primeiro
-        return (a.profissional || "").localeCompare(b.profissional || "");
-      });
-    }
-
-    res.json({
-      linhas: linhasAgregadas,
-      totais: {
-        totalVendas: parseFloat(totalVendas.toFixed(2)),
-        totalComissoes: parseFloat(totalComissoes.toFixed(2)),
-        qtdLinhas: linhasAgregadas.length,
-      },
-    });
-  } catch (error) {
-    console.error("❌ Erro ao gerar relatório de comissão:", error);
-    res.status(500).json({
-      error: "Erro ao gerar relatório de comissão",
-      message: error.message,
-    });
+  } catch (e) {
+    res
+      .status(e.status || 500)
+      .json({ error: e.status ? e.message : "Erro ao gerar comissão." });
   }
 });
 
@@ -1773,7 +1374,12 @@ router.post("/comissao", async (req, res) => {
  */
 router.post("/comissao/pdf", async (req, res) => {
   try {
-    const { linhas = [], totais = {}, filtros = {} } = req.body || {};
+    const { filtros = {} } = req.body || {};
+    const empresaId = require("../services/multiempresa/contexto").empresa(req);
+    const { linhas, totais, pendencias } =
+      await require("../services/comissoes")
+        .criar(require("../models"))
+        .relatorio(empresaId, filtros);
 
     let PDFDocument;
     try {
@@ -1879,13 +1485,24 @@ router.post("/comissao/pdf", async (req, res) => {
     };
 
     desenharCabecalho();
+    if (pendencias.length)
+      doc
+        .font("Helvetica")
+        .fontSize(8)
+        .fillColor("#9a6700")
+        .text(
+          `${pendencias.length} item(ns) histórico(s) pendente(s) de identificação ou percentual. Não incluídos nos totais.`,
+          left,
+          doc.y,
+          { width: usableW },
+        );
 
     // ---- agrupar linhas por profissional ----
     const grupos = {};
     const ordem = [];
     for (const l of linhas) {
-      const prof = (l.profissional || "").trim();
-      if (!prof) continue; // ignorar linhas sem profissional
+      const prof = String(l.profissionalId || "");
+      if (!prof) continue; // identidade obrigatória
       if (!grupos[prof]) {
         grupos[prof] = [];
         ordem.push(prof);
@@ -1935,8 +1552,9 @@ router.post("/comissao/pdf", async (req, res) => {
 
     let profIdx = 0;
 
-    for (const prof of ordem) {
-      const itensProf = grupos[prof];
+    for (const idProfissional of ordem) {
+      const itensProf = grupos[idProfissional];
+      const prof = `${itensProf[0].profissional} (ID ${idProfissional})`;
       let y = doc.y;
 
       y = checkPage(y, 40);
@@ -2131,149 +1749,15 @@ router.post("/comissao/pdf", async (req, res) => {
   }
 });
 
-/**
- * POST /api/relatorios/comissao/recalcular
- * Percorre todas as vendas no período informado e atualiza o campo
- * perfilComissao em cada item do JSON venda.itens com base na
- * configuração atual do produto no banco.
- * Também corrige venda.profissional quando está vazio mas profissionalId
- * está preenchido.
- */
+// Recálculo automático do histórico é bloqueado; utilizar auditoria e evidência externa.
 router.post("/comissao/recalcular", async (req, res) => {
-  try {
-    const { inicio, fim } = req.body || {};
-    if (!inicio || !fim) {
-      return res
-        .status(400)
-        .json({ error: "Informe inicio e fim (YYYY-MM-DD)" });
-    }
-
-    // ---- empresa_id obrigatório ----
-    const empresaObj = await obterEmpresaDoRequest(req);
-    const empresaId = empresaObj && empresaObj.id;
-    if (!empresaId) {
-      return res.status(401).json({ error: "Empresa não identificada" });
-    }
-
-    const { Comissao, Produto, Profissional } = require("../models");
-
-    // --- monta filtro de datas ---
-    const dataInicio = new Date(inicio);
-    dataInicio.setHours(0, 0, 0, 0);
-    const dataFim = new Date(fim);
-    dataFim.setHours(23, 59, 59, 999);
-
-    // --- pré-carrega produtos: id -> { perfilComissao, nome } ---
-    const todosProdutos = await Produto.findAll({
-      where: { empresa_id: empresaId },
-      attributes: ["id", "nome", "perfilComissao"],
-    }).catch(() => []);
-    const mapaProdutoById = {};
-    const mapaProdutoByNome = {};
-    todosProdutos.forEach((p) => {
-      mapaProdutoById[String(p.id)] = p;
-      if (p.nome) mapaProdutoByNome[p.nome.toLowerCase().trim()] = p;
+  // A configuração atual não demonstra a taxa ou o responsável de uma venda antiga.
+  res
+    .status(409)
+    .json({
+      error:
+        "Recalcular históricos automaticamente foi desativado para preservar os valores originais. Consulte as pendências do relatório e o plano de recuperação auditada.",
     });
-
-    // --- pré-carrega profissionais: id -> nome ---
-    const todosProfissionais = await Profissional.findAll({
-      where: { empresa_id: empresaId },
-      attributes: ["id", "nome"],
-    }).catch(() => []);
-    const mapaProfissionalId = {};
-    todosProfissionais.forEach((p) => {
-      mapaProfissionalId[p.id] = p.nome;
-    });
-
-    // --- busca e processa vendas no período em batches para evitar findAll massivo ---
-    const batchSize = 500;
-    let offset = 0;
-    let vendasAtualizadas = 0;
-    let itensAtualizados = 0;
-    let vendasAnalisadas = 0;
-
-    while (true) {
-      const vendasBatch = await Venda.findAll({
-        where: {
-          empresa_id: empresaId,
-          data: { [Op.between]: [dataInicio, dataFim] },
-        },
-        order: [["id", "ASC"]],
-        limit: batchSize,
-        offset,
-      });
-      if (!vendasBatch || vendasBatch.length === 0) break;
-
-      for (const venda of vendasBatch) {
-        vendasAnalisadas++;
-        let alterado = false;
-        const itens = Array.isArray(venda.itens) ? [...venda.itens] : [];
-
-        // Corrigir profissional vazio
-        const profissionalAtual = (venda.profissional || "").trim();
-        if (!profissionalAtual && venda.profissionalId) {
-          const nomeProfissional = mapaProfissionalId[venda.profissionalId];
-          if (nomeProfissional) {
-            venda.profissional = nomeProfissional;
-            alterado = true;
-          }
-        }
-
-        // Atualizar perfilComissao em cada item
-        const itensAtualizadosArr = itens.map((item) => {
-          const prod = item.produto || {};
-          const prodId = String(prod.id || item.produtoId || "");
-          const prodNome = (prod.nome || item.descricao || item.nome || "")
-            .toLowerCase()
-            .trim();
-
-          // já tem perfilComissao? pular
-          const perfilAtual = (
-            prod.perfilComissao ||
-            item.perfilComissao ||
-            ""
-          ).trim();
-          if (perfilAtual) return item;
-
-          // buscar produto: primeiro por id, depois por nome
-          let produtoDB = prodId ? mapaProdutoById[prodId] : null;
-          if (!produtoDB && prodNome) produtoDB = mapaProdutoByNome[prodNome];
-
-          if (!produtoDB || !produtoDB.perfilComissao) return item;
-
-          // stampar perfilComissao no item
-          itensAtualizados++;
-          alterado = true;
-          return {
-            ...item,
-            produto: { ...prod, perfilComissao: produtoDB.perfilComissao },
-            perfilComissao: produtoDB.perfilComissao,
-          };
-        });
-
-        if (alterado) {
-          await venda.update({ itens: itensAtualizadosArr });
-          vendasAtualizadas++;
-        }
-      }
-
-      offset += vendasBatch.length;
-      if (vendasBatch.length < batchSize) break;
-    }
-
-    res.json({
-      ok: true,
-      vendasAnalisadas,
-      vendasAtualizadas,
-      itensAtualizados,
-      mensagem: `${itensAtualizados} item(ns) atualizado(s) em ${vendasAtualizadas} venda(s).`,
-    });
-  } catch (error) {
-    console.error("❌ Erro ao recalcular comissões:", error);
-    res
-      .status(500)
-      .json({ error: "Erro ao recalcular comissões", message: error.message });
-  }
 });
 
 // ========================================

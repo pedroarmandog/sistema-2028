@@ -405,7 +405,7 @@ router.delete("/last-saved", async (req, res) => {
 // Criar produto
 router.post("/", async (req, res) => {
   try {
-    const data = req.body || {};
+    const data = { ...(req.body || {}) };
     console.debug("POST /api/itens:", {
       nome: data.nome,
       possuiImagem: !!data.imagem,
@@ -532,7 +532,27 @@ router.post("/", async (req, res) => {
           .instancia()
           .preparar(req.user.empresaId, payload.imagem),
       );
-    const novo = await Produto.create(await camposGravacao(Produto, payload));
+    const novo = await Produto.sequelize.transaction(async (transaction) => {
+      const saldo =
+        payload.estoqueAtual == null ? null : Q.numero(payload.estoqueAtual);
+      const dados = await camposGravacao(Produto, {
+        ...payload,
+        estoqueAtual: saldo == null ? null : 0,
+      });
+      const criado = await Produto.create(dados, { transaction });
+      if (saldo)
+        await require("../services/estoqueFracionado")
+          .criar({
+            Produto,
+            HistoricoEstoque: require("../models/HistoricoEstoque"),
+          })
+          .mover(criado, saldo, {
+            transaction,
+            operacao: "Saldo inicial",
+            observacao: "Cadastro do produto",
+          });
+      return criado;
+    });
     try {
       console.log("🔔 [DEBUG] Produto criado (DB) id=", String(novo.id));
     } catch (e) {}
@@ -650,7 +670,10 @@ router.put("/:id", async (req, res) => {
     delete data.imagemVersoes;
     delete data.empresa_id;
     delete data.id;
-    for (const k of ["estoqueAtual", "estoqueMinimo", "estoqueIdeal"])
+    // Atualização cadastral nunca é uma movimentação de estoque, mesmo para clientes antigos.
+    delete data.estoqueAtual;
+    delete data.estoque_atual;
+    for (const k of ["estoqueMinimo", "estoqueIdeal"])
       if (data[k] != null)
         data[k] = Q.numero(data[k], { naoNegativo: k !== "estoqueAtual" });
     if (data.imagem !== undefined) {
@@ -696,46 +719,28 @@ router.put("/:id", async (req, res) => {
           produto.centroResultado,
         );
     const gravacao = await camposGravacao(Produto, data);
-    await Produto.sequelize.transaction(async (transaction) => {
-      await Produto.findOne({
-        where: { id: produto.id, empresa_id: req.user.empresaId },
-        attributes: ["id"],
-        transaction,
-        lock: transaction.LOCK.UPDATE,
-      });
-      await produto.update(gravacao, { transaction });
-    });
-    try {
-      const plain = produto.get
-        ? produto.get({ plain: true })
-        : Object.assign({}, produto);
-      Object.keys(gravacao || {}).forEach(function (k) {
-        if (typeof gravacao[k] !== "undefined") plain[k] = gravacao[k];
-      });
-      return res.json(plain);
-    } catch (e) {
-      return res.json(produto);
-    }
-    try {
-      console.log(
-        "🔔 [DEBUG] Produto atualizado (DB):",
-        JSON.stringify(produto.get ? produto.get({ plain: true }) : produto),
-      );
-    } catch (e) {}
-    console.debug(
-      `PUT /api/itens/${id} - após update produto.ativo =`,
-      produto.ativo,
+    const atualizado = await Produto.sequelize.transaction(
+      async (transaction) => {
+        const atual = await consultarItens(Produto, "findOne", {
+          where: { id: produto.id, empresa_id: req.user.empresaId },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!atual)
+          throw Object.assign(Error("Produto não encontrado."), {
+            status: 404,
+          });
+        await atual.update(gravacao, {
+          transaction,
+          fields: Object.keys(gravacao),
+        });
+        return consultarItens(Produto, "findOne", {
+          where: { id: produto.id, empresa_id: req.user.empresaId },
+          transaction,
+        });
+      },
     );
-
-    // Log confirmação de atualização de validade
-    if (data.validade !== undefined) {
-      console.log(`✅ Validade atualizada para produto ${id}:`, {
-        validadeEnviada: data.validade,
-        validadeGravada: produto.validade,
-      });
-    }
-
-    res.json(produto);
+    return res.json(atualizado);
   } catch (error) {
     console.error("Erro ao atualizar produto:", error);
     res.status(error.status || 500).json({
@@ -751,9 +756,16 @@ router.put("/:id/estoque", async (req, res) => {
       Produto,
       HistoricoEstoque: require("../models/HistoricoEstoque"),
     });
-    const quantidade = Q.numero(req.body.quantidade, { positivo: true }),
-      operacao = req.body.operacao;
-    if (!["adicionar", "reduzir"].includes(operacao))
+    const operacao = req.body.operacao;
+    const absoluto = operacao === "definir";
+    if (absoluto && req.body.confirmar !== true)
+      return res
+        .status(400)
+        .json({ error: "Confirme explicitamente o ajuste de saldo." });
+    const quantidade = absoluto
+      ? Q.numero(req.body.novoEstoque, { naoNegativo: true })
+      : Q.numero(req.body.quantidade, { positivo: true });
+    if (!["adicionar", "reduzir", "definir"].includes(operacao))
       return res.status(400).json({ error: "Operação inválida." });
     const result = await Produto.sequelize.transaction(async (transaction) => {
       const p = await service.produto(
@@ -767,13 +779,35 @@ router.put("/:id/estoque", async (req, res) => {
           { status: 400 },
         );
       const estoqueAnterior = Number(p.estoqueAtual || 0);
+      if (
+        absoluto &&
+        (req.body.estoqueEsperado == null ||
+          Q.numero(req.body.estoqueEsperado) !== estoqueAnterior)
+      )
+        throw Object.assign(
+          Error(
+            "O estoque mudou desde a abertura. Atualize o produto e confira o novo saldo antes de ajustar.",
+          ),
+          { status: 409 },
+        );
       await service.mover(
         p,
-        operacao === "adicionar" ? quantidade : -quantidade,
+        absoluto
+          ? Q.subtrair(quantidade, estoqueAnterior)
+          : operacao === "adicionar"
+            ? quantidade
+            : -quantidade,
         {
           transaction,
           operacao: "Ajuste Manual",
-          observacao: "Ajuste " + operacao,
+          observacao:
+            "Ajuste " +
+            operacao +
+            "; usuário " +
+            (req.user.id || "identificado") +
+            (req.body.data
+              ? "; data informada " + String(req.body.data).slice(0, 10)
+              : ""),
         },
       );
       return {
@@ -868,9 +902,38 @@ router.post("/import", async (req, res) => {
               .instancia()
               .preparar(req.user.empresaId, dados.imagem),
           );
-        const [registro, created] = await Produto.upsert(
-          await camposGravacao(Produto, dados),
-        );
+        const created = !existente;
+        await Produto.sequelize.transaction(async (transaction) => {
+          if (existente) {
+            delete dados.estoqueAtual;
+            delete dados.estoque_atual;
+            delete dados.id;
+            await existente.update(await camposGravacao(Produto, dados), {
+              transaction,
+            });
+          } else {
+            const saldo =
+              dados.estoqueAtual == null ? null : Q.numero(dados.estoqueAtual);
+            const novo = await Produto.create(
+              await camposGravacao(Produto, {
+                ...dados,
+                estoqueAtual: saldo == null ? null : 0,
+              }),
+              { transaction },
+            );
+            if (saldo)
+              await require("../services/estoqueFracionado")
+                .criar({
+                  Produto,
+                  HistoricoEstoque: require("../models/HistoricoEstoque"),
+                })
+                .mover(novo, saldo, {
+                  transaction,
+                  operacao: "Saldo inicial",
+                  observacao: "Importação de cadastro",
+                });
+          }
+        });
         results.push({ id, created: !!created });
       } catch (err) {
         console.warn("Falha ao importar item:", p && p.id, err && err.message);

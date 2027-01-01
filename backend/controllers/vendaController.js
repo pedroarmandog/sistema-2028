@@ -5,6 +5,7 @@ const estoque = require("../services/estoqueFracionado").criar({
   Produto,
   Venda,
   HistoricoEstoque: require("../models/HistoricoEstoque"),
+  comissoes: require("../services/comissoes").criar(require("../models")),
 });
 const { Profissional } = require("../models/Profissional");
 const { Cliente } = require("../models/Cliente");
@@ -138,7 +139,8 @@ exports.criarVenda = async (req, res) => {
         }).catch(() => []);
         prods.forEach((p) => {
           // indexar por nome lowercase para busca case-insensitive
-          mapaProdNome[p.nome.trim().toLowerCase()] = p;
+          const chave = p.nome.trim().toLowerCase();
+          mapaProdNome[chave] = Object.hasOwn(mapaProdNome, chave) ? null : p;
         });
       }
 
@@ -170,18 +172,7 @@ exports.criarVenda = async (req, res) => {
       });
     }
 
-    // --- Resolver profissionalId pelo nome se não vier preenchido ---
-    if (!dados.profissionalId && dados.profissional) {
-      const prof = await Profissional.findOne({
-        where: {
-          nome: dados.profissional.trim(),
-          empresa_id: req.user.empresaId,
-        },
-        attributes: ["id"],
-      }).catch(() => null);
-      if (prof) dados.profissionalId = prof.id;
-    }
-
+    // Identidade do profissional é validada pelo serviço, dentro da transação.
     // --- Resolver clienteId pelo nome se não vier preenchido ---
     if (!dados.clienteId && dados.cliente) {
       const cli = await Cliente.findOne({

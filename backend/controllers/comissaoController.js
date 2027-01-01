@@ -11,84 +11,66 @@ async function getEmpresaIdFromReq(req) {
 // Buscar profissionais e suas % para um perfil de produto
 exports.porPerfil = async (req, res) => {
   try {
-    const perfil = req.query.perfil;
-    if (!perfil) return res.status(400).json({ error: "Informe o perfil" });
-
-    const empresaId = await getEmpresaIdFromReq(req);
-    if (!empresaId)
-      return res.status(401).json({ error: "Empresa não identificada" });
-
-    const comissoes = await Comissao.findAll({
-      attributes: ["id", "perfilProduto", "perfilVendedor", "percentual"],
-      where: { perfilProduto: perfil, empresa_id: empresaId },
-      order: [["perfilVendedor", "ASC"]],
-      limit: 1000,
-    });
-
-    // Enriquecer com o ID do profissional cujo nome bate
-    const profissionais = await Profissional.findAll({
-      where: { empresa_id: empresaId },
-      attributes: ["id", "nome", "perfilComissao"],
-      limit: 1000,
-    });
-
-    const result = comissoes.map((c) => {
-      const prof = profissionais.find(
-        (p) =>
-          p.nome && p.nome.toLowerCase() === c.perfilVendedor.toLowerCase(),
-      );
-      return {
-        perfilVendedor: c.perfilVendedor,
-        percentual: parseFloat(c.percentual),
-        profissionalId: prof ? prof.id : null,
-        profissionalNome: prof ? prof.nome : c.perfilVendedor,
-      };
-    });
-
-    res.json(result);
-  } catch (error) {
-    console.error("Erro ao buscar comissões por perfil:", error);
-    res.status(500).json({ error: "Erro ao buscar comissões por perfil" });
+    if (!req.query.perfil)
+      return res.status(400).json({ error: "Informe o perfil" });
+    const empresa = await getEmpresaIdFromReq(req);
+    const resultado = await require("../services/comissoes")
+      .criar(require("../models"))
+      .listar(empresa, req.query.perfil);
+    res.json(resultado.regras);
+  } catch (e) {
+    res
+      .status(e.status || 500)
+      .json({
+        error: e.status
+          ? e.message
+          : "Erro ao consultar profissionais do perfil.",
+      });
   }
 };
 
 // Calcular o valor de comissão para um profissional numa venda
 exports.calcular = async (req, res) => {
   try {
-    const { perfilProduto, profissionalNome, valor } = req.query;
-    if (!perfilProduto || !profissionalNome || !valor) {
+    const empresa = await getEmpresaIdFromReq(req);
+    const { perfilProduto, profissionalId, profissionalNome, valor } =
+      req.query;
+    if (!perfilProduto || valor == null)
       return res
         .status(400)
-        .json({ error: "Informe perfilProduto, profissionalNome e valor" });
-    }
-
-    const empresaId = await getEmpresaIdFromReq(req);
-    if (!empresaId)
-      return res.status(401).json({ error: "Empresa não identificada" });
-
-    const comissao = await Comissao.findOne({
-      where: {
-        perfilProduto,
-        perfilVendedor: { [Op.like]: profissionalNome },
-        empresa_id: empresaId,
-      },
+        .json({ error: "Informe perfilProduto, profissionalId e valor." });
+    const servico = require("../services/comissoes").criar(
+      require("../models"),
+    );
+    const ctx = await servico.contexto(empresa);
+    const pro = servico.responsavel(ctx, {
+      profissionalId,
+      profissional: profissionalNome,
     });
-
-    if (!comissao) {
-      return res.json({ percentual: 0, valorComissao: 0 });
-    }
-
-    const percentual = parseFloat(comissao.percentual);
-    const valorVenda = parseFloat(valor);
-    const valorComissao = (percentual / 100) * valorVenda;
-
+    if (!pro)
+      return res
+        .status(400)
+        .json({
+          error: "Selecione um profissional identificado nesta empresa.",
+        });
+    const { regras } = await servico.listar(empresa, perfilProduto);
+    const regra = regras.find(
+      (r) => String(r.profissionalId) === String(pro.id),
+    );
+    const n = Number(valor);
+    if (!Number.isFinite(n) || n < 0)
+      return res.status(400).json({ error: "Valor inválido." });
+    const percentual = regra?.percentual || 0;
     res.json({
+      profissionalId: pro.id,
+      profissionalNome: pro.nome,
       percentual,
-      valorComissao: parseFloat(valorComissao.toFixed(2)),
+      valorComissao: Math.round((Math.round(n * 100) * percentual) / 100) / 100,
     });
-  } catch (error) {
-    console.error("Erro ao calcular comissão:", error);
-    res.status(500).json({ error: "Erro ao calcular comissão" });
+  } catch (e) {
+    res
+      .status(e.status || 500)
+      .json({ error: e.status ? e.message : "Erro ao calcular comissão." });
   }
 };
 
@@ -113,7 +95,43 @@ exports.getAll = async (req, res) => {
       ],
       limit: 2000,
     });
-    res.json(comissoes);
+    const m = require("../models");
+    const diretas = await m.RegraComissaoProfissional.findAll({
+      where: { empresa_id: empresaId },
+    });
+    const perfis = await m.PerfilComissao.findAll({
+      where: { empresa_id: empresaId },
+    });
+    const profissionais = await m.Profissional.findAll({
+      where: { empresa_id: empresaId },
+    });
+    const configurados = new Set(diretas.map((r) => String(r.perfilProdutoId)));
+    const nomesConfigurados = new Set(
+      perfis
+        .filter((p) => configurados.has(String(p.id)))
+        .map((p) => p.perfilVendedor),
+    );
+    const registros = comissoes.filter(
+      (c) => !nomesConfigurados.has(c.perfilProduto),
+    );
+    for (const r of diretas.filter((r) => r.ativo)) {
+      const perfil = perfis.find(
+          (p) => String(p.id) === String(r.perfilProdutoId),
+        ),
+        pro = profissionais.find(
+          (p) => String(p.id) === String(r.profissionalId),
+        );
+      if (perfil && pro)
+        registros.push({
+          id: "vinculo-" + r.id,
+          perfilProduto: perfil.perfilVendedor,
+          perfilVendedor: pro.nome,
+          profissionalId: pro.id,
+          percentual: Number(r.percentual),
+          empresa_id: empresaId,
+        });
+    }
+    res.json(registros);
   } catch (error) {
     console.error("Erro ao buscar comissões:", error);
     res.status(500).json({ error: "Erro ao buscar comissões" });

@@ -1,0 +1,2 @@
+git apply --check em cópia limpa da base: APROVADO
+Nenhum arquivo do repositório remoto foi alterado.
