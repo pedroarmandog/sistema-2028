@@ -66,8 +66,12 @@ exports.produtosEstoqueBaixo = async (req, res) => {
 // Resumo do dashboard: clientes, agendamentos hoje, vendas hoje, faturamento e ticket médio
 exports.resumo = async (req, res) => {
   try {
-    const empresaId = req.user?.empresaId;
-    const cacheKey = `dashboard:resumo:${empresaId || "all"}`;
+    const empresaId = Number(req.user?.empresaId);
+    if (!Number.isSafeInteger(empresaId) || empresaId < 1)
+      return res.status(403).json({ erro: "Empresa não identificada" });
+    res.set("Cache-Control", "private, no-store");
+    const periodoClientes = require("../utils/periodoBrasilia").periodoMes();
+    const cacheKey = `dashboard:resumo:v68:${empresaId}:${periodoClientes.hoje}`;
     const cached = cache.get(cacheKey);
     if (cached) return res.json(cached);
 
@@ -90,20 +94,16 @@ exports.resumo = async (req, res) => {
     const hojeStartStr = hojeStart.toISOString().slice(0, 19).replace("T", " ");
     const hojeNextStr = hojeNext.toISOString().slice(0, 19).replace("T", " ");
 
-    // Primeiro dia do mês (em Brasília) para contar clientes do mês
-    const hojeParts = dataBrasil.split("-");
-    const ano = parseInt(hojeParts[0], 10);
-    const mes = parseInt(hojeParts[1], 10);
-    const inicioMesStr = `${ano}-${String(mes).padStart(2, "0")}-01`;
-    // Range do mês (offset -03:00)
-    const mesStart = new Date(`${inicioMesStr}T00:00:00-03:00`);
-    const mesEnd = new Date(hojeNext); // até o final do dia de hoje
-    const mesStartStr = mesStart.toISOString().slice(0, 19).replace("T", " ");
-    const mesEndStr = mesEnd.toISOString().slice(0, 19).replace("T", " ");
+    // A mesma regra da auditoria de clientes: data original, quando informada;
+    // createdAt permanece como a data técnica de entrada no PetHub.
+    const clientesMes = await require("../services/clienteInteligencia")
+      .clientesNoMes(sequelize, empresaId, periodoClientes);
+    const mesStartStr = periodoClientes.inicio.toISOString().slice(0, 19).replace("T", " ");
+    const mesFimStr = periodoClientes.fim.toISOString().slice(0, 19).replace("T", " ");
 
     const sql = `SELECT
       (SELECT COUNT(*) FROM ${clientesTable} WHERE 1=1 ${empresaFilter}) AS clientes,
-      (SELECT COUNT(*) FROM ${clientesTable} WHERE createdAt >= :inicioMes AND createdAt < :hojeNext ${empresaFilter}) AS clientesMes,
+      (SELECT COUNT(*) FROM ${clientesTable} WHERE createdAt >= :inicioMes AND createdAt < :fimMes ${empresaFilter}) AS entradasPethubMes,
       (SELECT COUNT(*) FROM ${agTable} WHERE dataAgendamento >= :hojeStart AND dataAgendamento < :hojeNext ${empresaFilter}) AS agendamentosHoje,
       (SELECT COUNT(*) FROM ${vendasTable} WHERE data >= :hojeStart AND data < :hojeNext AND status <> 'cancelado' ${empresaFilter}) AS vendasHoje,
       (SELECT COALESCE(SUM(COALESCE(
@@ -117,6 +117,7 @@ exports.resumo = async (req, res) => {
       hojeStart: hojeStartStr,
       hojeNext: hojeNextStr,
       inicioMes: mesStartStr,
+      fimMes: mesFimStr,
     };
     if (empresaId) replacements.empresaId = empresaId;
 
@@ -127,7 +128,7 @@ exports.resumo = async (req, res) => {
 
     const r = rows && rows[0] ? rows[0] : {};
     const clientes = Number(r.clientes || 0);
-    const clientesMes = Number(r.clientesMes || 0);
+    const entradasPethubMes = Number(r.entradasPethubMes || 0);
     const agendamentosHoje = Number(r.agendamentosHoje || 0);
     const vendasHoje = Number(r.vendasHoje || 0);
     const vendasTotal = parseFloat(Number(r.vendasTotal || 0));
@@ -136,7 +137,9 @@ exports.resumo = async (req, res) => {
 
     const out = {
       clientes,
-      clientesMes,
+      clientesMes: Number(clientesMes),
+      entradasPethubMes,
+      periodoClientes: { inicio: periodoClientes.inicio, fim: periodoClientes.fim, fuso: "America/Sao_Paulo" },
       agendamentosHoje,
       vendasHoje,
       vendasTotal,

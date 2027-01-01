@@ -1551,7 +1551,9 @@ function updateClientsTable(clients) {
         `;
 
     // Data formatada
-    const dataFormatada = cliente.createdAt
+    const dataFormatada = cliente.cadastro_original
+      ? cliente.cadastro_original.split("-").reverse().join("/")
+      : cliente.createdAt
       ? new Date(cliente.createdAt).toLocaleDateString("pt-BR")
       : cliente.data_cadastro
         ? new Date(cliente.data_cadastro).toLocaleDateString("pt-BR")

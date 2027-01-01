@@ -581,6 +581,9 @@
       const origem=el('label','Origem dos códigos legados dos pets');const campo=el('input');campo.id='ph-origem-pets';campo.value='legado';campo.maxLength=80;campo.onchange=invalidar;origem.append(campo);main.append(origem,el('p','Importe os clientes primeiro. Pets precisam de tutor confirmado; linhas pendentes podem ser ignoradas e analisadas depois. Não são criados pets sem tutor.'));
     }
     if(tipo==='clientes'){
+      const cadastro = el('p','Data original de cadastro (opcional): inclua essa coluna na planilha e associe-a no mapeamento. Aceita dd/mm/aaaa ou aaaa-mm-dd. O dashboard contabiliza o mês dessa data; sem ela, usa a entrada no PetHub. A data técnica da importação é preservada.');
+      cadastro.dataset.cadastroOriginal = 'true';
+      main.append(cadastro);
       const referencia=el('label','Data de referência dos indicadores da planilha (preencher se houver resumo histórico)');
       const inputRef=el('input');inputRef.type='date';inputRef.id='ph-referencia-historico';inputRef.onchange=invalidar;referencia.append(inputRef);main.append(referencia);
       const conciliacao=el('label','Conciliação do histórico');const op=el('select');op.id='ph-conciliacao-historico';

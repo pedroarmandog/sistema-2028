@@ -633,6 +633,8 @@ const DashboardApp = {
 
   // === STATS CARDS ===
   async loadStats() {
+    const elClientes = document.getElementById("statClientes");
+    if (elClientes) { elClientes.textContent = "…"; elClientes.title = "Carregando cadastros do mês…"; }
     try {
       // Usar endpoint consolidado para reduzir número de requests
       const data = await this.apiFetch("/dashboard/resumo");
@@ -646,8 +648,16 @@ const DashboardApp = {
       if (elT) elT.textContent = this.formatCurrency(data.ticketMedio || 0);
 
       const elC = document.getElementById("statClientes");
-      if (elC) elC.textContent = data.clientesMes || data.clientes || 0;
+      if (elC) {
+        const valor = data.clientesMes;
+        const numero = valor == null || String(valor).trim() === "" ? NaN : Number(valor);
+        elC.textContent = Number.isSafeInteger(numero) && numero >= 0 ? String(numero) : "—";
+        elC.title = Number.isSafeInteger(numero) && numero >= 0
+          ? "Cadastros deste mês em Brasília. Importações usam a data original quando informada; sem ela, a data de entrada no PetHub."
+          : "Não foi possível confirmar os cadastros do mês. Atualize a página.";
+      }
     } catch (err) {
+      if (elClientes) { elClientes.textContent = "—"; elClientes.title = "Não foi possível consultar os cadastros do mês. Atualize a página."; }
       console.error("Erro ao carregar stats:", err);
     }
   },

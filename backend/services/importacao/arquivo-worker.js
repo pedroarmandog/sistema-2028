@@ -27,6 +27,7 @@ try {
     sheetRows: 2502,
     bookVBA: true,
     cellDates: false,
+    cellNF: true,
   });
   if (wb.vbaraw) throw new Error("Remova macros antes de importar.");
   const nomes = wb.SheetNames;
@@ -52,6 +53,18 @@ try {
   });
   if (!linhas.length) throw new Error("Arquivo vazio.");
   const cabecalho = linhas.shift().map(String);
+  // Datas nativas do Excel devem chegar como data civil, sem formato m/d/yy
+  // ou deslocamento de fuso. Células de texto continuam validadas no backend.
+  if (workerData.tipo === "clientes") {
+    for (let r = 0; r < linhas.length; r++) for (let c = 0; c < cabecalho.length; c++) {
+      const cell = sheet[XLSX.utils.encode_cell({r: ref.s.r + 1 + r, c: ref.s.c + c})];
+      const formato = String(cell?.z || "").replace(/"[^"]*"|\[[^\]]*\]/g, "");
+      if (cell?.t === "n" && XLSX.SSF.is_date(cell.z || "") && /[dy]/i.test(formato)) {
+        const d = XLSX.SSF.parse_date_code(cell.v, {date1904: !!wb.Workbook?.WBProps?.date1904});
+        if (d) linhas[r][c] = `${d.y}-${String(d.m).padStart(2,"0")}-${String(d.d).padStart(2,"0")}`;
+      }
+    }
+  }
   if (!cabecalho.length) throw new Error("Cabeçalho ausente.");
   // Produtos: ler os números originais, sem transformar o formato visual
   // (R$, milhares, cores) em conteúdo. Clientes/pets e identificadores não mudam.

@@ -274,8 +274,20 @@ exports.getAllClientes = async (req, res) => {
       if (!petsPorCliente.has(chave)) petsPorCliente.set(chave, []);
       petsPorCliente.get(chave).push({ id: pet.id, nome: pet.nome });
     }
+    // Cadastro original é uma data civil; createdAt permanece a entrada técnica no PetHub.
+    const datasOriginais = new Map();
+    if (ids.length) {
+      const { Perfil } = await require("../services/clienteInteligencia").preparar(Cliente.sequelize);
+      const perfis = await Perfil.findAll({
+        where: { empresa_id: req.user.empresaId, cliente_id: { [Op.in]: ids } },
+        attributes: ["cliente_id", "cadastro_original"],
+      });
+      for (const perfil of perfis) datasOriginais.set(String(perfil.cliente_id), perfil.cadastro_original);
+    }
     const clientesComPets = clientes.map((cliente) => ({
       ...cliente.get({ plain: true }),
+      cadastro_original: datasOriginais.get(String(cliente.id)) || null,
+      entrada_pethub: cliente.createdAt,
       pets: petsPorCliente.get(String(cliente.id)) || [],
     }));
 

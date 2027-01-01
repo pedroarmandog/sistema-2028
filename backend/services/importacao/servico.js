@@ -111,6 +111,8 @@ function converter(tipo, raw) {
       );
     dados[k] = s;
   }
+  if (tipo === "clientes")
+    Object.assign(dados, require("../clienteInteligencia").normalizar({ cadastro_original: raw.cadastro_original }));
   if (!dados.nome) falhar("Nome obrigatório.");
   if (tipo === "produtos") {
     dados.unidade = Q.unidade(dados.unidade);
@@ -222,6 +224,7 @@ async function analisar(
   centroPadrao,
   usuario,
 ) {
+  if (tipo === "clientes") await require("../clienteInteligencia").preparar(Cliente.sequelize);
   if (tipo === "clientes" && mapeamento.some((k) => k?.startsWith("pet_")))
     return require("./clientesPets").analisar(
       arquivo,
@@ -386,6 +389,7 @@ async function analisar(
   };
 }
 async function confirmar(tipo, empresa, usuario, token, escolhas) {
+  if (tipo === "clientes") await require("../clienteInteligencia").preparar(Cliente.sequelize);
   return banco.sequelize.transaction(async (transaction) => {
     // Serializa importações da empresa, incluindo prévias de arquivos distintos.
     const empresaRow = await Empresa.findByPk(empresa, {
@@ -538,6 +542,9 @@ async function confirmar(tipo, empresa, usuario, token, escolhas) {
         atuais.push(registro);
         criados++;
       }
+      if (tipo === "clientes" && dados.cadastro_original)
+        await require("../clienteInteligencia").salvar(Cliente.sequelize, empresa, registro.id,
+          { cadastro_original: dados.cadastro_original }, { transaction, lote: token });
       await banco.Linha.create(
         {
           empresa_id: empresa,

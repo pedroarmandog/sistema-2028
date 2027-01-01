@@ -411,6 +411,9 @@ async function gravarLote({
       await cliente.update(dados, { transaction });
       entry.clienteAtualizado = 1;
     } else entry.clienteVinculado = 1;
+    if ((entry.clienteCriado || entry.clienteAtualizado) && dados.cadastro_original)
+      await I.salvar(db, empresa, cliente.id, { cadastro_original: dados.cadastro_original },
+        { transaction, lote: job.lote_id });
     if (petDados) {
       if (!pet) {
         pet = await Pet.create(

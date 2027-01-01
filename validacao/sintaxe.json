@@ -1,0 +1,72 @@
+[
+  {
+    "arquivo": "frontend/dashboard.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "frontend/clientes-novo.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "frontend/importacao.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/clienteController.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/controllers/dashboardController.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/importacao/arquivo-worker.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/importacao/campos.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/importacao/servico.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "backend/services/importacao/clientesPets.js",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/dashboard68/dashboard.test.cjs",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/dashboard68/sqlite-teste.cjs",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/dashboard68/interface.test.cjs",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/dashboard68/importacao.test.cjs",
+    "ok": true,
+    "erro": ""
+  },
+  {
+    "arquivo": "tests/dashboard68/fixture.cjs",
+    "ok": true,
+    "erro": ""
+  }
+]

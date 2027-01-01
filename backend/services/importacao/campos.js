@@ -11,6 +11,7 @@ const clientes = {
   rg: ["RG"],
   sexo: ["Sexo"],
   data_nascimento: ["Data nascimento", "Data de nascimento", "Nascimento"],
+  cadastro_original: ["Data original de cadastro", "Data de cadastro", "Data cadastro", "data_cadastro", "Data do cadastro", "Cadastrado em", "Cadastro original"],
   telefone: ["Telefone", "Celular", "Whatsapp", "Fone", "Fone1"],
   email: ["E-mail", "Email", "Mail"],
   cep: ["CEP"],
