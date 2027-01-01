@@ -19,12 +19,14 @@ exports.porPerfil = async (req, res) => {
       .listar(empresa, req.query.perfil);
     res.json(resultado.regras);
   } catch (e) {
+    console.error("[Comissoes] por-perfil", require("../services/comissoes/estrutura").diagnostico(e));
     res
       .status(e.status || 500)
       .json({
         error: e.status
           ? e.message
           : "Erro ao consultar profissionais do perfil.",
+        ...(e.publica ? { code: e.code } : {}),
       });
   }
 };
@@ -96,6 +98,7 @@ exports.getAll = async (req, res) => {
       limit: 2000,
     });
     const m = require("../models");
+    await require("../services/comissoes/estrutura").preparar(m.RegraComissaoProfissional);
     const diretas = await m.RegraComissaoProfissional.findAll({
       where: { empresa_id: empresaId },
     });
@@ -133,8 +136,11 @@ exports.getAll = async (req, res) => {
     }
     res.json(registros);
   } catch (error) {
-    console.error("Erro ao buscar comissões:", error);
-    res.status(500).json({ error: "Erro ao buscar comissões" });
+    console.error("[Comissoes] listagem", require("../services/comissoes/estrutura").diagnostico(error));
+    res.status(error.status || 500).json({
+      error: error.publica ? error.message : "Erro ao buscar comissões",
+      ...(error.publica ? { code: error.code } : {}),
+    });
   }
 };
 

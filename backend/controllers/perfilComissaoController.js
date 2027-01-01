@@ -90,6 +90,7 @@ exports.delete = async (req, res) => {
         .json({ error: "Perfil de comissão não encontrado" });
     }
     const Regra = require("../models").RegraComissaoProfissional;
+    await require("../services/comissoes/estrutura").preparar(Regra);
     if (
       Regra &&
       (await Regra.count({
@@ -105,6 +106,8 @@ exports.delete = async (req, res) => {
     await perfil.destroy();
     res.json({ message: "Perfil de comissão deletado com sucesso" });
   } catch (error) {
+    if (error.publica && error.code === "COMISSOES_ESTRUTURA_INDISPONIVEL")
+      return res.status(503).json({error: error.message, code: error.code});
     console.error("Erro ao deletar perfil de comissão:", error);
     res.status(500).json({ error: "Erro ao deletar perfil de comissão" });
   }

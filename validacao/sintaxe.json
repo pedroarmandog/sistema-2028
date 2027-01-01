@@ -1,71 +1,51 @@
 [
   {
-    "arquivo": "frontend/dashboard.js",
+    "arquivo": "backend/services/estoqueFracionado.js",
     "ok": true,
     "erro": ""
   },
   {
-    "arquivo": "frontend/clientes-novo.js",
+    "arquivo": "backend/controllers/profissionalController.js",
     "ok": true,
     "erro": ""
   },
   {
-    "arquivo": "frontend/importacao.js",
+    "arquivo": "backend/controllers/perfilComissaoController.js",
     "ok": true,
     "erro": ""
   },
   {
-    "arquivo": "backend/controllers/clienteController.js",
+    "arquivo": "backend/controllers/comissaoController.js",
     "ok": true,
     "erro": ""
   },
   {
-    "arquivo": "backend/controllers/dashboardController.js",
+    "arquivo": "backend/services/comissoes/index.js",
     "ok": true,
     "erro": ""
   },
   {
-    "arquivo": "backend/services/importacao/arquivo-worker.js",
+    "arquivo": "backend/services/comissoes/estrutura.js",
     "ok": true,
     "erro": ""
   },
   {
-    "arquivo": "backend/services/importacao/campos.js",
+    "arquivo": "backend/scripts/preparar-comissoes.js",
     "ok": true,
     "erro": ""
   },
   {
-    "arquivo": "backend/services/importacao/servico.js",
+    "arquivo": "tests/comissoes69/estrutura.test.cjs",
     "ok": true,
     "erro": ""
   },
   {
-    "arquivo": "backend/services/importacao/clientesPets.js",
+    "arquivo": "tests/comissoes69/sqlite-teste.cjs",
     "ok": true,
     "erro": ""
   },
   {
-    "arquivo": "tests/dashboard68/dashboard.test.cjs",
-    "ok": true,
-    "erro": ""
-  },
-  {
-    "arquivo": "tests/dashboard68/sqlite-teste.cjs",
-    "ok": true,
-    "erro": ""
-  },
-  {
-    "arquivo": "tests/dashboard68/interface.test.cjs",
-    "ok": true,
-    "erro": ""
-  },
-  {
-    "arquivo": "tests/dashboard68/importacao.test.cjs",
-    "ok": true,
-    "erro": ""
-  },
-  {
-    "arquivo": "tests/dashboard68/fixture.cjs",
+    "arquivo": "tests/comissoes69/fixture.cjs",
     "ok": true,
     "erro": ""
   }

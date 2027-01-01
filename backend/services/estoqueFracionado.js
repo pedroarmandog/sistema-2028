@@ -160,6 +160,7 @@ function criar({ Produto, HistoricoEstoque, Venda, comissoes }) {
   async function gravarVenda(body, empresa, id) {
     if (!Number.isSafeInteger(Number(empresa)) || Number(empresa) <= 0)
       throw fail("Empresa não identificada.", 403);
+    if (typeof comissoes?.preparar === "function") await comissoes.preparar();
     return sequelize.transaction(async (transaction) => {
       let row = id
         ? await Venda.findOne({

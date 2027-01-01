@@ -22,7 +22,9 @@ function criar(m) {
     Cliente,
   } = m;
   const db = Profissional.sequelize;
+  const preparar = (options) => require("./estrutura").preparar(Regra, options);
   async function contexto(empresa, transaction) {
+    await preparar({ transaction });
     const options = { where: { empresa_id: empresa }, transaction };
     const [profissionais, perfis, legadas, diretas] = await Promise.all([
       Profissional.findAll(options),
@@ -137,6 +139,7 @@ function criar(m) {
   async function vincular(empresa, perfilId, regras) {
     if (!Array.isArray(regras) || !regras.length || regras.length > 500)
       throw fail("Lista de profissionais inválida.");
+    await preparar();
     return db.transaction(async (transaction) => {
       const perfil = await PerfilComissao.findOne({
         where: { id: perfilId, empresa_id: empresa, tipo: "produto" },
@@ -465,6 +468,7 @@ function criar(m) {
     };
   }
   return {
+    preparar,
     listar,
     vincular,
     capturar,

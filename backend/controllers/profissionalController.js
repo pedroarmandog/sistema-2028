@@ -108,6 +108,7 @@ exports.deletarProfissional = async (req, res) => {
       return res.status(404).json({ erro: "Profissional não encontrado" });
     }
     const Regra = require("../models").RegraComissaoProfissional;
+    await require("../services/comissoes/estrutura").preparar(Regra);
     if (
       Regra &&
       (await Regra.count({
@@ -125,6 +126,8 @@ exports.deletarProfissional = async (req, res) => {
     await profissional.destroy();
     res.json({ mensagem: "Profissional deletado com sucesso" });
   } catch (error) {
+    if (error.publica && error.code === "COMISSOES_ESTRUTURA_INDISPONIVEL")
+      return res.status(503).json({erro: error.message, code: error.code});
     console.error("Erro ao deletar profissional:", error);
     res.status(500).json({ erro: "Erro ao deletar profissional" });
   }

@@ -1,3 +1,3 @@
 Integridade dos arquivos do pacote: OK.
-Base compatível. Próximo passo: git apply --check correcao-v68.patch
+Base compatível. Próximo passo: git apply --check correcao-v69.patch
 git apply --check: APROVADO em cópia limpa da base.
