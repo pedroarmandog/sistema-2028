@@ -1,0 +1,25 @@
+--- a/frontend/configuracoes/cores.html
++++ b/frontend/configuracoes/cores.html
+@@ -391,7 +391,21 @@
+                 opacity: 1;
+             }
+         }
+-        #colorEditor { border: 0; border-radius: 18px; padding: 24px; width: min(400px, calc(100vw - 32px)); box-shadow: 0 20px 60px #0004; color: #263747; }
++        #colorEditor {
++            position: fixed;
++            inset: 0;
++            margin: auto;
++            height: fit-content;
++            max-height: calc(100vh - 32px);
++            max-height: calc(100dvh - 32px);
++            overflow-y: auto;
++            border: 0;
++            border-radius: 18px;
++            padding: 24px;
++            width: min(400px, calc(100vw - 32px));
++            box-shadow: 0 20px 60px #0004;
++            color: #263747;
++        }
+         #colorEditor::backdrop { background: #14263880; }
+         #colorEditor h2 { margin: 0 0 18px; font-size: 21px; }
+         #colorEditorPreview { height: 90px; border-radius: 10px; margin-bottom: 18px; border: 1px solid #ddd; }
