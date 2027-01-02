@@ -1,0 +1,7 @@
+{
+  "name": "pethub-navegacao-verificacao",
+  "version": "72.0.0",
+  "private": true,
+  "description": "Dependência isolada dos testes de navegação; não pertence ao runtime de produção.",
+  "devDependencies": { "jsdom": "26.1.0" }
+}

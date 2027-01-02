@@ -184,6 +184,8 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 
 function applyTestedropBehavior() {
+  if (window.PetHubNavigation) return; // A navegação comum preserva estado e destino.
+
   const containers = document.querySelectorAll(".nav-item-with-submenu");
   if (!containers || containers.length === 0) return;
   containers.forEach((container) => {
@@ -245,6 +247,8 @@ function applyTestedropBehavior() {
 
 // Abre/fecha submenus ao clicar, aplicando/removendo a classe .open no container e no submenu
 function setupSubmenuClickHandlers() {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   const containers = document.querySelectorAll(".nav-item-with-submenu");
   if (!containers || containers.length === 0) return;
   containers.forEach((container) => {
@@ -331,19 +335,19 @@ function novoCliente() {
 
 function novoContrato() {
   console.log("Novo Contrato");
-  window.location.href = "/contrato-novo.html";
+  window.location.href = "/atendimento/novo-contrato.html";
   closeDropdown();
 }
 
 function novaVenda() {
   console.log("Nova Venda");
-  window.location.href = "/venda-nova.html";
+  window.location.href = "/atendimento/nova-venda.html";
   closeDropdown();
 }
 
 function novaContaPagar() {
   console.log("Nova Conta a Pagar");
-  window.location.href = "/contas-pagar-nova.html";
+  window.location.href = "/financeiro/contas-a-receber/contas-a-pagar/pagamento-fornecedor.html";
   closeDropdown();
 }
 
@@ -438,6 +442,8 @@ function getIconByType(type) {
 // ============================================
 
 function configurarDropdownInicioRapido() {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   // Verificar se já foi configurado para evitar duplicação
   if (window.dropdownConfigurado) {
     console.log("Dropdown já configurado, pulando...");
@@ -572,6 +578,8 @@ function restaurarEstadoSubmenus() {
 }
 
 function configurarPersistenciaSubmenu(menuItemId, submenuId, submenuName) {
+  if (window.PetHubNavigation) return; // A navegação comum preserva estado e destino.
+
   // Verificar se há elementos duplicados e alertar
   const menuItems = document.querySelectorAll(`#${menuItemId}`);
   const submenus = document.querySelectorAll(`#${submenuId}`);
@@ -844,6 +852,8 @@ function fecharOutrosSubmenus(submenuAtual) {
 }
 
 function limparEstadoSubmenus() {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   try {
     localStorage.removeItem("estadoSubmenus");
     console.log("Estado dos submenus limpo");
@@ -853,6 +863,8 @@ function limparEstadoSubmenus() {
 }
 
 function detectarEAbrirSubmenuAtual() {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   const paginaAtual = window.location.pathname.split("/").pop() || "index.html";
   console.log("Página atual detectada:", paginaAtual);
 
@@ -933,6 +945,8 @@ function abrirSubmenuEspecifico(submenuNome) {
 }
 
 function destacarSecaoAtiva() {
+  if (window.PetHubNavigation) return; // A navegação comum preserva estado e destino.
+
   const paginaAtual = window.location.pathname.split("/").pop() || "index.html";
   console.log("Destacando seção ativa para página:", paginaAtual);
 
@@ -976,6 +990,8 @@ function destacarSecaoAtiva() {
 
 // Helpers: mover submenu para body e restaurar ao seu lugar original
 function moveSubmenuToBody(submenu) {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   if (!submenu) return;
   if (submenu.dataset.moved === "true") return;
   const originalParent = submenu.parentElement;
@@ -1028,6 +1044,8 @@ function moveSubmenuToBody(submenu) {
 }
 
 function restoreSubmenu(submenu) {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   if (!submenu) return;
   if (submenu.dataset.moved !== "true") return;
   // find the original container by id: submenu id is like painelSubmenu, find corresponding nav-item-with-submenu by matching child

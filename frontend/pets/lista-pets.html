@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html lang="pt-br">
 <head>
+<script src="/sidebar-component/menu-config.js?v=20270102-nav72"></script>
+<script src="/sidebar-component/navigation.js?v=20270102-nav72"></script>
+<script src="/components/feature-flags.js?v=20270102-nav72"></script>
+
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pet Cria - Lista de Pets</title>
@@ -264,6 +268,7 @@
             }
         }
     </style>
+<link rel="stylesheet" href="/sidebar-component/navigation.css?v=20270102-nav72">
 </head>
 <body>
     <!-- Navbar -->
@@ -288,55 +293,8 @@
     </nav>
 
     <!-- Sidebar -->
-    <div class="sidebar" id="sidebar">
-        <div class="sidebar-header">
-            <i class="fas fa-paw"></i>
-            <span>Pet Cria</span>
-        </div>
-        
-        <nav class="sidebar-nav">
-            <a href="../dashboard.html" class="nav-item">
-                <i class="fas fa-home"></i>
-                <span>Dashboard</span>
-            </a>
-            
-            <div class="nav-item has-submenu">
-                <div class="nav-link" onclick="toggleSubmenu(this)">
-                    <i class="fas fa-users"></i>
-                    <span>Clientes</span>
-                    <i class="fas fa-chevron-down"></i>
-                </div>
-                <div class="submenu">
-                    <a href="../clientes.html" class="submenu-item">
-                        <i class="fas fa-list"></i>
-                        Lista de Clientes
-                    </a>
-                    <a href="../novo-cliente.html" class="submenu-item">
-                        <i class="fas fa-user-plus"></i>
-                        Novo Cliente
-                    </a>
-                </div>
-            </div>
-            
-            <div class="nav-item has-submenu active">
-                <div class="nav-link" onclick="toggleSubmenu(this)">
-                    <i class="fas fa-paw"></i>
-                    <span>Pets</span>
-                    <i class="fas fa-chevron-down"></i>
-                </div>
-                <div class="submenu">
-                    <a href="lista-pets.html" class="submenu-item active">
-                        <i class="fas fa-list"></i>
-                        Lista de Pets
-                    </a>
-                    <a href="cadastro-pet.html" class="submenu-item">
-                        <i class="fas fa-plus"></i>
-                        Novo Pet
-                    </a>
-                </div>
-            </div>
-        </nav>
-    </div>
+    <div class="sidebar" data-pethub-sidebar-host></div>
+<script>window.PetHubNavigation.mount();</script>
 
     <!-- Conteúdo Principal -->
     <div class="main-content">
@@ -387,6 +345,6 @@
     <!-- Scripts -->
     <script src="../dashboard.js"></script>
     <script src="lista-pets.js"></script>
-    <script src="/sidebar-component/inject-sidebar.js"></script>
+    
 </body>
 </html>

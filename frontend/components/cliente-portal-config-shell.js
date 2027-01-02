@@ -54,6 +54,7 @@
  function quickClose(){const dropdown=document.getElementById('inicioRapidoBtn')?.closest('.dropdown');dropdown?.classList.remove('open');document.getElementById('inicioRapidoBtn')?.setAttribute('aria-expanded','false');}
  const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  function search(){
+  if(window.PetHubNavigation)return;
   const input=document.getElementById('pc-menu-search'),list=document.getElementById('pc-menu-results');if(!input||!list)return;
   list.replaceChildren();urls.clear();const q=normalize(input.value.trim());
   if(q)for(const source of document.querySelectorAll('.sidebar a[href]')){
@@ -65,11 +66,13 @@
   list.hidden=!q;input.setAttribute('aria-expanded',String(!list.hidden));
  }
  document.addEventListener('click',e=>{
+  if(window.PetHubNavigation)return;
   const quick=e.target.closest('#inicioRapidoBtn');if(quick){const parent=quick.closest('.dropdown'),open=!parent.classList.contains('open');parent.classList.toggle('open',open);quick.setAttribute('aria-expanded',String(open));}else if(!e.target.closest('#inicioRapidoMenu'))quickClose();
   if(!e.target.closest('.search-box')){const list=document.getElementById('pc-menu-results');if(list)list.hidden=true;document.getElementById('pc-menu-search')?.setAttribute('aria-expanded','false');}
  });
  document.addEventListener('input',e=>{if(e.target.id==='pc-menu-search')search();});
  document.addEventListener('keydown',e=>{
+  if(window.PetHubNavigation && !e.target.matches('.user-menu'))return;
   if(e.key==='Escape'){quickClose();const list=document.getElementById('pc-menu-results');if(list)list.hidden=true;document.getElementById('pc-menu-search')?.setAttribute('aria-expanded','false');}
   if(e.target.id==='pc-menu-search'&&['Enter','ArrowDown'].includes(e.key)){const a=document.querySelector('#pc-menu-results a');if(a){e.preventDefault();if(e.key==='Enter')a.click();else a.focus();}}
   if(e.target.matches('.user-menu')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click();}

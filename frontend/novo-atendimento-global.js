@@ -119,7 +119,7 @@ function novoAtendimento() {
     sessionStorage.setItem("abrirNovoAgendamento", "true");
 
     // Redirecionar para agendamentos
-    window.location.href = "agendamentos-novo.html";
+    window.location.href = "/agendamentos-novo.html";
   }
 }
 
@@ -839,7 +839,7 @@ function abrirNovoAgendamentoModal() {
         window.agendamentoEmEdicaoId = null;
 
         if (agendamentoId) {
-          window.location.href = `agendamento-detalhes.html?id=${agendamentoId}`;
+          window.location.href = `/agendamento-detalhes.html?id=${encodeURIComponent(agendamentoId)}`;
           return;
         }
 
@@ -2572,6 +2572,8 @@ if (typeof window.abrirNovoAgendamento !== "undefined") {
 
 // Exportar para escopo global
 window.novoAtendimento = novoAtendimento;
+// Referência estável para o início rápido: scripts legados podem redefinir o nome global.
+window.PetHubAtendimentoNavegacao = Object.freeze({ novo: novoAtendimento });
 window.abrirNovoAgendamentoModal = abrirNovoAgendamentoModal;
 
 // =============================================

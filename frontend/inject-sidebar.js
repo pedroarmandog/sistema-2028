@@ -1,27 +1,16 @@
-// Proxy shim: serve como compatibilidade para includes que usam
-// `/frontend/inject-sidebar.js` enquanto o arquivo original vive em
-// `/frontend/sidebar-component/inject-sidebar.js`.
+/* Compatibilidade para páginas/extensões antigas; o componente compartilhado é idempotente. */
 (function () {
-  // ── Carregar system-modal.js SINCRONAMENTE (antes de qualquer alert) ──
-  if (
-    !document.querySelector("script[data-system-modal]") &&
-    typeof window.confirmar === "undefined"
-  ) {
-    document.write(
-      '<script src="/components/system-modal.js" data-system-modal="1"><\/script>',
-    );
+  'use strict';
+  const doc = document;
+  function script(src) {
+    return new Promise((resolve, reject) => {
+      const existing = Array.from(doc.scripts).find(s => s.src && new URL(s.src).pathname === src);
+      if (existing) { if ((src.includes('menu-config') && window.PetHubMenuConfig) || (src.includes('navigation.js') && window.PetHubNavigation) || (src.includes('feature-flags.js') && window.PetHubFeatures)) return resolve(); existing.addEventListener('load', resolve, { once: true }); existing.addEventListener('error', reject, { once: true }); return; }
+      const s = doc.createElement('script'); s.src = src; s.onload = resolve; s.onerror = reject; doc.head.append(s);
+    });
   }
-
-  if (document.currentScript && document.currentScript.dataset.injectedShim)
-    return;
-  if (document.querySelector("script[data-inject-sidebar-proxy]")) return;
-  try {
-    var s = document.createElement("script");
-    s.src = "/sidebar-component/inject-sidebar.js";
-    s.defer = true;
-    s.dataset.injectSidebarProxy = "1";
-    document.head.appendChild(s);
-  } catch (e) {
-    console.warn("inject-sidebar shim failed", e);
-  }
+  if (window.PetHubNavigation) { window.PetHubNavigation.mount(); return; }
+  if (window.__pethubNavLoading) return;
+  for (const href of ['/dashboard.css','/sidebar-component/navigation.css']) if (!Array.from(doc.querySelectorAll('link[rel=stylesheet]')).some(l => new URL(l.href).pathname === href)) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = href; doc.head.append(l); }
+  window.__pethubNavLoading = script('/sidebar-component/menu-config.js').then(() => script('/components/feature-flags.js')).then(() => script('/sidebar-component/navigation.js')).catch(() => { console.error('Não foi possível carregar a navegação do ERP.'); });
 })();

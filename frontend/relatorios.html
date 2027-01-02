@@ -1,12 +1,20 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="pt-br">
   <head>
+<script src="/sidebar-component/menu-config.js?v=20270102-nav72"></script>
+<script src="/sidebar-component/navigation.js?v=20270102-nav72"></script>
+<script src="/components/feature-flags.js?v=20270102-nav72"></script>
     <meta charset="UTF-8" />
     <title>Relatórios - Sistema Pet</title>
     <link rel="stylesheet" href="style.css" />
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  </head>
+  <link rel="stylesheet" href="/dashboard.css">
+<link rel="stylesheet" href="/sidebar-component/navigation.css?v=20270102-nav72">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
   <body>
+<div class="sidebar" data-pethub-sidebar-host></div><script>window.PetHubNavigation.mount();</script>
+<div data-pethub-legacy-content>
     <h1>Relatórios de Agendamentos</h1>
     <div class="charts">
       <canvas id="servicosChart"></canvas>
@@ -65,6 +73,6 @@
 
       carregarRelatorios();
     </script>
-    <script src="/inject-sidebar.js"></script>
-  </body>
+    
+  </div></body>
 </html>

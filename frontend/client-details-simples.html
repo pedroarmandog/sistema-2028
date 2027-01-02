@@ -1,6 +1,10 @@
 ﻿<!doctype html>
 <html lang="pt-br">
   <head>
+<script src="/sidebar-component/menu-config.js?v=20270102-nav72"></script>
+<script src="/sidebar-component/navigation.js?v=20270102-nav72"></script>
+<script src="/components/feature-flags.js?v=20270102-nav72"></script>
+
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PetHub - Detalhes do Cliente</title>
@@ -12,25 +16,12 @@
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"
       rel="stylesheet"
     />
-  </head>
+  <link rel="stylesheet" href="/sidebar-component/navigation.css?v=20270102-nav72">
+</head>
   <body>
     <!-- Sidebar -->
-    <div class="sidebar">
-      <div class="logo">
-        <img
-          src="/fivecon/Design sem nome (17).png"
-          class="logo-pet-cria"
-          alt="Logo"
-        />
-      </div>
-
-      <nav class="sidebar-nav">
-        <a href="clientes.html" class="nav-item active">
-          <i class="fas fa-users"></i>
-          <span>Clientes</span>
-        </a>
-      </nav>
-    </div>
+    <div class="sidebar" data-pethub-sidebar-host></div>
+<script>window.PetHubNavigation.mount();</script>
 
     <!-- Main Content -->
     <div class="main-content">
@@ -173,6 +164,6 @@
 
     <!-- Scripts - APENAS O NECESSÁRIO -->
     <script src="client-details.js"></script>
-    <script src="/sidebar-component/inject-sidebar.js"></script>
+    
   </body>
 </html>

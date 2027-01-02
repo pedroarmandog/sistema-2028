@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="pt-br">
 <head>
+<script src="/sidebar-component/menu-config.js?v=20270102-nav72"></script>
+<script src="/sidebar-component/navigation.js?v=20270102-nav72"></script>
+<script src="/components/feature-flags.js?v=20270102-nav72"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Agendamentos - Sistema Pet</title>
@@ -35,8 +38,13 @@
             border: 1px solid #ccc;
         }
     </style>
+<link rel="stylesheet" href="/dashboard.css">
+<link rel="stylesheet" href="/sidebar-component/navigation.css?v=20270102-nav72">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 </head>
 <body>
+<div class="sidebar" data-pethub-sidebar-host></div><script>window.PetHubNavigation.mount();</script>
+<div data-pethub-legacy-content>
     <h1>Calendário de Agendamentos</h1>
     <div class="debug" id="debug-info">Carregando...</div>
     <div id="calendar"></div>
@@ -99,6 +107,6 @@
             }
         });
     </script>
-    <script src="/frontend/inject-sidebar.js"></script>
-</body>
+    
+</div></body>
 </html>

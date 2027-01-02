@@ -220,7 +220,7 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
   // Páginas que reutilizam os menus podem dispensar os indicadores do Dashboard.
-  if (document.body.dataset.dashboardWidgets !== "off") {
+  if (document.body.dataset.dashboardWidgets !== "off" && document.querySelector("#statAgendamentos, #indicadoresPeriodo")) {
     // Inicializar o DashboardApp
     DashboardApp.init();
   
@@ -250,7 +250,7 @@ document.addEventListener("DOMContentLoaded", function () {
   // navegador exiba a URL na barra de status ao passar o mouse.
   try {
     document
-      .querySelectorAll(".nav-item-with-submenu > .nav-item")
+      .querySelectorAll(".sidebar:not([data-pethub-navigation]) .nav-item-with-submenu > .nav-item")
       .forEach(function (a) {
         try {
           if (a.hasAttribute("href")) {
@@ -263,21 +263,7 @@ document.addEventListener("DOMContentLoaded", function () {
       });
   } catch (e) {}
 
-  // Remover também o href do item Marketing se existir (placeholder)
-  try {
-    document
-      .querySelectorAll('.nav-item[href$="marketing.html"]')
-      .forEach(function (a) {
-        try {
-          if (a.hasAttribute("href")) {
-            a.dataset._origHref = a.getAttribute("href");
-            a.removeAttribute("href");
-            a.setAttribute("role", "button");
-            a.style.cursor = "pointer";
-          }
-        } catch (e) {}
-      });
-  } catch (e) {}
+  // Marketing é uma página real: preservar seu href em qualquer diretório.
 
   // Interceptar cliques em links que abrem o formulário de novo produto
   // e anexar o parâmetro `tipo` baseado no texto clicado (Produto/Serviço/Plano).
@@ -316,6 +302,8 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 
 function applyTestedropBehavior() {
+  if (window.PetHubNavigation) return; // A navegação comum preserva estado e destino.
+
   const containers = document.querySelectorAll(".nav-item-with-submenu");
   if (!containers || containers.length === 0) return;
   containers.forEach((container) => {
@@ -377,6 +365,8 @@ function applyTestedropBehavior() {
 
 // Abre/fecha submenus ao clicar, aplicando/removendo a classe .open no container e no submenu
 function setupSubmenuClickHandlers() {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   const containers = document.querySelectorAll(".nav-item-with-submenu");
   if (!containers || containers.length === 0) return;
   containers.forEach((container) => {
@@ -1286,6 +1276,8 @@ function getIconByType(type) {
 // ============================================
 
 function configurarDropdownInicioRapido() {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   // Verificar se já foi configurado para evitar duplicação
   if (window.dropdownConfigurado) {
     console.log("Dropdown já configurado, pulando...");
@@ -1403,6 +1395,8 @@ function restaurarEstadoSubmenus() {
 }
 
 function configurarPersistenciaSubmenu(menuItemId, submenuId, submenuName) {
+  if (window.PetHubNavigation) return; // A navegação comum preserva estado e destino.
+
   // Verificar se há elementos duplicados e alertar
   const menuItems = document.querySelectorAll(`#${menuItemId}`);
   const submenus = document.querySelectorAll(`#${submenuId}`);
@@ -1673,6 +1667,8 @@ function fecharOutrosSubmenus(submenuAtual) {
 }
 
 function limparEstadoSubmenus() {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   // Estado mantido apenas em memória (sem localStorage)
 }
 
@@ -1681,6 +1677,8 @@ function limparEstadoSubmenus() {
 // idempotente — esse é o ponto único que mantém o menu global consistente,
 // sem duplicar código em cada página.
 function garantirItensFiscaisNoMenu() {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   try {
     const itensFiscais = [
       { href: "/fiscal/central-fiscal.html", label: "Central Fiscal" },
@@ -1744,6 +1742,8 @@ function garantirItensFiscaisNoMenu() {
 }
 
 function detectarEAbrirSubmenuAtual() {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   const paginaAtual = window.location.pathname.split("/").pop() || "index.html";
   console.log("Página atual detectada:", paginaAtual);
 
@@ -1828,6 +1828,8 @@ function abrirSubmenuEspecifico(submenuNome) {
 }
 
 function destacarSecaoAtiva() {
+  if (window.PetHubNavigation) return; // A navegação comum preserva estado e destino.
+
   const paginaAtual = window.location.pathname.split("/").pop() || "index.html";
   console.log("Destacando seção ativa para página:", paginaAtual);
 
@@ -1901,6 +1903,8 @@ function destacarSecaoAtiva() {
 
 // Helpers: mover submenu para body e restaurar ao seu lugar original
 function moveSubmenuToBody(submenu) {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   if (!submenu) return;
   if (submenu.dataset.moved === "true") return;
   const originalParent = submenu.parentElement;
@@ -1953,6 +1957,8 @@ function moveSubmenuToBody(submenu) {
 }
 
 function restoreSubmenu(submenu) {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   if (!submenu) return;
   if (submenu.dataset.moved !== "true") return;
   // find the original container by id: submenu id is like painelSubmenu, find corresponding nav-item-with-submenu by matching child

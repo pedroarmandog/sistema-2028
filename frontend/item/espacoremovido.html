@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<script src="/sidebar-component/menu-config.js?v=20270102-nav72"></script>
+<script src="/sidebar-component/navigation.js?v=20270102-nav72"></script>
+<script src="/components/feature-flags.js?v=20270102-nav72"></script>
+
 <meta charset="UTF-8">
 <title>Menu Pet Cria</title>
 
@@ -68,43 +72,15 @@
         display: block;
     }
 </style>
+<link rel="stylesheet" href="/dashboard.css">
+<link rel="stylesheet" href="/sidebar-component/navigation.css?v=20270102-nav72">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 </head>
 
 <body>
 
-    <div class="sidebar">
-        <ul>
-            <li class="menu-item">
-                Item
-                <ul class="submenu">
-                    <li>Meus Itens</li>
-                    <li>Novo</li>
-                    <li>Marca</li>
-                    <li>Unidade</li>
-                    <li>Estoque</li>
-                </ul>
-            </li>
-
-            <li class="menu-item">
-                Pet
-                <ul class="submenu">
-                    <li>Meus Pets</li>
-                    <li>Novo Pet</li>
-                    <li>Espécie</li>
-                    <li>Pelagem</li>
-                    <li>Porte</li>
-                </ul>
-            </li>
-
-            <li class="menu-item">
-                Cliente
-                <ul class="submenu">
-                    <li>Lista</li>
-                    <li>Novo Cliente</li>
-                </ul>
-            </li>
-        </ul>
-    </div>
+    <div class="sidebar" data-pethub-sidebar-host></div>
+<script>window.PetHubNavigation.mount();</script>
 
     <script>
         document.addEventListener("DOMContentLoaded", function () {

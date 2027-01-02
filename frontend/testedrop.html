@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<script src="/sidebar-component/menu-config.js?v=20270102-nav72"></script>
+<script src="/sidebar-component/navigation.js?v=20270102-nav72"></script>
+<script src="/components/feature-flags.js?v=20270102-nav72"></script>
+
 <meta charset="UTF-8">
 <title>Sidebar Pet9 Style</title>
 
@@ -75,15 +79,15 @@
 
 </style>
 
+<link rel="stylesheet" href="/dashboard.css">
+<link rel="stylesheet" href="/sidebar-component/navigation.css?v=20270102-nav72">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 </head>
 <body>
 
 <!-- SIDEBAR -->
-<div class="sidebar">
-    <div class="menu-item" data-menu="menu1">Painel</div>
-    <div class="menu-item" data-menu="menu2">Pet</div>
-    <div class="menu-item" data-menu="menu3">Financeiro</div>
-</div>
+<div class="sidebar" data-pethub-sidebar-host></div>
+<script>window.PetHubNavigation.mount();</script>
 
 <!-- SUBMENUS -->
 <div id="menu1" class="submenu">
@@ -133,6 +137,6 @@
     });
 </script>
 
-    <script src="/inject-sidebar.js"></script>
+    
 </body>
 </html>

@@ -1,6 +1,9 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="pt-br">
 <head>
+<script src="/sidebar-component/menu-config.js?v=20270102-nav72"></script>
+<script src="/sidebar-component/navigation.js?v=20270102-nav72"></script>
+<script src="/components/feature-flags.js?v=20270102-nav72"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Adicionar Fornecedor - PetHub</title>
@@ -10,8 +13,12 @@
     <link rel="stylesheet" href="../dashboard.css">
     <link rel="stylesheet" href="./adicionar-fornecedor.css">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+<link rel="stylesheet" href="/dashboard.css">
+<link rel="stylesheet" href="/sidebar-component/navigation.css?v=20270102-nav72">
 </head>
 <body>
+<div class="sidebar" data-pethub-sidebar-host></div><script>window.PetHubNavigation.mount();</script>
+<div data-pethub-legacy-content>
     <!-- SIDEBAR E HEADER SERÃO INJETADOS AUTOMATICAMENTE -->
     
     <!-- Main Content -->
@@ -266,10 +273,10 @@
     </div>
 
     <!-- Scripts -->
-    <script src="/sidebar-component/inject-sidebar.js"></script>
+    
     <script src="../api/api-client.js"></script>
     <script src="./adicionar-fornecedor.js"></script>
-    <script src="../novo-atendimento-global.js"></script>
-</body>
+    <script src="/novo-atendimento-global.js"></script>
+</div></body>
 </html>
 

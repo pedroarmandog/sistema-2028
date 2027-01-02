@@ -147,10 +147,11 @@ router.put("/preferencias", authUser, async (req, res) => {
 
 // GET /api/usuarios/me — retorna dados do usuário autenticado (usado pelo PWA mobile)
 router.get("/me", authUser, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   try {
     const { Usuario, Empresa } = require("../models");
     const u = await Usuario.findByPk(req.user.id, {
-      attributes: ["id", "nome", "usuario", "grupoUsuario"],
+      attributes: ["id", "nome", "usuario", "grupoUsuario", "permissoes"],
     });
     if (!u) return res.status(404).json({ mensagem: "Usuário não encontrado" });
 
@@ -170,6 +171,8 @@ router.get("/me", authUser, async (req, res) => {
       empresaId: req.user.empresaId,
       grupoUsuario: req.user.grupoUsuario,
       empresaNome,
+      // Somente a política do próprio usuário autenticado, sem credenciais ou vínculos de outras empresas.
+      permissoes: u.permissoes ?? null,
     });
   } catch (err) {
     console.error("[/me] Erro:", err.message);

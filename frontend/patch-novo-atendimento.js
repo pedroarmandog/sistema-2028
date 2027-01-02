@@ -8,7 +8,7 @@
             try{ abrirNovoAgendamento(); return; }catch(e){ console.debug('[patch-novo-atendimento] abrirNovoAgendamento falhou', e); }
         }
         // fallback: redirecionar para a página e abrir modal lá
-        try{ sessionStorage.setItem('abrirNovoAgendamento','true'); window.location.href = 'agendamentos-novo.html'; }catch(e){ console.debug('[patch-novo-atendimento] fallback falhou', e); }
+        try{ sessionStorage.setItem('abrirNovoAgendamento','true'); window.location.href = '/agendamentos-novo.html'; }catch(e){ console.debug('[patch-novo-atendimento] fallback falhou', e); }
     }
 
     // Exporta para o escopo global

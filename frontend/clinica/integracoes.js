@@ -4,7 +4,7 @@
   window.PetHubClinicaIntegrada = true;
   const pathname = location.pathname;
   if (
-    /^\/(cliente-app|mobile|login|ecommerce|painel-admin|comunidade)\//.test(
+    /^\/(cliente-app|mobile|login|painel-admin|comunidade)\//.test(
       pathname,
     )
   )

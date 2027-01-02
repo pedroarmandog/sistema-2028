@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<script src="/sidebar-component/menu-config.js?v=20270102-nav72"></script>
+<script src="/sidebar-component/navigation.js?v=20270102-nav72"></script>
+<script src="/components/feature-flags.js?v=20270102-nav72"></script>
+
 <meta charset="UTF-8">
 <title>Menu Pet9</title>
 
@@ -95,21 +99,15 @@
         opacity: 0.55;
     }
 </style>
+<link rel="stylesheet" href="/dashboard.css">
+<link rel="stylesheet" href="/sidebar-component/navigation.css?v=20270102-nav72">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 </head>
 <body>
 
 <!-- SIDEBAR -->
-<div class="sidebar">
-    <div id="btnPainel" class="menu-btn">Painel</div>
-    <div id="btnItem" class="menu-btn">Item</div>
-    <div id="btnCliente" class="menu-btn">Cliente</div>
-    <div id="btnPet" class="menu-btn">Pet</div>
-    <div id="btnAtendimento" class="menu-btn">Atendimento</div>
-    <div id="btnMarketing" class="menu-btn">Marketing</div>
-    <div id="btnCompras" class="menu-btn">Compras</div>
-    <div id="btnFinanceiro" class="menu-btn">Financeiro</div>
-    <div id="btnConfig" class="menu-btn">Configurações</div>
-</div>
+<div class="sidebar" data-pethub-sidebar-host></div>
+<script>window.PetHubNavigation.mount();</script>
 
 <!-- PAINEL ITEM -->
 <div id="panelItem" class="panel">
@@ -237,6 +235,6 @@ toggleSub("btnRelAtend", "submenuRelAtend");
 toggleSub("btnRelCompras", "submenuRelCompras");
 </script>
 
-    <script src="/inject-sidebar.js"></script>
+    
 </body>
 </html>

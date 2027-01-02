@@ -39,6 +39,7 @@
     });
     if (!resp.ok) return;
     const acesso = await resp.json();
+    window.PetHubNavigation?.setCompanyPlan(acesso.plano);
     if (
       acesso.plano === "ecommerce" &&
       !location.pathname.startsWith("/ecommerce/") &&

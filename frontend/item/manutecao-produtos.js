@@ -259,6 +259,8 @@ async function abrirDropdownFornecedor(inputEl) {
 }
 
 function configurarDropdownInicioRapido() {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   if (window.dropdownConfigurado) return;
   const dropdownBtn = document.getElementById("inicioRapidoBtn");
   const dropdown = document.querySelector(".dropdown");
@@ -298,6 +300,8 @@ function obterEstadoSubmenu(submenuId) {
 }
 
 function configurarPersistenciaSubmenu(menuItemId, submenuId, submenuName) {
+  if (window.PetHubNavigation) return; // A navegação comum preserva estado e destino.
+
   const menuItems = document.querySelectorAll(`#${menuItemId}`);
   const submenus = document.querySelectorAll(`#${submenuId}`);
   if (menuItems.length > 1) {
@@ -393,18 +397,24 @@ function fecharOutrosSubmenus(submenuAtual) {
 }
 
 function limparEstadoSubmenus() {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   try {
     localStorage.removeItem("estadoSubmenus");
   } catch (e) {}
 }
 // Substituir limparEstadoSubmenus para não tocar no localStorage
 function limparEstadoSubmenus() {
+  if (window.PetHubNavigation) return; // O componente comum é o único controlador do menu.
+
   try {
     /* no-op: não remover nada do localStorage */
   } catch (e) {}
 }
 
 function destacarSecaoAtiva() {
+  if (window.PetHubNavigation) return; // A navegação comum preserva estado e destino.
+
   const paginaAtual = window.location.pathname.split("/").pop() || "index.html";
   const mapeamentoPaginas = {
     "clientes.html": "clienteMenuItem",
@@ -515,15 +525,15 @@ function novoCliente() {
   closeDropdown();
 }
 function novoContrato() {
-  window.location.href = "/contrato-novo.html";
+  window.location.href = "/atendimento/novo-contrato.html";
   closeDropdown();
 }
 function novaVenda() {
-  window.location.href = "/venda-nova.html";
+  window.location.href = "/atendimento/nova-venda.html";
   closeDropdown();
 }
 function novaContaPagar() {
-  window.location.href = "/contas-pagar-nova.html";
+  window.location.href = "/financeiro/contas-a-receber/contas-a-pagar/pagamento-fornecedor.html";
   closeDropdown();
 }
 function closeDropdown() {

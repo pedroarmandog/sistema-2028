@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="pt-br">
 <head>
+<script src="/sidebar-component/menu-config.js?v=20270102-nav72"></script>
+<script src="/sidebar-component/navigation.js?v=20270102-nav72"></script>
+<script src="/components/feature-flags.js?v=20270102-nav72"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Clientes - Sistema Pet Cria</title>
@@ -135,8 +138,12 @@
             opacity: 0.5;
         }
     </style>
+<link rel="stylesheet" href="/dashboard.css">
+<link rel="stylesheet" href="/sidebar-component/navigation.css?v=20270102-nav72">
 </head>
 <body>
+<div class="sidebar" data-pethub-sidebar-host></div><script>window.PetHubNavigation.mount();</script>
+<div data-pethub-legacy-content>
     <div class="container">
         <div class="header">
             <h1><i class="fas fa-users"></i> Gestão de Clientes</h1>
@@ -307,6 +314,6 @@
             carregarClientes();
         });
     </script>
-    <script src="/sidebar-component/inject-sidebar.js"></script>
-</body>
+    
+</div></body>
 </html>
